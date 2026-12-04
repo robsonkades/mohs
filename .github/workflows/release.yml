@@ -87,6 +87,7 @@ jobs:
         run: |
           mkdir -p target/security-reports
           docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user "$(id -u):$(id -g)" \
             --memory=1g --cpus=2 --pids-limit=128 --tmpfs /tmp:rw,noexec,nosuid,size=128m \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace,readonly" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/target/security-reports,target=/reports" \
