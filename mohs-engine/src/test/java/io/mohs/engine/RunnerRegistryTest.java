@@ -251,6 +251,9 @@ class RunnerRegistryTest {
             crunch.execute(() -> await(release));
             crunch.execute(() -> await(release));
 
+            var capacity = registry.capacity().stream().filter(r -> r.name().equals("crunch")).findFirst().orElseThrow();
+            assertThat(capacity.active()).isOne();
+            assertThat(capacity.queued()).isEqualTo(2);
             // One on a thread, two in the queue
             assertThat(runningOf(registry, "crunch")).isEqualTo(3);
 

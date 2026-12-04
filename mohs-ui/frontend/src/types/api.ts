@@ -50,6 +50,11 @@ export interface CursorPage<T> {
 
 /** io.mohs.rest.job.JobResponse */
 export interface JobResponse {
+  /** Optional for compatibility with servers that predate business metadata. */
+  description?: string | null;
+  owner?: string | null;
+  /** Latest recorded attempt admission, independent of ID creation order; absent on older servers. */
+  lastExecution?: { executionId: string; attemptNumber: number; startedAt: string } | null;
   jobKey: string;
   name: string;
   executableKey: string;
@@ -73,7 +78,22 @@ export interface ExecutionSummaryResponse {
   state: ExecutionState;
   scheduledAt: string;
   firedAt: string | null;
+  /** Latest admitted attempt; may belong to the preceding attempt while a retry waits. */
+  lastStartedAttempt?: { number: number; startedAt: string } | null;
+  /** Absent on older servers; historical values must not be inferred from current job settings. */
+  context?: ExecutionContext | null;
   actor: string;
+}
+
+export interface ExecutionContext {
+  jobName: string | null;
+  activeAttemptNumber: number | null;
+  nextAttemptAt: string | null;
+  finishedAt: string | null;
+  lastFinishedAttempt: { number: number; finishedAt: string; outcome: ExecutionState } | null;
+  attemptStartRecorded: boolean;
+  startedRunner: string | null;
+  startedNodeId: string | null;
 }
 
 /** io.mohs.rest.execution.AttemptResponse */
@@ -122,6 +142,7 @@ export interface OverviewResponse {
 
 /** io.mohs.rest.ratelimit.RateLimitResponse */
 export interface RateLimitResponse {
+  description?: string | null;
   name: string;
   max: number;
   window: string;
@@ -168,4 +189,16 @@ export interface ExecutionFilters {
   jobKey?: string;
   from?: string;
   to?: string;
+}
+
+export interface ExecutionBrowseFilters extends ExecutionFilters {
+  q?: string;
+  order?: "ASC" | "DESC";
+}
+
+export interface ExecutionSliceResponse extends CursorPage<ExecutionSummaryResponse> {
+  total: number;
+  countsByStatus: Record<ExecutionState, number>;
+  asOf: string;
+  checkedAt: string;
 }

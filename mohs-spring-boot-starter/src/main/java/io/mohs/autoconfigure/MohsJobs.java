@@ -195,7 +195,8 @@ final class MohsJobs {
                 blankToNull(annotation.rateLimit()), annotation.misfire(),
                 annotation.startPaused(), maxConcurrentExecutions,
                 annotation.retries(), parseDurationOrNull(annotation.timeout()), blankToNull(annotation.retryPolicy()),
-                DefinitionSource.ANNOTATION, key.value());
+                DefinitionSource.ANNOTATION, key.value(),
+                blankToNull(annotation.description()), blankToNull(annotation.owner()));
     }
 
     /**

@@ -4,8 +4,12 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
 
 | Document | What it covers |
 | --- | --- |
+| [Ponto de retomada — 16/11/2026](../../CONTINUAR.md) | Estado salvo da implementação, validações, frontend local e próximo bloco de Execuções |
 | [local-development.md](local-development.md) | Prerequisites, build, running the demo, the dashboard loop, tests, debugging, common tasks, the end-of-change checklist |
 | [contributing.md](contributing.md) | The engineering bar, workflow, commit and code conventions, testing expectations, the architecture rules you cannot break silently |
+| [frontend-prototype-parity-plan-2026-11.md](frontend-prototype-parity-plan-2026-11.md) | Plano em português para paridade com o protótipo Concept 01: tuning JVM, quatro bancos, regressão visual, performance web, pacote real, migração/recuperação, falhas e correlação |
+| [Primeiro incremento de paridade](../reviews/frontend-parity/e0-e2-shell/README.md) | Referência congelada, testes de navegador e início da estrutura compartilhada; evidências e pendências de E0/E2 |
+| [Jobs e execução global](../reviews/frontend-parity/e2-e4-jobs/README.md) | Segundo incremento de E2/E4: tabela responsiva, ações por linha, modal compartilhado, preservação de preferências e testes de falha do cliente |
 
 ## Sixty seconds to a running system
 

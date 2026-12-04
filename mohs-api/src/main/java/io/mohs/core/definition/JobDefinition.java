@@ -49,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  * @param retryPolicy             the name of a Spring bean holding a custom retry policy, for cases {@code retries} cannot express; {@code null} uses the default policy
  * @param source                  the declaration source, used for audit
  * @param inputContract           the stable persisted input format identifier
+ * @param description             optional business description, at most 2000 characters
+ * @param owner                   optional responsible person or team, at most 255 characters
  */
 public record JobDefinition(
         JobKey key,
@@ -65,7 +67,9 @@ public record JobDefinition(
         @Nullable Duration timeout,
         @Nullable String retryPolicy,
         DefinitionSource source,
-        String inputContract) {
+        String inputContract,
+        @Nullable String description,
+        @Nullable String owner) {
 
     /**
      * Creates a {@code JobDefinition} with the supplied values.
@@ -86,6 +90,8 @@ public record JobDefinition(
      * @param source                  {@code ANNOTATION} (through {@link MohsJob}) or {@code PROGRAMMATIC} (through {@link #of})
      */
     public JobDefinition {
+        JobOptions.checkText(description, "description", 2000);
+        JobOptions.checkText(owner, "owner", 255);
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(executableKey, "executableKey");
         TechnicalKey.require(inputContract, "inputContract");
@@ -111,6 +117,15 @@ public record JobDefinition(
         requireNotBlankIfPresent(retryPolicy, "retryPolicy");
     }
 
+    /** Creates a definition without business metadata, retaining the original constructor. */
+    public JobDefinition(JobKey key, @Nullable String name, JobKey executableKey, Schedule schedule,
+            @Nullable String runner, @Nullable String window, @Nullable String rateLimit, Misfire misfire,
+            boolean startPaused, int maxConcurrentExecutions, int retries, @Nullable Duration timeout,
+            @Nullable String retryPolicy, DefinitionSource source, String inputContract) {
+        this(key, name, executableKey, schedule, runner, window, rateLimit, misfire, startPaused,
+                maxConcurrentExecutions, retries, timeout, retryPolicy, source, inputContract, null, null);
+    }
+
     private static void requireNotBlankIfPresent(@Nullable String value, String field) {
         if (value != null) TechnicalKey.require(value, field);
     }
@@ -123,7 +138,8 @@ public record JobDefinition(
         JobKey key = JobKey.of(id);
         return new JobDefinition(key, options.name(), key, schedule, options.runner(), options.window(),
                 options.rateLimit(), misfire, startPaused, options.maxConcurrentExecutions(), options.retries(),
-                options.timeout(), options.retryPolicy(), DefinitionSource.PROGRAMMATIC, key.value());
+                options.timeout(), options.retryPolicy(), DefinitionSource.PROGRAMMATIC, key.value(),
+                options.description(), options.owner());
     }
 
     /**
@@ -131,7 +147,7 @@ public record JobDefinition(
      */
     public JobDefinition withExecutableKey(JobKey executable) {
         return new JobDefinition(key, name, executable, schedule, runner, window, rateLimit, misfire,
-                startPaused, maxConcurrentExecutions, retries, timeout, retryPolicy, source, inputContract);
+                startPaused, maxConcurrentExecutions, retries, timeout, retryPolicy, source, inputContract, description, owner);
     }
 
     /**
@@ -139,6 +155,6 @@ public record JobDefinition(
      */
     public JobDefinition withInputContract(String contract) {
         return new JobDefinition(key, name, executableKey, schedule, runner, window, rateLimit, misfire,
-                startPaused, maxConcurrentExecutions, retries, timeout, retryPolicy, source, contract);
+                startPaused, maxConcurrentExecutions, retries, timeout, retryPolicy, source, contract, description, owner);
     }
 }

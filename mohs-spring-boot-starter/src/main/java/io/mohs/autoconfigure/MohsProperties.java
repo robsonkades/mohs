@@ -230,7 +230,14 @@ public record MohsProperties(
             @Nullable Integer coreSize,
             @Nullable Integer maxSize,
             @Nullable Integer queueCapacity,
-            @Nullable Duration keepAlive) {
+            @Nullable Duration keepAlive,
+            @Nullable String description) {
+        @org.springframework.boot.context.properties.bind.ConstructorBinding
+        public Runner {}
+        public Runner(RunnerMode mode, @Nullable Integer max, @Nullable Integer coreSize, @Nullable Integer maxSize,
+                @Nullable Integer queueCapacity, @Nullable Duration keepAlive) {
+            this(mode, max, coreSize, maxSize, queueCapacity, keepAlive, null);
+        }
     }
 
     /**
@@ -241,6 +248,9 @@ public record MohsProperties(
      * @param max firings allowed per window, cluster-wide
      * @param window the window {@code max} applies over ({@code 1m}, {@code PT30S})
      */
-    public record RateLimitSpec(@Nullable Integer max, @Nullable Duration window) {
+    public record RateLimitSpec(@Nullable Integer max, @Nullable Duration window, @Nullable String description) {
+        @org.springframework.boot.context.properties.bind.ConstructorBinding
+        public RateLimitSpec {}
+        public RateLimitSpec(@Nullable Integer max, @Nullable Duration window) { this(max, window, null); }
     }
 }

@@ -21,6 +21,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.ExecutionContext;
+import io.mohs.core.execution.AttemptStart;
 import io.mohs.core.execution.ExecutionState;
 
 /**
@@ -35,7 +37,7 @@ import io.mohs.core.execution.ExecutionState;
  * @param jobKey the stable identity of the job
  * @param state the current derived execution state
  * @param scheduledAt the intended firing instant
- * @param firedAt the instant this attempt began
+ * @param firedAt the current claim acquisition instant, not handler start
  * @param actor the identity attributed to the operation
  */
 public record ExecutionSummaryResponse(
@@ -44,7 +46,19 @@ public record ExecutionSummaryResponse(
         ExecutionState state,
         Instant scheduledAt,
         @Nullable Instant firedAt,
-        String actor) {
+        String actor,
+        @Nullable AttemptStart lastStartedAttempt,
+        @Nullable ExecutionContext context) {
+
+    public ExecutionSummaryResponse(String executionId, String jobKey, ExecutionState state, Instant scheduledAt,
+            @Nullable Instant firedAt, String actor, @Nullable AttemptStart lastStartedAttempt) {
+        this(executionId, jobKey, state, scheduledAt, firedAt, actor, lastStartedAttempt, null);
+    }
+
+    public ExecutionSummaryResponse(String executionId, String jobKey, ExecutionState state, Instant scheduledAt,
+            @Nullable Instant firedAt, String actor) {
+        this(executionId, jobKey, state, scheduledAt, firedAt, actor, null);
+    }
 
     /**
      * Creates a {@code ExecutionSummaryResponse} with the supplied values.
@@ -53,7 +67,7 @@ public record ExecutionSummaryResponse(
      * @param jobKey the stable identity of the job
      * @param state the current derived execution state
      * @param scheduledAt the intended firing instant
-     * @param firedAt the instant this attempt began
+     * @param firedAt the current claim acquisition instant, not handler start
      * @param actor the identity attributed to the operation
      */
     public ExecutionSummaryResponse {
@@ -77,6 +91,6 @@ public record ExecutionSummaryResponse(
                 execution.state(),
                 execution.scheduledAt(),
                 execution.firedAt(),
-                execution.actor());
+                execution.actor(), execution.lastStartedAttempt(), execution.context());
     }
 }

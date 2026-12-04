@@ -1,6 +1,6 @@
 # Security overview
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-11-15 · Source of Truth: Repository
 
 > **The single most important fact: the Mohs REST API and dashboard perform no authentication and no
 > authorization.** The host application's security configuration is the only protection. This is a
@@ -86,15 +86,34 @@ covers them:
 
 ```java
 @Bean
-SecurityFilterChain mohsOperations(HttpSecurity http) throws Exception {
+@Order(1) // Before the host's catch-all chain; preserve that chain for other application routes.
+SecurityFilterChain mohsOperations(HttpSecurity http, MohsProperties properties) throws Exception {
+    String api = properties.api().basePath();
     return http
-        .securityMatcher("/api/mohs/**", "/mohs-ui", "/mohs-ui/**")
+        .securityMatcher(api, api + "/**", "/mohs-ui", "/mohs-ui/**")
         .authorizeHttpRequests(a -> a
-            .requestMatchers(HttpMethod.GET, "/api/mohs/**").hasRole("MOHS_VIEWER")
+            .requestMatchers(HttpMethod.GET, api, api + "/**", "/mohs-ui", "/mohs-ui/**")
+                .hasAnyRole("MOHS_VIEWER", "MOHS_OPERATOR")
             .anyRequest().hasRole("MOHS_OPERATOR"))
+        .headers(headers -> headers.frameOptions(frame -> frame.deny()))
         .build();
 }
 ```
+
+This example uses authentication already established by the host's session flow. If the host uses
+HTTP Basic or an OAuth2 resource server, configure that mechanism on this chain as well; a chain
+does not inherit another chain's authentication filters. The host still supplies its users or
+identity provider. Keep a separate catch-all chain for other application paths: requests matching
+no chain receive no Spring Security protection. The matchers deliberately derive the API prefix
+from `MohsProperties`, so changing `mohs.api.base-path` does not leave the new route unprotected.
+Do not include `server.servlet.context-path` in the matchers. Both `/mohs-ui` and `/mohs-ui/**`
+are protected, and viewers as well as operators may load the dashboard and read API data.
+
+`MohsHostSecurityIntegrationTest` exercises this host-owned chain around the real auto-configured
+routes with default and custom API paths, a servlet context path, anonymous requests, read-only
+and operator roles, CSRF rejection, session-bound bootstrap tokens, and `X-Frame-Options: DENY`.
+These tests verify the integration contract; each deployment must retain the same coverage in its
+own security configuration and ingress policy.
 
 **Keep CSRF protection enabled when browsers attach credentials automatically.** The body-less
 mutations (`POST .../cancel`, `.../retry`, `.../pause`, `.../resume`) are *simple requests* in the
@@ -129,16 +148,19 @@ Then wire real identity into the audit trail by replacing the default resolver:
 @Bean
 ActorResolver authenticatedActor() {
     return request -> {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        String name = auth == null ? ActorResolver.ANONYMOUS : auth.getName();
-        // never return "scheduler": it is the engine's reserved name
-        return "scheduler".equalsIgnoreCase(name.strip()) ? "user:" + name : name;
+        var principal = request.getUserPrincipal();
+        return principal == null ? ActorResolver.ANONYMOUS : principal.getName();
     };
 }
 ```
 
 `ActorResolver` is `@ConditionalOnMissingBean`, so declaring your own replaces the default cleanly.
-This is precisely what that conditional exists for.
+Use a stable identity whose representation meets the actor's length and log-safety requirements;
+validate or map identity-provider subjects in the resolver if necessary. All actor names, including
+`scheduler`, are attribution only and grant no scheduling authority. The engine uses `scheduler`
+as a label for recurring occurrences, but persisted origin and schedule revision govern automatic
+firing. If operators need visibly distinct human and engine labels, apply an explicit naming
+convention in the host's resolver; it is not an authentication or authorization control.
 
 ### Defence in depth
 
@@ -183,7 +205,11 @@ fully caller-controlled string Mohs persists and writes into the audit trail**.
 | No bidirectional controls — **the complete family**, including U+061C | 400 |
 | No zero-width invisibles (U+200B, U+00AD, U+FEFF, U+2060–2064, U+206A–206F, U+FFF9–FFFB) | 400 — two *distinct* actors must not render identically in the trail |
 | No Tags block (U+E0000–E007F) | 400 — invisible ASCII: `admin` and `admin`+tags render identically |
-| Not `"scheduler"` in any casing, after trimming | 400 |
+| Missing or blank header | Uses the declarative `anonymous` label |
+
+The default resolver accepts the string `scheduler`; it is not a reserved credential. Custom
+resolvers replace the header resolver and must apply their own identity validation. Authorization
+must already have succeeded in the host's security chain before a mutation reaches either resolver.
 
 The reasoning behind the *shape* of the rule is worth carrying into any replacement resolver: it
 **denies the threat family rather than allowing a shape**. The first version was an allow-list of
@@ -234,6 +260,26 @@ payload, but the handler exception's *message* travels from the `Failed` event i
 writing `log.info("{}", event)`. That discipline is lost through the error-message door, so **do not
 put secrets or personal data into exception messages** in a job handler.
 
+Use a non-sensitive failure code or correlation identifier in exception messages and keep sensitive
+details in a separately protected diagnostic system. Parameterised logging does not redact a
+message or payload. Include an integration test for a representative handler failure to assert
+that REST diagnostics and the chosen event/log listener omit that application's secret fields.
+
+### Payload, admission and retention limits
+
+The typed payload contract validates shape, not a host-specific byte budget. Configure a request
+body limit at the gateway or a host filter before JSON parsing, and enforce the equivalent encoded
+payload limit for programmatic submissions. Define per-caller admission quotas for manual
+submissions if callers are less trusted. The job execution rate limits regulate dispatch, not the
+size of the persisted waiting queue; they do not replace admission control.
+
+Choose a finite `mohs.engine.history-retention` for payloads that do not need indefinite retention
+(for example `30d`, only if it meets the application's data requirements). Retention makes terminal
+history eligible for bounded periodic cleanup; it does not immediately delete active work or
+external copies. Set database backups, diagnostic logs and event-consumer retention separately.
+`mohs.engine.idempotency-retention` is independent: shortening it permits the same key to create new
+work after that deduplication window, so choose it from the callers' retry horizon.
+
 ## Cluster-internal trust
 
 There is **no authentication between nodes** — they coordinate only through shared database tables.
@@ -247,8 +293,8 @@ one.
 
 | Property | Value |
 | --- | --- |
-| Runtime dependencies | Spring Boot 4.1.1 (BOM-managed), Jackson, Micrometer, SLF4J, JSpecify, `io.github.robsonkades:uuidv7`. **No migration engine**, and therefore no code path that runs DDL |
-| Automated dependency scanning | Dependabot (Maven, npm and actions) and CodeQL (Java) in `.github/`; no OWASP dependency-check |
+| Runtime dependencies | Spring Boot 4.1.2 (BOM-managed), Jackson, Micrometer, SLF4J, JSpecify, `io.github.robsonkades:uuidv7`. **No migration engine**, and therefore no code path that runs DDL |
+| Automated dependency scanning | Dependabot (Maven, npm and actions), CodeQL (Java), and an OSV gate over the Maven-resolved CycloneDX SBOM and frontend lockfile; CI plus scheduled/manual scanning in `.github/` |
 | Version pinning | Spring Boot's BOM plus explicit versions for the few non-managed artifacts |
 | Reflection | Used narrowly, in `MohsJobScanner`/`MohsJobs` (annotated methods) and `JdbcHistoryStore` (payload class resolution) |
 | Java serialization | **Not used** — JSON only |
@@ -261,7 +307,7 @@ one.
 | **High** | Replace `ActorResolver` with one backed by real authentication |
 | **High** | Separate read and write authorization — `GET` and `POST`/`PATCH` are very different privileges |
 | **High** | Set `mohs.engine.history-retention`: payloads persist forever by default, which may be a data-protection obligation |
-| Medium | Add a Java dependency-advisory scan (OWASP dependency-check or equivalent) to the CI that exists |
+| Medium | Keep the resolved-dependency OSV gate enabled and investigate advisory findings; a clean scan covers known advisories at scan time, not all security defects |
 | Medium | Alert on `PATCH` calls — they are emergency levers |
 | Medium | Consider whether `handlerType` should be exposed in `GET /jobs` in your environment |
 | Low | Consider payload encryption at the application level if payloads carry sensitive data |

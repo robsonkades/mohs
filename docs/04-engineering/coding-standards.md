@@ -10,7 +10,7 @@ practice** (what a contributor should do going forward). Where they coincide, th
 | Item | Value |
 | --- | --- |
 | Java release | **25** (`maven.compiler.release=25`) |
-| Spring Boot | 4.1.1, imported as a BOM — **not** inherited via `spring-boot-starter-parent` |
+| Spring Boot | 4.1.2, imported as a BOM — **not** inherited via `spring-boot-starter-parent` |
 | Preview features | **None.** `--enable-preview` would lock the host application to one exact JDK |
 | Compiler flags | `-parameters` (Spring MVC resolves `@RequestParam`/`@PathVariable` names reflectively) |
 | Formatter / linter | **Not present.** No Checkstyle, Spotless, PMD, SpotBugs or ErrorProne in the build |

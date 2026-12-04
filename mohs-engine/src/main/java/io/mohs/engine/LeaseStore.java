@@ -38,6 +38,44 @@ import io.mohs.core.job.JobKey;
  */
 public interface LeaseStore {
 
+    /** The exact ownership generation requesting admission to application code. */
+    record StartRequest(ExecutionId executionId, JobKey jobKey, String nodeId, String claimToken, int attemptNumber,
+            Instant startedAt, @Nullable String runner) {
+        /** Callers without runner knowledge record an explicit unknown, never a guessed default. */
+        public StartRequest(ExecutionId executionId, JobKey jobKey, String nodeId, String claimToken,
+                int attemptNumber, Instant startedAt) {
+            this(executionId, jobKey, nodeId, claimToken, attemptNumber, startedAt, null);
+        }
+        public StartRequest {
+            Objects.requireNonNull(executionId, "executionId");
+            Objects.requireNonNull(jobKey, "jobKey");
+            io.mohs.core.GeneratedId.require(nodeId, "nodeId");
+            io.mohs.core.GeneratedId.require(claimToken, "claimToken");
+            if (attemptNumber < 1) throw new IllegalArgumentException("attemptNumber must be positive");
+            startedAt = io.mohs.core.TimePrecision.observed(startedAt);
+            if (runner != null) io.mohs.core.TechnicalKey.require(runner, "runner");
+        }
+    }
+
+    enum StartOutcome { STARTED, ALREADY_STARTED, FENCED_OUT, CANCEL_REQUESTED }
+
+    /** Only STARTED authorizes a new invocation; an ambiguous previous commit must not run twice. */
+    record StartResult(StartOutcome outcome, @Nullable Instant startedAt) {
+        public StartResult {
+            Objects.requireNonNull(outcome, "outcome");
+            if ((outcome == StartOutcome.STARTED || outcome == StartOutcome.ALREADY_STARTED) != (startedAt != null)) {
+                throw new IllegalArgumentException("only an admitted start carries a timestamp");
+            }
+        }
+    }
+
+    /**
+     * Atomically validates the active session, ownership and cancellation, then records the attempt
+     * start and job's latest start. No application code or interruptible handler runs in this transaction.
+     * Infrastructure errors propagate without fabricating a handler outcome.
+     */
+    StartResult start(StartRequest request);
+
     /**
      * A live lease. {@code attemptNumber} and {@code priority} came from the queue entry the claim consumed — which is what lets the reaper rebuild the requeue entry without reading history.
      *

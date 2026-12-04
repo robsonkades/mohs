@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -603,6 +604,48 @@ class DispatcherTest {
         assertThat(stateOf("01991337-0000-7000-8000-00000000001c")).isEqualTo(ExecutionState.CANCELLED);
         listener.awaitEvent(Cancelled.class);
         assertThat(listener.events()).as("a cancellation before the start publishes no Started").noneMatch(Started.class::isInstance);
+        assertThat(historyStore.find(execution.id(), NOW).orElseThrow().lastStartedAttempt()).isNull();
+        assertThat(jobStore.find(execution.jobKey()).orElseThrow().lastExecution()).isNull();
+    }
+
+    @Test
+    void anAcquiredTaskWaitingInTheRunnerHasNoStartUntilItActuallyLeavesTheQueue() throws Exception {
+        Execution execution = seedRunningExecution("01991337-0000-7000-8000-00000000001c", "welcome-email");
+        var occupied = new CountDownLatch(1);
+        var releaseQueue = new CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var releaseHandler = new CountDownLatch(1);
+        handlerRegistry.register(execution.jobKey(), (_, _) -> {
+            entered.countDown();
+            if (!releaseHandler.await(5, TimeUnit.SECONDS)) throw new AssertionError("handler not released");
+        }, Object.class);
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            var blocker = worker.submit(() -> {
+                occupied.countDown();
+                if (!releaseQueue.await(5, TimeUnit.SECONDS)) throw new AssertionError("queue not released");
+                return null;
+            });
+            assertThat(occupied.await(5, TimeUnit.SECONDS)).isTrue();
+            var invocation = worker.submit(() -> newDispatcher(List.of()).dispatch(execution, onDemand("welcome-email"),
+                    io.mohs.test.InputFixtures.encode(execution.jobKey(), "hello"), grant(1)));
+            assertThat(historyStore.find(execution.id(), NOW).orElseThrow().lastStartedAttempt()).isNull();
+            assertThat(jobStore.find(execution.jobKey()).orElseThrow().lastExecution()).isNull();
+            releaseQueue.countDown();
+            blocker.get(5, TimeUnit.SECONDS);
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            var running = historyStore.find(execution.id(), NOW).orElseThrow();
+            assertThat(running.lastStartedAttempt()).isEqualTo(new io.mohs.core.execution.AttemptStart(1, NOW));
+            assertThat(running.lastAttempt()).isEmpty();
+            assertThat(jobStore.find(execution.jobKey()).orElseThrow().lastExecution().executionId()).isEqualTo(execution.id());
+            releaseHandler.countDown();
+            invocation.get(5, TimeUnit.SECONDS);
+        } finally {
+            releaseQueue.countDown();
+            releaseHandler.countDown();
+            worker.shutdownNow();
+            assertThat(worker.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     /** The pre-start check: SHUTDOWN on a queued task — work not done fails NodeShutdown without running and becomes a clean retry on another node (not starting new work is the first step of a graceful shutdown). */

@@ -34,6 +34,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 
 import io.mohs.core.execution.Attempt;
+import io.mohs.core.ActivityHistory;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
@@ -50,6 +51,7 @@ public final class JdbcHistoryStore implements HistoryStore {
     private final NamedParameterJdbcTemplate pruneTemplate;
     private final NamedParameterJdbcTemplate sweepTemplate;
     private final JdbcDelegate delegate;
+    private final JdbcExecutionBrowser browser;
     private final org.springframework.transaction.support.TransactionTemplate pruning;
 
     /** Statement ceiling; the pruning transaction's remaining timeout may impose a shorter limit. */
@@ -76,6 +78,7 @@ public final class JdbcHistoryStore implements HistoryStore {
         sweepOperations.setQueryTimeout(SWEEP_TIMEOUT_SECONDS);
         this.sweepTemplate = new NamedParameterJdbcTemplate(sweepOperations);
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+        this.browser = new JdbcExecutionBrowser(dataSource, delegate);
         this.pruning = new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource));
         this.pruning.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -171,6 +174,12 @@ public final class JdbcHistoryStore implements HistoryStore {
                 .addValue("cutoff", delegate.splitTimestamp(cutoff))
                 .addValue("cutoffId", uuidV7LowerBound(cutoff))
                 .addValue("limit", (long) limit, java.sql.Types.BIGINT);
+        // Publish the conservative boundary first. A crash between commits can only
+        // understate coverage. Older cutoffs cannot move the watermark back.
+        sweepTemplate.update("""
+                UPDATE mohs_history_coverage SET covered_since = :cutoff
+                WHERE singleton_id = 1 AND covered_since < :cutoff
+                """, params);
         int executions = sweepTemplate.update(delegate.pruneTerminalExecutionsBefore(), params);
         int batches = sweepTemplate.update(delegate.pruneEmptyBatchesBefore(), params);
         return new PrunedHistory(executions, batches);
@@ -241,6 +250,12 @@ public final class JdbcHistoryStore implements HistoryStore {
         return jdbcTemplate.query(delegate.findExecutionPage(where), params, (rs, _) -> mapDerived(rs, now, Optional.empty()));
     }
 
+    @Override
+    public io.mohs.core.ExecutionSlice browse(io.mohs.core.ExecutionBrowseQuery query, Instant now) {
+        return browser.browse(Objects.requireNonNull(query, "query"), Objects.requireNonNull(now, "now"),
+                (rs, asOf) -> mapDerived(rs, asOf, Optional.empty()));
+    }
+
     /** Row to {@link Execution}; the state, owner and firing instant come from {@link #deriveState}. */
     private Execution mapDerived(ResultSet rs, Instant now, Optional<Attempt> lastAttempt) throws SQLException {
         ExecutionId id = ExecutionId.of(rs.getString("execution_id"));
@@ -248,7 +263,31 @@ public final class JdbcHistoryStore implements HistoryStore {
         return new Execution(id, JobKey.of(rs.getString("job_key")), derived.state(),
                 Objects.requireNonNull(delegate.readSplitTimestamp(rs, "scheduled_at"), "scheduled_at"),
                 derived.firedAt(), lastAttempt, rs.getString("actor"), Priority.fromValue(rs.getInt("priority")),
-                rs.getString("idempotency_key"), rs.getString("batch_id"), derived.owner());
+                rs.getString("idempotency_key"), rs.getString("batch_id"), derived.owner(),
+                rs.getObject("started_attempt") == null ? null : new io.mohs.core.execution.AttemptStart(
+                        rs.getInt("started_attempt"), Objects.requireNonNull(delegate.readSplitTimestamp(rs, "started_at"))),
+                mapContext(rs));
+    }
+
+    private io.mohs.core.execution.ExecutionContext mapContext(ResultSet rs) throws SQLException {
+        Integer activeAttempt = rs.getObject("ready_attempt") == null ? null : rs.getInt("ready_attempt");
+        int completedAttempt = rs.getInt("last_attempt_number");
+        String startedToken = rs.getString("started_claim_token");
+        String relevantToken = activeAttempt == null ? rs.getString("last_claim_token") : rs.getString("current_claim_token");
+        int relevantAttempt = activeAttempt == null ? completedAttempt : activeAttempt;
+        boolean matchingStart = startedToken != null && startedToken.equals(relevantToken)
+                && relevantAttempt == rs.getInt("started_attempt");
+        // An older writer can update the admission without knowing these new context columns.
+        boolean matchingContext = startedToken != null && startedToken.equals(rs.getString("started_context_token"));
+        return new io.mohs.core.execution.ExecutionContext(rs.getString("job_name"), activeAttempt,
+                rs.getString("ready_id") != null && activeAttempt != null && activeAttempt > 1
+                        ? delegate.readSplitTimestamp(rs, "ready_visible_at") : null,
+                delegate.readSplitTimestamp(rs, "finished_at"),
+                completedAttempt == 0 ? null : new io.mohs.core.execution.AttemptFinish(completedAttempt,
+                        Objects.requireNonNull(delegate.readSplitTimestamp(rs, "last_attempt_finished_at")),
+                        ExecutionState.valueOf(rs.getString("last_attempt_outcome"))),
+                matchingStart, matchingContext ? rs.getString("started_runner") : null,
+                matchingContext ? rs.getString("started_node_id") : null);
     }
 
     /**
@@ -311,6 +350,55 @@ public final class JdbcHistoryStore implements HistoryStore {
             counts.put(ExecutionState.valueOf(rs.getString("outcome")), rs.getLong("finished"));
         });
         return counts;
+    }
+
+    static final String ACTIVITY_SQL = """
+            SELECT coverage.covered_since, counts.slot, counts.state, counts.amount
+            FROM mohs_history_coverage coverage
+            LEFT JOIN (
+                SELECT grouped.slot, grouped.state, SUM(CAST(1 AS DECIMAL(19,0))) AS amount
+                FROM (
+                    SELECT state, CASE %s ELSE 23 END AS slot
+                    FROM mohs_execution
+                    WHERE finished_at >= :start AND finished_at < :end
+                    AND state IN ('SUCCEEDED', 'FAILED')
+                ) grouped GROUP BY grouped.slot, grouped.state
+            ) counts ON 1 = 1 WHERE coverage.singleton_id = 1
+            """.formatted(java.util.stream.IntStream.range(1, ActivityHistory.BUCKET_COUNT)
+                    .mapToObj(i -> "WHEN finished_at < :edge" + i + " THEN " + (i - 1))
+                    .collect(java.util.stream.Collectors.joining(" ")));
+
+    @Override
+    public ActivityHistory activityHistory(int hours, Instant now) {
+        var window = ActivityHistory.window(hours);
+        var width = window.dividedBy(ActivityHistory.BUCKET_COUNT);
+        Instant end = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant start = end.minus(window);
+        var params = new MapSqlParameterSource("start", delegate.splitTimestamp(start))
+                .addValue("end", delegate.splitTimestamp(end));
+        for (int i = 1; i < ActivityHistory.BUCKET_COUNT; i++) {
+            params.addValue("edge" + i, delegate.splitTimestamp(start.plus(width.multipliedBy(i))));
+        }
+        return Objects.requireNonNull(jdbcTemplate.query(ACTIVITY_SQL, params, rs -> {
+            if (!rs.next()) throw new IllegalStateException("Missing history coverage watermark");
+            Instant coveredSince = Objects.requireNonNull(delegate.readSplitTimestamp(rs, "covered_since"));
+            long[] succeeded = new long[ActivityHistory.BUCKET_COUNT];
+            long[] failed = new long[ActivityHistory.BUCKET_COUNT];
+            do {
+                String state = rs.getString("state");
+                if (state != null) {
+                    long[] counts = state.equals("SUCCEEDED") ? succeeded : failed;
+                    counts[rs.getInt("slot")] = rs.getLong("amount");
+                }
+            } while (rs.next());
+            List<ActivityHistory.Bucket> buckets = new ArrayList<>(ActivityHistory.BUCKET_COUNT);
+            for (int i = 0; i < ActivityHistory.BUCKET_COUNT; i++) {
+                Instant from = start.plus(width.multipliedBy(i));
+                buckets.add(new ActivityHistory.Bucket(from, from.plus(width), !from.isBefore(coveredSince),
+                        succeeded[i], failed[i]));
+            }
+            return new ActivityHistory(hours, end, coveredSince, buckets);
+        }));
     }
 
     private Attempt mapAttempt(ResultSet rs) throws SQLException {

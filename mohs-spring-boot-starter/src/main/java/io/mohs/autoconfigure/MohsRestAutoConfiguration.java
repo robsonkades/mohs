@@ -16,6 +16,10 @@
 package io.mohs.autoconfigure;
 
 import java.time.Clock;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -174,8 +178,8 @@ public class MohsRestAutoConfiguration {
      * @return the configured {@code RunnersController} bean
      */
     @Bean
-    public RunnersController mohsRunnersController(Mohs mohs) {
-        return new RunnersController(mohs);
+    public RunnersController mohsRunnersController(Mohs mohs, MohsProperties properties) {
+        return new RunnersController(mohs, descriptions(properties.runners(), MohsProperties.Runner::description));
     }
 
     /**
@@ -186,8 +190,17 @@ public class MohsRestAutoConfiguration {
      * @return the configured {@code RateLimitsController} bean
      */
     @Bean
-    public RateLimitsController mohsRateLimitsController(Mohs mohs, ActorResolver mohsActorResolver) {
-        return new RateLimitsController(mohs, mohsActorResolver);
+    public RateLimitsController mohsRateLimitsController(Mohs mohs, ActorResolver mohsActorResolver, MohsProperties properties) {
+        return new RateLimitsController(mohs, mohsActorResolver, descriptions(properties.rateLimits(), MohsProperties.RateLimitSpec::description));
+    }
+
+    private static <T> Map<String, String> descriptions(Map<String, T> declarations, Function<T, @Nullable String> description) {
+        Map<String, String> result = new HashMap<>();
+        declarations.forEach((name, declaration) -> {
+            String text = description.apply(declaration);
+            if (text != null && !text.isBlank()) result.put(name, text.strip());
+        });
+        return result;
     }
 
     /**

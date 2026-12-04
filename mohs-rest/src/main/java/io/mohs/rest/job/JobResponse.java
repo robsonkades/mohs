@@ -33,7 +33,7 @@ import io.mohs.core.schedule.Misfire;
  *
  * @param jobKey the stable identity of the job
  * @param name the human-readable name
- * @param executableKey the fully qualified handler class name
+ * @param executableKey the stable executable identity
  * @param schedule the firing schedule representation
  * @param runner the selected runner name, or {@code null} for the default
  * @param window the exclusion-window name, or {@code null} for no exclusion
@@ -45,6 +45,8 @@ import io.mohs.core.schedule.Misfire;
  * @param source the origin of the definition
  * @param paused whether automatic firing is suspended
  * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
+ * @param description optional business description
+ * @param owner optional responsible person or team
  */
 public record JobResponse(
         String jobKey,
@@ -60,14 +62,25 @@ public record JobResponse(
         @Nullable String retryPolicy,
         DefinitionSource source,
         boolean paused,
-        @Nullable Instant nextFireAt) {
+        @Nullable Instant nextFireAt,
+        @Nullable String description,
+        @Nullable String owner,
+        @Nullable JobExecutionStartResponse lastExecution) {
+
+    public JobResponse(String jobKey, String name, String executableKey, ScheduleView schedule,
+            @Nullable String runner, @Nullable String window, @Nullable String rateLimit, Misfire misfire,
+            int retries, @Nullable Duration timeout, @Nullable String retryPolicy, DefinitionSource source,
+            boolean paused, @Nullable Instant nextFireAt, @Nullable String description, @Nullable String owner) {
+        this(jobKey, name, executableKey, schedule, runner, window, rateLimit, misfire, retries, timeout,
+                retryPolicy, source, paused, nextFireAt, description, owner, null);
+    }
 
     /**
-     * Creates a {@code JobResponse} with the supplied values.
+     * Creates a response without business metadata, retaining the original constructor.
      *
      * @param jobKey the stable identity of the job
      * @param name the human-readable name
-     * @param executableKey the fully qualified handler class name
+     * @param executableKey the stable executable identity
      * @param schedule the firing schedule representation
      * @param runner the selected runner name, or {@code null} for the default
      * @param window the exclusion-window name, or {@code null} for no exclusion
@@ -80,6 +93,14 @@ public record JobResponse(
      * @param paused whether automatic firing is suspended
      * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
      */
+    public JobResponse(String jobKey, String name, String executableKey, ScheduleView schedule,
+            @Nullable String runner, @Nullable String window, @Nullable String rateLimit, Misfire misfire,
+            int retries, @Nullable Duration timeout, @Nullable String retryPolicy, DefinitionSource source,
+            boolean paused, @Nullable Instant nextFireAt) {
+        this(jobKey, name, executableKey, schedule, runner, window, rateLimit, misfire, retries,
+                timeout, retryPolicy, source, paused, nextFireAt, null, null);
+    }
+
     public JobResponse {
         Objects.requireNonNull(jobKey, "jobKey");
         Objects.requireNonNull(name, "name");
@@ -112,6 +133,9 @@ public record JobResponse(
                 definition.retryPolicy(),
                 definition.source(),
                 snapshot.paused(),
-                snapshot.nextFireAt());
+                snapshot.nextFireAt(),
+                definition.description(),
+                definition.owner(),
+                snapshot.lastExecution() == null ? null : JobExecutionStartResponse.from(snapshot.lastExecution()));
     }
 }

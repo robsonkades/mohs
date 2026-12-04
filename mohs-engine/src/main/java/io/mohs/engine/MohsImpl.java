@@ -187,7 +187,10 @@ public final class MohsImpl implements Mohs {
         try {
             submissionStore.accept(List.of(execution), null, () -> {
                 events.publish(receipt);
-                if (!receipt.scheduledAt().isAfter(clock.instant())) localWakeSignal.run();
+                // The receipt rounds up to a microsecond. A repeated clock reading must not turn
+                // an immediate request into a future one for wake-up; the queue still enforces
+                // the rounded timestamp, so this signal never grants early execution.
+                if (!when.isAfter(clock.instant())) localWakeSignal.run();
             });
             return receipt;
         } catch (org.springframework.dao.DuplicateKeyException conflict) {
@@ -491,6 +494,11 @@ public final class MohsImpl implements Mohs {
         return historyStore.findPage(query.jobKey(), query.status(), query.from(), query.to(), cursor, query.limit(), clock.instant());
     }
 
+    @Override
+    public io.mohs.core.ExecutionSlice browseExecutions(io.mohs.core.ExecutionBrowseQuery query) {
+        return historyStore.browse(Objects.requireNonNull(query, "query"), clock.instant());
+    }
+
     /** Most recent first (ties broken by nodeId — an order exposed through an API is contract, never the table's physical order): the living matter before the suspect, and the heartbeat's age IS the information. */
     @Override
     public List<NodeSnapshot> nodes() {
@@ -502,6 +510,11 @@ public final class MohsImpl implements Mohs {
     }
 
     /** The only facade read that does not touch the database: a runner is this process's thread pool (see {@link RunnerSnapshot}). */
+    @Override
+    public io.mohs.core.NodeCapacity nodeCapacity() {
+        return new io.mohs.core.NodeCapacity(lifecycle.localNodeId(), lifecycle.state(), clock.instant(), runnerRegistry.capacity());
+    }
+
     @Override
     public List<RunnerSnapshot> runners() {
         return runnerRegistry.snapshots();
@@ -569,6 +582,11 @@ public final class MohsImpl implements Mohs {
     }
 
     @Override
+    public io.mohs.core.ActivityHistory activityHistory(int hours) {
+        return historyStore.activityHistory(hours, clock.instant());
+    }
+
+    @Override
     public MohsLifecycle lifecycle() {
         return lifecycle;
     }
@@ -579,6 +597,6 @@ public final class MohsImpl implements Mohs {
      * misfire. A paused job shows {@code null}: a pause blocks the trigger.
      */
     private JobSnapshot toSnapshot(StoredJob stored) {
-        return new JobSnapshot(stored.definition(), stored.paused(), stored.paused() ? null : stored.nextFireAt());
+        return new JobSnapshot(stored.definition(), stored.paused(), stored.paused() ? null : stored.nextFireAt(), stored.lastExecution());
     }
 }

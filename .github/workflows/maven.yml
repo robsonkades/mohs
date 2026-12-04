@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  schedule:
+    - cron: "43 7 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,11 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Test release trust boundaries offline
+        run: |
+          python3 -I .github/scripts/test_release.py
+          python3 -I .github/scripts/test_central_upload.py
 
       # The reactor pins maven.compiler.release=25 (see pom.xml) — javac's --release can't
       # target a version newer than the JDK actually running it, so this can only build on 25+.
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 25
@@ -39,31 +49,23 @@ jobs:
       # Restore and save are split on purpose (see the save step at the end): a single cache step
       # would also save from a FAILED run, and a bundle-less save on this key would make every
       # later run fail the guard below until someone evicted it by hand.
-      #
-      # This step comes BEFORE the toolchain cache below, and the order is load-bearing:
-      # mohs-ui/frontend/node lives inside the glob, so restoring it first would change the key's
-      # own hash on every run and the cache would never hit.
       - name: Restore the dashboard bundle
         id: bundle
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: mohs-ui/target/classes/mohs-ui-webapp
           key: mohs-ui-bundle-${{ hashFiles('mohs-ui/frontend/**', 'mohs-ui/pom.xml') }}
 
-      # Node itself (frontend-maven-plugin installs it into the working directory) and npm's
-      # download cache — not node_modules, which `npm ci` deletes before installing anyway.
-      # restore-keys is safe HERE and deliberately absent above: a partial hit on the toolchain is
-      # revalidated by install-node-and-npm and npm ci, while a partial hit on the bundle would
-      # silently serve another commit's dashboard.
-      - name: Cache Node and the npm download cache
+      # Cache only downloaded npm packages. Restoring an older Node installation can leave mixed
+      # bundled npm dependencies when frontend-maven-plugin upgrades it in place. npm ci verifies
+      # package integrity, so a partial download-cache hit is safe; a bundle partial hit is not.
+      - name: Cache npm downloads
         if: steps.bundle.outputs.cache-hit != 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: |
-            mohs-ui/frontend/node
-            ~/.npm
-          key: mohs-ui-npm-${{ hashFiles('mohs-ui/frontend/package-lock.json') }}
-          restore-keys: mohs-ui-npm-
+          path: ~/.npm
+          key: mohs-ui-npm-downloads-${{ hashFiles('mohs-ui/frontend/package-lock.json') }}
+          restore-keys: mohs-ui-npm-downloads-
 
       # -Dskip.frontend=true ONLY behind a bundle cache hit, and never in the release workflow,
       # which always rebuilds the bundle from source. Skipping it without the cache would ship an
@@ -90,8 +92,36 @@ jobs:
           docker pull -q postgres:16-alpine &
           docker pull -q mysql:8.0 &
           docker pull -q mcr.microsoft.com/mssql/server:2025-latest &
-          mvn -B -ntp verify -Dgpg.skip=true \
-            -Dskip.frontend=${{ steps.bundle.outputs.cache-hit == 'true' }}
+          sh ./mvnw -B -ntp verify org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
+            -Dgpg.skip=true -Dskip.frontend=${{ steps.bundle.outputs.cache-hit == 'true' }} \
+            -DincludeTestScope=true -Dcyclonedx.skipNotDeployed=false -Dcyclonedx.skipAttach=true \
+            -DoutputReactorProjects=false -DoutputFormat=json -DoutputName=bom
+
+      # Resolve with Maven first: a remote POM resolver cannot find unpublished reactor modules.
+      # Scan the complete resolved Java graph (including tests) and npm's locked build/runtime graph.
+      # OSV-Scanner v2.7.1, linux/amd64, pinned to the registry's immutable manifest digest.
+      - name: Check dependency advisories
+        run: |
+          mkdir -p target/security-reports
+          docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --memory=1g --cpus=2 --pids-limit=128 --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/target/security-reports,target=/reports" \
+            ghcr.io/google/osv-scanner@sha256:bc10cae80da100d32572aea48cfc48e592be9adc4a8b0820fd5d2c2db71f9446 \
+            scan source --no-resolve --lockfile=/workspace/target/bom.json \
+            --lockfile=/workspace/mohs-ui/frontend/package-lock.json \
+            --format=json --output-file=/reports/osv.json
+
+      - name: Upload dependency evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dependency-security-reports
+          path: |
+            target/bom.json
+            target/security-reports/osv.json
+          retention-days: 14
+          if-no-files-found: ignore
 
       # A cache hit that restored nothing would produce a silently empty dashboard jar, and the
       # failure would only surface for whoever installed the release. Fail here instead, and say
@@ -110,14 +140,14 @@ jobs:
       # every later run on the same frontend hash.
       - name: Save the dashboard bundle
         if: success() && steps.bundle.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: mohs-ui/target/classes/mohs-ui-webapp
           key: ${{ steps.bundle.outputs.cache-primary-key }}
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: surefire-reports
           path: '**/target/surefire-reports/*.xml'

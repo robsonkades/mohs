@@ -66,8 +66,8 @@ class JdbcInlineBindingTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("io.mohs.store.jdbc.JdbcJobBindingTest#backends")
-    void installerHasEightTablesAndRejectsIncompleteInputsAndMissingExecutables(Backend backend) throws Exception {
-        assertTables(backend.dataSource(), 8);
+    void installerHasNineTablesAndRejectsIncompleteInputsAndMissingExecutables(Backend backend) throws Exception {
+        assertTables(backend.dataSource(), 9);
         var jdbc = new JdbcTemplate(backend.dataSource());
         var store = store(backend);
         JobKey key = JobKey.of("inline-owner");

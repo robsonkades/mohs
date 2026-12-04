@@ -120,6 +120,24 @@ public class ExecutionsController {
                 .orElseThrow(() -> new ExecutionNotFoundException(executionId));
     }
 
+    /** Global exploration. A changed cohort returns 409 rather than silently mixing pages. */
+    @GetMapping("/browse")
+    public ExecutionSliceResponse browse(
+            @RequestParam(required = false) @Nullable ExecutionState status,
+            @RequestParam(required = false) @Nullable String jobKey,
+            @RequestParam(required = false) @Nullable Instant from,
+            @RequestParam(required = false) @Nullable Instant to,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "DESC") io.mohs.core.ExecutionBrowseQuery.Order order,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(defaultValue = "8") int size) {
+        JobKey key = jobKey == null || jobKey.isBlank() ? null : RequestIdentifiers.jobKey(jobKey);
+        var query = io.mohs.rest.error.PayloadValidationException.validating("query",
+                () -> new io.mohs.core.ExecutionBrowseQuery(key, status, from, to, q, order, cursor, size));
+        return io.mohs.rest.error.PayloadValidationException.validating("cursor",
+                () -> ExecutionSliceResponse.from(mohs.browseExecutions(query)));
+    }
+
     /**
      * Cancellation is cooperative, not immediate — a 202 with the current state, not necessarily a
      * terminal one: a pending execution already comes back {@code CANCELLED}, while a

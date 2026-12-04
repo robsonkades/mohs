@@ -36,6 +36,7 @@ public final class JobDefinitions {
     /** Copies the effective definition policy when creating an independently controlled recurrence. */
     public static JobOptions options(JobDefinition definition) {
         return new JobOptions(definition.name(), definition.runner(), definition.window(), definition.rateLimit(),
-                definition.retries(), definition.timeout(), definition.retryPolicy(), definition.maxConcurrentExecutions());
+                definition.retries(), definition.timeout(), definition.retryPolicy(), definition.maxConcurrentExecutions(),
+                definition.description(), definition.owner());
     }
 }

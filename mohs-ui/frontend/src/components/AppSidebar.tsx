@@ -1,5 +1,7 @@
 import type { ComponentProps } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Layers3, LayoutDashboard } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -11,55 +13,65 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { IconActivity, IconClock, IconGauge, IconListChecks, IconServer, IconTicks } from "@/components/Icons";
+import { IconActivity, IconListChecks, IconServer } from "@/components/Icons";
+import { fetchJobs } from "../lib/api";
+import { queryKeys } from "../lib/queryKeys";
+import { messages, UI_LOCALE } from "../lib/locale";
 
 export const NAV_ITEMS = [
-  { to: "/", label: "Overview", icon: IconGauge, subtitle: "Cluster health at a glance" },
-  { to: "/jobs", label: "Jobs", icon: IconListChecks, subtitle: "Definitions, schedules and state" },
-  { to: "/executions", label: "Executions", icon: IconActivity, subtitle: "Every attempt, past and in flight" },
-  { to: "/rate-limits", label: "Rate Limits", icon: IconClock, subtitle: "Throughput caps per window" },
-  { to: "/runners", label: "Runners", icon: IconServer, subtitle: "Thread pools on this node" },
+  { to: "/", ...messages.navigation.overview, icon: LayoutDashboard },
+  { to: "/jobs", ...messages.navigation.jobs, icon: IconListChecks },
+  { to: "/executions", ...messages.navigation.executions, icon: IconActivity },
+  { to: "/capacity", ...messages.navigation.capacity, icon: IconServer },
 ] as const;
 
 export function activeNavItem(pathname: string) {
+  if (pathname.endsWith("/runners")) return { to: "/capacity", ...messages.navigation.runners };
+  if (pathname.endsWith("/rate-limits")) return { to: "/capacity", ...messages.navigation.rateLimits };
   return NAV_ITEMS.find((item) => (item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)));
 }
 
 export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { setOpenMobile } = useSidebar();
+  const jobs = useQuery({ queryKey: queryKeys.jobs(), queryFn: ({ signal }) => fetchJobs(signal) });
+  const currentItem = activeNavItem(pathname);
 
   return (
     <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader className="h-18 justify-center border-b">
+      <SidebarHeader className="workspace-brand group-data-[collapsible=icon]:px-2">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
-              <Link to="/" onClick={() => setOpenMobile(false)} aria-label="Mohs overview">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded bg-primary/15 text-primary">
-                  <IconTicks className="size-3.5" />
-                </span>
-                <span className="text-base font-semibold tracking-tight">Mohs</span>
+            <SidebarMenuButton asChild className="h-10 gap-3 hover:bg-transparent data-[slot=sidebar-menu-button]:p-0!">
+              <Link to="/" onClick={() => setOpenMobile(false)} aria-label="Mohs — Visão geral">
+                <span className="mohs-mark" aria-hidden="true"><span /><span /><span /></span>
+                <span className="text-[28px] font-semibold tracking-[-0.05em] group-data-[collapsible=icon]:hidden">mohs<span className="text-primary">.</span></span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent role="navigation" aria-label="Main navigation">
-        <SidebarGroup className="pt-4">
-          <SidebarGroupLabel className="mb-2 text-[10px] uppercase tracking-widest">Workspace</SidebarGroupLabel>
+      <SidebarContent className="gap-0" role="navigation" aria-label={messages.mainNavigation}>
+        <div className="workspace-context group-data-[collapsible=icon]:hidden">
+          <span className="workspace-context-icon"><Layers3 size={17} aria-hidden="true" /></span>
+          <div><p>{messages.workspace}</p><small>{messages.workspaceDescription}</small></div>
+        </div>
+        <SidebarGroup className="px-3 pt-0 group-data-[collapsible=icon]:px-2">
+          <SidebarGroupLabel className="mb-[13px] h-auto px-[13px] text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{messages.operations}</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-[5px]">
               {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-                const isActive = to === "/" ? pathname === "/" : pathname.startsWith(to);
+                const isActive = currentItem?.to === to;
                 return (
                   <SidebarMenuItem key={to}>
-                    <SidebarMenuButton asChild isActive={isActive} tooltip={label} className="h-10 transition-colors data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                    <SidebarMenuButton asChild isActive={isActive} tooltip={label} className="workspace-nav-link">
                       <Link to={to} onClick={() => setOpenMobile(false)} aria-current={isActive ? "page" : undefined}>
                         <Icon />
                         <span>{label}</span>
+                        {to === "/jobs" && jobs.data && <small className="ml-auto text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden" aria-label={`${jobs.data.length} jobs cadastrados`}>{jobs.data.length.toLocaleString(UI_LOCALE)}</small>}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -69,9 +81,9 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="border-t p-4 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-        <span className="font-medium text-foreground">Mohs scheduler</span>
-        <span>Press <kbd className="rounded border px-1 font-mono">/</kbd> to find a page or job</span>
+      <SidebarFooter className="workspace-sidebar-footer group-data-[collapsible=icon]:px-2">
+        <div className="space-y-1 group-data-[collapsible=icon]:hidden"><p>{messages.operational}</p><p className="text-muted-foreground">{messages.applicationData}</p></div>
+        <div className="workspace-sidebar-bottom"><span className="group-data-[collapsible=icon]:hidden">MOHS / SCHEDULER</span><SidebarTrigger className="hidden min-[761px]:inline-flex" /></div>
       </SidebarFooter>
     </Sidebar>
   );

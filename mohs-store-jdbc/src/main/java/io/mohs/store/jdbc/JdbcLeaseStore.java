@@ -86,6 +86,40 @@ public final class JdbcLeaseStore implements LeaseStore {
     }
 
     @Override
+    public StartResult start(StartRequest request) {
+        Objects.requireNonNull(request, "request");
+        return Objects.requireNonNull(transactionTemplate.execute(_ -> {
+            var sessions = new JdbcSessions(jdbcTemplate, delegate);
+            var session = sessions.lock(request.nodeId());
+            if (session.isEmpty()) return new StartResult(StartOutcome.FENCED_OUT, null);
+            new JdbcExecutionTransitions(jdbcTemplate, delegate).lockJobs(List.of(request.jobKey()));
+            var params = new MapSqlParameterSource("executionId", request.executionId().value())
+                    .addValue("jobKey", request.jobKey().value()).addValue("claimToken", request.claimToken())
+                    .addValue("attempt", request.attemptNumber());
+            var ownership = jdbcTemplate.query(delegate.lockAttemptStart(), params, rs -> {
+                if (!rs.next() || !request.nodeId().equals(rs.getString("node_id"))
+                        || !request.claimToken().equals(rs.getString("claim_token"))
+                        || request.attemptNumber() != rs.getInt("attempt")
+                        || !request.jobKey().value().equals(rs.getString("job_key"))) return StartOutcome.FENCED_OUT;
+                return rs.getBoolean("cancel_requested") ? StartOutcome.CANCEL_REQUESTED : StartOutcome.STARTED;
+            });
+            Instant now = sessions.now();
+            if (!session.orElseThrow().validAt(now)) return new StartResult(StartOutcome.FENCED_OUT, null);
+            if (ownership != StartOutcome.STARTED) return new StartResult(Objects.requireNonNull(ownership), null);
+            Instant previous = jdbcTemplate.query("SELECT started_at FROM mohs_execution WHERE execution_id = :executionId AND started_claim_token = :claimToken",
+                    params, rs -> rs.next() ? delegate.readSplitTimestamp(rs, "started_at") : null);
+            if (previous != null) return new StartResult(StartOutcome.ALREADY_STARTED, previous);
+            params.addValue("startedAt", delegate.splitTimestamp(request.startedAt()))
+                    .addValue("runner", request.runner()).addValue("nodeId", request.nodeId());
+            if (jdbcTemplate.update(delegate.recordAttemptStart(), params) != 1) {
+                throw new IllegalStateException("leased execution has no matching history");
+            }
+            jdbcTemplate.update(delegate.recordJobStart(), params);
+            return new StartResult(StartOutcome.STARTED, request.startedAt());
+        }));
+    }
+
+    @Override
     public Map<ExecutionId, Completion> complete(List<CompletionResult> results) {
         if (results.isEmpty()) {
             return Map.of();

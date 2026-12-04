@@ -164,7 +164,7 @@ mohs-benchmark/
 
 ## Directories that are build output
 
-Present on disk, absent from git: `*/target/`, `mohs-ui/frontend/node/`,
+Generated and absent from git: `*/target/` (including `mohs-ui/target/frontend/<node-version>/`),
 `mohs-ui/frontend/node_modules/`, `mohs-ui/frontend/dist/`.
 
 ## What `docs/` does not carry

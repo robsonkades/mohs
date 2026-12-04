@@ -52,6 +52,9 @@ final class CancellationSignal {
 
     /** Guarded by {@code lock}; {@code null} outside the register-to-deregister window. */
     private @Nullable Thread handlerThread;
+    /** Admission wins the local start/cancel race before the fenced store write, outside the interrupt window. */
+    private boolean startAdmitted;
+    private boolean interruptPending;
 
     boolean cancellationRequested() {
         return reason != null;
@@ -81,20 +84,35 @@ final class CancellationSignal {
             }
             if (interrupt && handlerThread != null) {
                 handlerThread.interrupt();
+            } else if (interrupt && startAdmitted) {
+                interruptPending = true;
             }
         } finally {
             lock.unlock();
         }
     }
 
-    /** Called by the handler thread: atomically refuses a start after cancellation, or opens the interrupt window and starts the timeout clock. */
-    boolean registerHandlerThread() {
+    /** Final local pre-start gate. Cancellation after this point is cooperative with admitted work. */
+    boolean admitStart() {
         lock.lock();
         try {
             if (reason != null) return false;
+            startAdmitted = true;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Opens the interrupt window only after the store transaction; deferred interrupts never hit JDBC. */
+    boolean registerHandlerThread() {
+        lock.lock();
+        try {
+            if (reason != null && !startAdmitted) return false;
             handlerThread = Thread.currentThread();
             handlerStartedNanos = System.nanoTime();
             handlerStarted = true;
+            if (interruptPending) handlerThread.interrupt();
             return true;
         } finally {
             lock.unlock();

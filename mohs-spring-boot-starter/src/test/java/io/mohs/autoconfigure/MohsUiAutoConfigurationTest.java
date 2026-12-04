@@ -139,6 +139,25 @@ class MohsUiAutoConfigurationTest {
     }
 
     @Test
+    void onlyDirectExecutionDocumentsReceiveThePackagedModuleHints() {
+        runner.withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class)).run(context -> {
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            for (String suffix : new String[] {"/executions?window=all", "/executions/"}) {
+                String html = mvc.perform(get("/host/mohs-ui" + suffix).contextPath("/host"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andReturn().getResponse().getContentAsString();
+                assertThat(html).containsSubsequence("<base href=\"/host/mohs-ui/\">",
+                        "<link rel=\"modulepreload\" crossorigin href=\"./assets/execution-fixture.js\">", "</head>");
+            }
+            for (String suffix : new String[] {"/index.html", "/jobs", "/capacity", "/executions/other"}) {
+                mvc.perform(get("/host/mohs-ui" + suffix).contextPath("/host"))
+                        .andExpect(content().string(org.hamcrest.Matchers.not(containsString("execution-fixture.js"))));
+            }
+        });
+    }
+
+    @Test
     void bootstrapPublishesTheHostsCsrfTokenAsEscapedInertJsonWithoutConditionalCaching() {
         runner.withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class)).run(context -> {
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();

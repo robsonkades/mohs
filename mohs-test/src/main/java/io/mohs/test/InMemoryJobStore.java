@@ -197,7 +197,7 @@ public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogS
             JobDefinition current = stored.definition();
             JobDefinition redefined = new JobDefinition(current.key(), current.name(), current.executableKey(), schedule,
                     current.runner(), current.window(), current.rateLimit(), current.misfire(), current.startPaused(), current.maxConcurrentExecutions(), current.retries(),
-                    current.timeout(), current.retryPolicy(), current.source(), current.inputContract());
+                    current.timeout(), current.retryPolicy(), current.source(), current.inputContract(), current.description(), current.owner());
             Instant nextFireAt = nextFireCalculator.nextFireAfter(schedule, clock.instant()).orElse(null);
             return new StoredJob(redefined, stored.paused(), nextFireAt, stored.scheduleRevision() + 1);
         }) != null;

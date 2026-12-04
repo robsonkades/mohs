@@ -106,7 +106,7 @@ flowchart TB
 | --- | --- |
 | **Purpose** | The operational dashboard. |
 | **Contents** | **No Java source at all.** A jar carrying only the built React/TypeScript bundle at `classpath:/mohs-ui-webapp`. |
-| **Build** | `frontend-maven-plugin` installs Node v22.12.0, runs `npm ci` and `npm run build`; `maven-resources-plugin` copies `frontend/dist` into `target/classes/mohs-ui-webapp`. |
+| **Build** | `frontend-maven-plugin` installs Node v22.23.5 under a version-specific `target/frontend/` directory, runs `npm ci`, `npm test` and `npm run build`; `maven-resources-plugin` copies `frontend/dist` into `target/classes/mohs-ui-webapp`. |
 | **Escape hatch** | `-Dskip.frontend=true` skips Node entirely. **A published jar must never be built with it** — `mohs-ui` would ship empty. |
 | **Served by** | `MohsUiAutoConfiguration` in the starter, gated by `@ConditionalOnResource` on `index.html` rather than by a marker class — which is why the starter does not depend on this module. |
 | **Caching** | `assets/**` (content-hashed by Vite) is `Cache-Control: max-age=31536000, immutable` — deliberately without `public`, which would let a shared cache store a response the host serves behind authentication; a missing asset is a 404. `index.html`, the icons and the client routes are `no-cache`, so a deploy is picked up on the next load. |

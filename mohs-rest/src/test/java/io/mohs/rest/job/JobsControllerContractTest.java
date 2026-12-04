@@ -193,7 +193,6 @@ class JobsControllerContractTest {
     @Test
     void scheduleAcceptsAndPointsLocationAtTheExecution() throws Exception {
         JobKey key = JobKey.of("welcome-email");
-        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
         when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), NoInput.class)));
         when(actorResolver.resolve(any())).thenReturn("tester");
         when(mohs.enqueue(any(), any(), eq(SubmissionOptions.defaults().withActor("tester")))).thenReturn(new Enqueued(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), key, NOW, "tester"));
@@ -204,6 +203,29 @@ class JobsControllerContractTest {
                 .andExpect(status().isAccepted())
                 .andExpect(header().string("Location", ApiPaths.V1 + "/executions/01991337-0000-7000-8000-00000000001c"))
                 .andExpect(jsonPath("$.executionId").value("01991337-0000-7000-8000-00000000001c"));
+        verify(mohs, never()).findJob(any());
+    }
+
+    @Test
+    void scheduleUnknownJobReturnsNearbySuggestion() throws Exception {
+        when(mohs.jobs()).thenReturn(List.of(snapshot("welcome-email", false)));
+        mockMvc.perform(post(ApiPaths.V1 + "/jobs/wellcome-email/schedule")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"payload\":{}}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.nearbyJobKeys[0]").value("welcome-email"));
+        verify(mohs, never()).enqueue(any(), any(), any());
+    }
+
+    @Test
+    void scheduleKnownJobWithoutLocalExecutableReportsPayloadError() throws Exception {
+        JobKey key = JobKey.of("welcome-email");
+        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
+        mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"payload\":{}}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.field").value("payload"))
+                .andExpect(jsonPath("$.detail").value("job executable is unavailable on this worker"));
+        verify(mohs, never()).enqueue(any(), any(), any());
     }
 
     /** A complete invocation: delay (computed on the server) and priority reach the ScheduleCommand — the core's three terminals at the REST boundary. */

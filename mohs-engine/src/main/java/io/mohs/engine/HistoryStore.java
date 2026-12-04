@@ -179,6 +179,11 @@ public interface HistoryStore {
      */
     List<Execution> findPage(@Nullable JobKey jobKey, @Nullable ExecutionState status, @Nullable Instant from, @Nullable Instant to, @Nullable ExecutionId cursor, int limit, Instant now);
 
+    /** Counts and page from one short database read; no transaction survives an HTTP request. */
+    default io.mohs.core.ExecutionSlice browse(io.mohs.core.ExecutionBrowseQuery query, Instant now) {
+        throw new UnsupportedOperationException("Execution browsing is not supported by this store");
+    }
+
     /**
      * The live work's count by state for {@code GET /overview} — a cost proportional to the live work
      * by construction on the new layout: {@code RUNNING} counts LEASED {@code mohs_work};
@@ -197,6 +202,11 @@ public interface HistoryStore {
      * @return the terminal execution counts by outcome in the window
      */
     Map<ExecutionState, Long> countTerminalOutcomesSince(Instant since);
+
+    /** Historical activity and the retention watermark from one consistent read. */
+    default io.mohs.core.ActivityHistory activityHistory(int hours, Instant asOf) {
+        throw new UnsupportedOperationException("Historical activity is unavailable");
+    }
 
     /**
      * Pruning of {@code mohs_idempotency} by the idempotency window — called by housekeeping, never on the hot path.

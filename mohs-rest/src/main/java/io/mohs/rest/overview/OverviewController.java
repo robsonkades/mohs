@@ -84,6 +84,16 @@ public class OverviewController {
         return OverviewResponse.from(mohs.overview(resolveWindow(window)));
     }
 
+    /** Historical activity is read separately from the periodic live snapshot. */
+    @GetMapping("/activity")
+    public ActivityHistoryResponse activity(@RequestParam(defaultValue = "1h") String window) {
+        Duration duration = parseWindow(window);
+        for (int hours : new int[] {1, 6, 24}) {
+            if (duration.equals(Duration.ofHours(hours))) return ActivityHistoryResponse.from(mohs.activityHistory(hours));
+        }
+        throw new PayloadValidationException("window", "Expected 1h, 6h or 24h");
+    }
+
     private static Duration resolveWindow(@Nullable String window) {
         if (window == null || window.isBlank()) {
             return DEFAULT_THROUGHPUT_WINDOW;

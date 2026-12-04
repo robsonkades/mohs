@@ -34,6 +34,8 @@ import javax.sql.DataSource;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -44,6 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.mohs.core.Mohs;
 import io.mohs.core.MohsLifecycle;
+import io.mohs.core.SubmissionOptions;
+import io.mohs.core.TimePrecision;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.event.ExecutionEvent;
@@ -77,6 +81,7 @@ class JdbcSubmissionFacadeTest {
     }
 
     private DataSource dataSource;
+    private MutableClock clock;
     private Mohs mohs;
     private final AtomicInteger wakes = new AtomicInteger();
     /** Delivered synchronously ({@code Runnable::run} as the event executor), so publication order is observable without latches. */
@@ -85,7 +90,7 @@ class JdbcSubmissionFacadeTest {
     @BeforeEach
     void setUp() {
         dataSource = freshH2DataSource();
-        MutableClock clock = new MutableClock(NOW, ZoneId.of("UTC"));
+        clock = new MutableClock(NOW, ZoneId.of("UTC"));
         JdbcJobStore jobStore = new JdbcJobStore(dataSource, clock, new H2JdbcDelegate());
         JdbcBatchStore batchStore = new JdbcBatchStore(dataSource, new H2JdbcDelegate());
         JdbcHistoryStore historyStore = new JdbcHistoryStore(dataSource, new H2JdbcDelegate());
@@ -127,6 +132,65 @@ class JdbcSubmissionFacadeTest {
 
         mohs.scheduleAfter(io.mohs.core.job.JobRef.of("welcome-email", String.class), "hello", Duration.ofHours(1), io.mohs.core.SubmissionOptions.defaults());
         assertThat(wakes.get()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900})
+    void immediateTerminalsWakeEvenWhenReceiptRoundingIsAheadOfTheClock(long fraction) {
+        clock.setTo(NOW.plusNanos(fraction));
+        var ref = JobRef.of("welcome-email", String.class);
+        var options = SubmissionOptions.defaults();
+        var receipts = List.of(mohs.enqueue(ref, "a", options),
+                mohs.scheduleAfter(ref, "b", Duration.ZERO, options),
+                mohs.scheduleAt(ref, "c", clock.instant(), options));
+
+        assertThat(wakes).hasValue(3);
+        assertThat(receipts).allSatisfy(receipt -> {
+            assertThat(receipt.scheduledAt()).isEqualTo(TimePrecision.eligible(clock.instant()));
+            assertThat(mohs.findExecution(receipt.executionId()).orElseThrow().scheduledAt())
+                    .isEqualTo(receipt.scheduledAt());
+        });
+        var queue = new JdbcWorkQueue(dataSource, new H2JdbcDelegate());
+        assertThat(queue.countVisible(clock.instant())).isEqualTo(fraction == 0 ? 3 : 0);
+        clock.advance(Duration.ofNanos(1000));
+        assertThat(queue.countVisible(clock.instant())).isEqualTo(3);
+    }
+
+    @Test
+    void roundedWakeWaitsForCommitAndDeduplicationAndRollbackDoNotSignal() {
+        clock.setTo(NOW.plusNanos(400));
+        var ref = JobRef.of("welcome-email", String.class);
+        var options = SubmissionOptions.defaults().withIdempotencyKey("fractional");
+        Enqueued receipt = hostTransaction().execute(_ -> {
+            var accepted = mohs.enqueue(ref, "hello", options);
+            assertThat(wakes).hasValue(0);
+            return accepted;
+        });
+        assertThat(wakes).hasValue(1);
+        assertThat(mohs.enqueue(ref, "hello", options)).isEqualTo(receipt);
+        assertThat(wakes).hasValue(1);
+        hostTransaction().executeWithoutResult(status -> {
+            mohs.enqueue(ref, "rolled back", SubmissionOptions.defaults());
+            status.setRollbackOnly();
+        });
+        assertThat(wakes).hasValue(1);
+        assertThat(executionCount()).isEqualTo(1);
+        assertThat(published).containsExactly(receipt);
+    }
+
+    @Test
+    void aFutureRequestWakesOnlyIfItsRequestedInstantIsReachedByCommit() {
+        var ref = JobRef.of("welcome-email", String.class);
+        var when = NOW.plusNanos(400);
+        mohs.scheduleAt(ref, "still future", when, SubmissionOptions.defaults());
+        assertThat(wakes).hasValue(0);
+        hostTransaction().executeWithoutResult(_ -> {
+            mohs.scheduleAt(ref, "due at commit", when, SubmissionOptions.defaults());
+            assertThat(wakes).hasValue(0);
+            clock.setTo(when);
+        });
+        assertThat(wakes).hasValue(1);
+        assertThat(new JdbcWorkQueue(dataSource, new H2JdbcDelegate()).countVisible(clock.instant())).isZero();
     }
 
     @Test

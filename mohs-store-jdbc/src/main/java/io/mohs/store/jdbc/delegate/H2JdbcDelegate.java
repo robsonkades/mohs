@@ -117,11 +117,15 @@ public final class H2JdbcDelegate implements JdbcDelegate {
     public String findExecutionPage(String whereClause) {
         return """
                 SELECT e.execution_id, e.job_key, e.state, e.scheduled_at, e.created_at, e.actor, e.priority,
-                       e.batch_id, e.idempotency_key,
+                       e.batch_id, e.idempotency_key, e.started_at, e.started_attempt,
+                       e.started_runner, e.started_node_id, e.started_context_token, e.started_claim_token, e.last_claim_token,
+                       e.finished_at, j.name AS job_name, w.claim_token AS current_claim_token,
+                       e.last_attempt_number, e.last_attempt_finished_at, e.last_attempt_outcome,
                        w.node_id AS lease_node, w.claimed_at AS lease_claimed_at,
                        CASE WHEN w.work_state = 'READY' THEN w.execution_id END AS ready_id, w.attempt AS ready_attempt, w.visible_at AS ready_visible_at
                 FROM mohs_execution e
                 LEFT JOIN mohs_work w ON w.execution_id = e.execution_id
+                LEFT JOIN mohs_job_definitions j ON j.job_key = e.job_key
                 """
                 + whereClause
                 + """
@@ -184,11 +188,12 @@ public final class H2JdbcDelegate implements JdbcDelegate {
     @Override
     public String findDueRecurringJobs() {
         return """
-                SELECT job_key, executable_key, input_contract, name, schedule_type, cron_expression, cron_zone,
+                SELECT job_key, executable_key, input_contract, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions,
                     retries, timeout_micros, retry_policy, source, paused, retired,
-                    next_fire_at, schedule_revision, created_at, updated_at
+                    next_fire_at, schedule_revision, created_at, updated_at,
+                    last_execution_id, last_started_attempt, last_started_at
                 FROM mohs_job_definitions
                 WHERE retired = :retired AND paused = :paused
                   AND next_fire_at IS NOT NULL AND next_fire_at <= :now

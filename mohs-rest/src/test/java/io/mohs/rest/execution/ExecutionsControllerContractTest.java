@@ -57,6 +57,37 @@ class ExecutionsControllerContractTest {
 
     private static final Instant NOW = Instant.parse("2026-08-15T12:00:00Z");
 
+    @Test
+    void browseProvidesGlobalCountsAndNormalizedSearchWithoutChangingTheLegacyEndpoint() throws Exception {
+        when(mohs.browseExecutions(any())).thenReturn(new io.mohs.core.ExecutionSlice(List.of(), null, 0,
+                java.util.Map.of(ExecutionState.FAILED, 3L), NOW, NOW));
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/browse").param("q", "CONCILIAÇÃO").param("order", "ASC").param("status", "SUCCEEDED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.countsByStatus.FAILED").value(3)).andExpect(jsonPath("$.asOf").value(NOW.toString()));
+        verify(mohs).browseExecutions(argThat(q -> q.limit() == 8 && q.text().equals("conciliacao")
+                && q.order() == io.mohs.core.ExecutionBrowseQuery.Order.ASC && q.cursor() == null));
+        verify(mohs, never()).findExecution(any());
+    }
+
+    @Test
+    void browseRejectsInvalidScopeBeforeReadingAndMapsChangedCohortToConflict() throws Exception {
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/browse").param("size", "101")).andExpect(status().isUnprocessableContent());
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/browse").param("from", NOW.toString()).param("to", NOW.toString()))
+                .andExpect(status().isUnprocessableContent());
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/browse").param("q", "x".repeat(201))).andExpect(status().isUnprocessableContent());
+        verify(mohs, never()).browseExecutions(any());
+        when(mohs.browseExecutions(any())).thenThrow(new io.mohs.core.ExecutionBrowseChangedException());
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/browse").param("cursor", "opaque"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.title").value("Execution list changed"));
+    }
+
+    @Test
+    void browseMapsMalformedCursorToValidationWithoutRevealingAnInternalError() throws Exception {
+        when(mohs.browseExecutions(any())).thenThrow(new IllegalArgumentException("invalid cursor"));
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/browse").param("cursor", "broken"))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.field").value("cursor"));
+    }
+
     @TestConfiguration
     static class ControllerConfig {
 
@@ -134,6 +165,33 @@ class ExecutionsControllerContractTest {
         mockMvc.perform(get(ApiPaths.V1 + "/executions").param("size", "-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(1));
+    }
+
+    @Test
+    void summariesCarryMatchedAttemptContextWithoutDiagnosticsAndDetailsKeepTheSameContext() throws Exception {
+        var id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
+        var context = new io.mohs.core.execution.ExecutionContext("Conciliar faturas", null, null, NOW,
+                new io.mohs.core.execution.AttemptFinish(2, NOW, ExecutionState.FAILED), true, "cpu", "node");
+        var execution = new Execution(id, JobKey.of("billing"), ExecutionState.FAILED, NOW.minusSeconds(5), null,
+                Optional.of(new Attempt(2, NOW.minusSeconds(2), NOW, ExecutionState.FAILED, "large diagnostic ".repeat(2000))),
+                "tester", io.mohs.core.execution.Priority.NORMAL, null, null, null,
+                new io.mohs.core.execution.AttemptStart(2, NOW.minusSeconds(2)), context);
+        when(mohs.executions(any())).thenReturn(List.of(execution));
+        when(mohs.findExecution(id)).thenReturn(Optional.of(execution));
+        mockMvc.perform(get(ApiPaths.V1 + "/executions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].context.jobName").value("Conciliar faturas"))
+                .andExpect(jsonPath("$.items[0].context.startedRunner").value("cpu"))
+                .andExpect(jsonPath("$.items[0].context.attemptStartRecorded").value(true))
+                .andExpect(jsonPath("$.items[0].context.lastFinishedAttempt.number").value(2))
+                .andExpect(jsonPath("$.items[0].context.lastFinishedAttempt.finishedAt").value(NOW.toString()))
+                .andExpect(jsonPath("$.items[0].context.lastFinishedAttempt.error").doesNotExist())
+                .andExpect(jsonPath("$.items[0].lastAttempt").doesNotExist());
+        mockMvc.perform(get(ApiPaths.V1 + "/executions/" + id.value()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.context.startedRunner").value("cpu"))
+                .andExpect(jsonPath("$.context.lastFinishedAttempt.number").value(2))
+                .andExpect(jsonPath("$.lastAttempt.error").value("large diagnostic ".repeat(2000)));
     }
 
     @Test

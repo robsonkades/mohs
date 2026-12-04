@@ -9,7 +9,7 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
 | JDK | **25** | Everything. `maven.compiler.release=25` |
 | Maven | The wrapper is included (`./mvnw`) | Everything |
 | **Docker** | Any recent version | `mohs-store-jdbc`, `mohs-demo` and `mohs-benchmark` — Testcontainers starts PostgreSQL, MySQL and SQL Server |
-| Node.js | Installed **automatically** by the build (v22.12.0, pinned) | Only if you develop the dashboard by hand |
+| Node.js | Installed **automatically** by the build (v22.23.5, pinned) | Only if you develop the dashboard by hand |
 | `pwsh` | PowerShell 7+ | The benchmark and chaos scripts. **Windows PowerShell 5.1 will not do** |
 
 Nothing else. No local database is required — H2 runs embedded, and Testcontainers manages the rest.

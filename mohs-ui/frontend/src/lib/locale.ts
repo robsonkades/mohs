@@ -1,0 +1,53 @@
+/** Presentation only. API values, identifiers and the user's time zone are unchanged. */
+export const UI_LOCALE = "pt-BR";
+
+export const messages = {
+  workspace: "Workspace",
+  workspaceLabel: "MOHS WORKSPACE",
+  workspaceDescription: "Agendamento e execução",
+  operations: "OPERAÇÃO",
+  mainNavigation: "Navegação principal",
+  skipToContent: "Ir para o conteúdo",
+  close: "Fechar",
+  cancel: "Cancelar",
+  retry: "Tentar novamente",
+  loading: "Carregando",
+  inspector: "Inspetor",
+  closeDetails: "Fechar detalhes",
+  runJob: "Executar job",
+  pauseJob: "Pausar agendamento",
+  resumeJob: "Retomar agendamento",
+  active: "Ativo",
+  paused: "Pausado",
+  search: "Buscar",
+  searchLabel: "Buscar páginas e jobs",
+  searchPlaceholder: "Buscar páginas e jobs…",
+  pages: "Páginas",
+  closeNotice: "Fechar aviso",
+  operational: "Painel operacional",
+  applicationData: "Dados da aplicação",
+  footer: "Feito para manter a operação visível.",
+  navigation: {
+    overview: { label: "Visão geral", subtitle: "O ritmo da operação, em um só lugar." },
+    jobs: { label: "Jobs", subtitle: "Agendamentos e próximas ações." },
+    executions: { label: "Execuções", subtitle: "Acompanhe cada execução, do início ao resultado." },
+    rateLimits: { label: "Limites de throughput", subtitle: "Consumo e limites compartilhados pelo cluster." },
+    capacity: { label: "Capacidade", subtitle: "Ocupação e limites do nó que executa seus jobs." },
+    runners: { label: "Runners", subtitle: "Capacidade de execução do nó que respondeu à consulta." },
+  },
+  executionState: {
+    ENQUEUED: "Na fila",
+    RUNNING: "Em execução",
+    RETRY_WAITING: "Aguardando nova tentativa",
+    SUCCEEDED: "Concluída",
+    FAILED: "Falhou",
+    CANCELLED: "Cancelada",
+  },
+  engineState: {
+    CREATED: "Criado", STARTING: "Iniciando", RUNNING: "Em operação",
+    PAUSED: "Pausado", DRAINING: "Encerrando tarefas", STOPPED: "Parado", FAILED: "Falhou",
+  },
+  priority: {
+    CRITICAL: "Crítica", HIGH: "Alta", NORMAL: "Normal", LOW: "Baixa", BACKGROUND: "Segundo plano",
+  },
+} as const;

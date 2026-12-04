@@ -1,9 +1,11 @@
-const relativeFormatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-const dateTimeFormatter = new Intl.DateTimeFormat("en", {
+import { UI_LOCALE } from "./locale.ts";
+
+const relativeFormatter = new Intl.RelativeTimeFormat(UI_LOCALE, { numeric: "auto" });
+const dateTimeFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
   dateStyle: "medium",
   timeStyle: "medium",
 });
-const shortDateTimeFormatter = new Intl.DateTimeFormat("en", {
+const shortDateTimeFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
   month: "short",
   day: "numeric",
   hour: "2-digit",
@@ -11,7 +13,7 @@ const shortDateTimeFormatter = new Intl.DateTimeFormat("en", {
   hour12: false,
 });
 
-const rangeDayFormatter = new Intl.DateTimeFormat("en", { month: "short", day: "2-digit", year: "numeric" });
+const rangeDayFormatter = new Intl.DateTimeFormat(UI_LOCALE, { month: "short", day: "2-digit", year: "numeric" });
 
 const DIVISIONS: { amount: number; unit: Intl.RelativeTimeFormatUnit }[] = [
   { amount: 60, unit: "seconds" },
@@ -124,4 +126,4 @@ export function formatDuration(iso: string): string {
  * two components. Lives here rather than in the chart because the chart is lazy-loaded — importing
  * it from there would pull the whole chart bundle into the Overview's first paint.
  */
-export const rateFormatter = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+export const rateFormatter = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 1 });

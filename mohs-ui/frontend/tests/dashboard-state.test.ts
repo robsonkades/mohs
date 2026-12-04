@@ -82,8 +82,8 @@ test("manual payload rejects nonobjects and new intents get distinct keys", () =
 test("node freshness respects configured TTL and terminal lifecycle states", () => {
   const node = { state: "RUNNING" as const, lastHeartbeatAt: "2026-09-19T12:00:00Z" };
   const now = Date.parse("2026-09-19T12:00:20Z");
-  assert.equal(nodeFreshness(node, now, 60).label, "Online");
-  assert.equal(nodeFreshness(node, now, 15).label, "Heartbeat overdue");
-  assert.equal(nodeFreshness({ ...node, state: "STOPPED" }, now, 60).label, "Stopped");
-  assert.equal(nodeFreshness({ ...node, state: "FAILED" }, now, 60).label, "Failed");
+  assert.equal(nodeFreshness(node, now, 60).label, "Conectado");
+  assert.equal(nodeFreshness(node, now, 15).label, "Sem sinal de vida recente");
+  assert.equal(nodeFreshness({ ...node, state: "STOPPED" }, now, 60).label, "Parado");
+  assert.equal(nodeFreshness({ ...node, state: "FAILED" }, now, 60).label, "Falhou");
 });

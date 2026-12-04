@@ -35,6 +35,24 @@ import io.mohs.store.jdbc.JdbcTimestamps;
  */
 public interface JdbcDelegate {
 
+    /** Lock the current incarnation before admitting an attempt; session and job locks precede it. */
+    default String lockAttemptStart() {
+        return "SELECT job_key, node_id, claim_token, attempt, cancel_requested FROM mohs_work WHERE execution_id = :executionId AND work_state = 'LEASED' FOR UPDATE";
+    }
+
+    default String recordAttemptStart() {
+        return "UPDATE mohs_execution SET started_at = :startedAt, started_attempt = :attempt, started_claim_token = :claimToken, started_runner = :runner, started_node_id = :nodeId, started_context_token = :claimToken WHERE execution_id = :executionId AND job_key = :jobKey";
+    }
+
+    default String recordJobStart() {
+        return """
+                UPDATE mohs_job_definitions
+                SET last_execution_id = :executionId, last_started_attempt = :attempt, last_started_at = :startedAt
+                WHERE job_key = :jobKey AND (last_started_at IS NULL OR last_started_at < :startedAt
+                    OR (last_started_at = :startedAt AND last_execution_id <= :executionId))
+                """;
+    }
+
     /**
      * Reads identity, active state and schedule while holding the definition's update lock until transaction end.
      * Bound writers lock distinct definitions in canonical key order; retirement uses the same
@@ -96,7 +114,7 @@ public interface JdbcDelegate {
         if (writeNextFire) {
             return """
                     UPDATE mohs_job_definitions SET
-                        name = :name, schedule_type = :scheduleType,
+                        name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                         cron_expression = :cronExpression, cron_zone = :cronZone,
                         interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                         runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -113,7 +131,7 @@ public interface JdbcDelegate {
         }
         return """
                 UPDATE mohs_job_definitions SET
-                    name = :name, schedule_type = :scheduleType,
+                    name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                     cron_expression = :cronExpression, cron_zone = :cronZone,
                     interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                     runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -568,13 +586,16 @@ public interface JdbcDelegate {
     default String findExecutionById() {
         return """
                 SELECT e.execution_id, e.job_key, e.state, e.scheduled_at, e.created_at, e.actor, e.priority,
-                       e.batch_id, e.idempotency_key,
+                       e.batch_id, e.idempotency_key, e.started_at, e.started_attempt,
+                       e.started_runner, e.started_node_id, e.started_context_token, e.started_claim_token, e.last_claim_token,
+                       e.finished_at, j.name AS job_name, w.claim_token AS current_claim_token,
                        e.last_attempt_number, e.last_attempt_started_at, e.last_attempt_finished_at,
                        e.last_attempt_outcome, e.last_attempt_error,
                        w.node_id AS lease_node, w.claimed_at AS lease_claimed_at,
                        CASE WHEN w.work_state = 'READY' THEN w.execution_id END AS ready_id, w.attempt AS ready_attempt, w.visible_at AS ready_visible_at
                 FROM mohs_execution e
                 LEFT JOIN mohs_work w ON w.execution_id = e.execution_id
+                LEFT JOIN mohs_job_definitions j ON j.job_key = e.job_key
                 WHERE e.execution_id = :executionId
                 """;
     }
@@ -716,7 +737,7 @@ public interface JdbcDelegate {
         if (writeNextFire) {
             return """
                     UPDATE mohs_job_definitions SET
-                        name = :name, schedule_type = :scheduleType,
+                        name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                         cron_expression = :cronExpression, cron_zone = :cronZone,
                         interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                         runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -731,7 +752,7 @@ public interface JdbcDelegate {
         }
         return """
                 UPDATE mohs_job_definitions SET
-                    name = :name, schedule_type = :scheduleType,
+                    name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                     cron_expression = :cronExpression, cron_zone = :cronZone,
                     interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                     runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -753,13 +774,13 @@ public interface JdbcDelegate {
     default String insertJob() {
         return """
                 INSERT INTO mohs_job_definitions (
-                    job_key, name, schedule_type, cron_expression, cron_zone,
+                    job_key, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions, retries,
                     timeout_micros, retry_policy, source, executable_key, recurring_payload, input_contract,
                     retired, paused, next_fire_at, created_at, updated_at)
                 VALUES (
-                    :jobKey, :name, :scheduleType, :cronExpression, :cronZone,
+                    :jobKey, :name, :description, :owner, :scheduleType, :cronExpression, :cronZone,
                     :intervalMicros, :intervalAfterFinish, :runner, :windowName, :rateLimit,
                     :misfire, :startPaused, :maxConcurrentExecutions, :retries,
                     :timeout_micros, :retryPolicy, :source, :executableKey, :recurringPayload, :inputContract,
@@ -851,11 +872,12 @@ public interface JdbcDelegate {
      */
     default String findJobByKey() {
         return """
-                SELECT job_key, executable_key, input_contract, name, schedule_type, cron_expression, cron_zone,
+                SELECT job_key, executable_key, input_contract, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions,
                     retries, timeout_micros, retry_policy, source, paused, retired,
-                    next_fire_at, schedule_revision, created_at, updated_at
+                    next_fire_at, schedule_revision, created_at, updated_at,
+                    last_execution_id, last_started_attempt, last_started_at
                 FROM mohs_job_definitions WHERE job_key = :jobKey AND retired = :retired
                 """;
     }
@@ -867,11 +889,12 @@ public interface JdbcDelegate {
      */
     default String findAllJobs() {
         return """
-                SELECT job_key, executable_key, input_contract, name, schedule_type, cron_expression, cron_zone,
+                SELECT job_key, executable_key, input_contract, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions,
                     retries, timeout_micros, retry_policy, source, paused, retired,
-                    next_fire_at, schedule_revision, created_at, updated_at
+                    next_fire_at, schedule_revision, created_at, updated_at,
+                    last_execution_id, last_started_attempt, last_started_at
                 FROM mohs_job_definitions WHERE retired = :retired
                 """;
     }

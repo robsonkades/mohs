@@ -2,6 +2,8 @@ import { EXECUTION_STATES, type ExecutionState } from "../types/api.ts";
 import { isTimeWindow, type TimeWindow } from "./timeWindows.ts";
 
 export interface ExecutionsSearch {
+  q?: string;
+  order?: "ASC" | "DESC";
   jobKey?: string;
   status?: ExecutionState;
   executionId?: string;
@@ -29,7 +31,7 @@ function instant(value: unknown): string | undefined {
   return text;
 }
 
-const FILTER_WARNING = "Invalid filters were removed. Time ranges need valid dates with a timezone and an end after the start.";
+const FILTER_WARNING = "Filtros inválidos foram removidos. O período precisa de datas válidas com fuso e término após o início.";
 
 export function validateExecutionsSearch(search: Record<string, unknown>): ExecutionsSearch {
   let from = instant(search.from);
@@ -43,6 +45,8 @@ export function validateExecutionsSearch(search: Record<string, unknown>): Execu
   const invalidWindow = search.window !== undefined && !isTimeWindow(search.window);
   const invalidStatus = rawStatus !== undefined && status === undefined;
   return {
+    q: nonEmpty(search.q)?.slice(0, 200),
+    order: search.order === "ASC" ? "ASC" : "DESC",
     jobKey: nonEmpty(search.jobKey),
     executionId: nonEmpty(search.executionId),
     status,

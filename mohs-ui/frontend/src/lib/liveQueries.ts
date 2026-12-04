@@ -13,7 +13,7 @@ export function refreshSupplemental(client: QueryClient, status: StreamStatus, l
   return client.invalidateQueries({
     predicate: ({ queryKey: [resource, window] }) => {
       if (resource === "executions" && !listLive) return false;
-      return status !== "live" || resource === "rate-limits" || (resource === "overview" && window !== "PT1M");
+      return status !== "live" || resource === "rate-limits" || resource === "capacity" || resource === "recent-executions" || resource === "activity-history" || (resource === "overview" && window !== "PT1M");
     },
   }, { cancelRefetch: false });
 }

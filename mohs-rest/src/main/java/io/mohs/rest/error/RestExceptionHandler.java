@@ -136,6 +136,12 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Execution not retryable", ex.getMessage());
     }
 
+    /** Continuations must be refreshed after retention, a membership/state change or expiry. */
+    @ExceptionHandler(io.mohs.core.ExecutionBrowseChangedException.class)
+    public ProblemDetail handleExecutionBrowseChanged(io.mohs.core.ExecutionBrowseChangedException ex) {
+        return problem(HttpStatus.CONFLICT, "Execution list changed", ex.getMessage());
+    }
+
     /**
      * Translates this exception into an HTTP problem response.
      *

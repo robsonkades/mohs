@@ -118,7 +118,7 @@ public interface WorkQueue {
      * transaction's {@code BEGIN} and the {@code SHOW TRANSACTION ISOLATION LEVEL} that explicit
      * isolation drags along.
      *
-     * <p>It is the idle gate: while the previous round came back empty, the tick pays this instead of
+     * <p>It is the idle gate: after a complete round leaves claim capacity unused, the tick pays this instead of
      * a lap of {@link Shards#SHARD_COUNT} statements, which measured 96% of an idle node's query cost
      * (measured). That lesson applies to the CLAIM, not to this question: a multi-shard predicate
      * kills the index's ordering, and nothing is ordered here — the answer is "there is" or "there is

@@ -32,7 +32,8 @@ import io.mohs.core.RateLimitSnapshot;
  * @param window the positive window over which the rate is limited
  * @param available the available capacity
  */
-public record RateLimitResponse(String name, int max, Duration window, int available) {
+public record RateLimitResponse(String name, int max, Duration window, int available, @org.jspecify.annotations.Nullable String description) {
+    public RateLimitResponse(String name, int max, Duration window, int available) { this(name, max, window, available, null); }
 
     /**
      * Creates a {@code RateLimitResponse} with the supplied values.
@@ -47,8 +48,8 @@ public record RateLimitResponse(String name, int max, Duration window, int avail
         Objects.requireNonNull(window, "window");
     }
 
-    static RateLimitResponse from(RateLimitSnapshot snapshot) {
+    static RateLimitResponse from(RateLimitSnapshot snapshot, @org.jspecify.annotations.Nullable String description) {
         return new RateLimitResponse(snapshot.rateLimit().name(), snapshot.rateLimit().max(),
-                snapshot.rateLimit().window(), snapshot.available());
+                snapshot.rateLimit().window(), snapshot.available(), description);
     }
 }

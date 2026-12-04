@@ -50,6 +50,7 @@ public class RateLimitsController {
     private static final Logger log = LoggerFactory.getLogger(RateLimitsController.class);
 
     private final Mohs mohs;
+    private final java.util.Map<String, String> descriptions;
     private final ActorResolver actorResolver;
 
     /**
@@ -59,6 +60,11 @@ public class RateLimitsController {
      * @param actorResolver the resolver that attributes HTTP operations to an actor
      */
     public RateLimitsController(Mohs mohs, ActorResolver actorResolver) {
+        this(mohs, actorResolver, java.util.Map.of());
+    }
+
+    public RateLimitsController(Mohs mohs, ActorResolver actorResolver, java.util.Map<String, String> descriptions) {
+        this.descriptions = java.util.Map.copyOf(descriptions);
         this.mohs = Objects.requireNonNull(mohs, "mohs");
         this.actorResolver = Objects.requireNonNull(actorResolver, "actorResolver");
     }
@@ -70,7 +76,7 @@ public class RateLimitsController {
      */
     @GetMapping
     public List<RateLimitResponse> list() {
-        return mohs.rateLimits().stream().map(RateLimitResponse::from).toList();
+        return mohs.rateLimits().stream().map(snapshot -> RateLimitResponse.from(snapshot, descriptions.get(snapshot.rateLimit().name()))).toList();
     }
 
     /**
@@ -88,7 +94,7 @@ public class RateLimitsController {
         // "nothing changed", and a mutation without an audit trail is not negotiable.
         String actor = actorResolver.resolve(request);
         RateLimitResponse adjusted = mohs.adjustRateLimit(name, body.max(), body.window())
-                .map(RateLimitResponse::from)
+                .map(snapshot -> RateLimitResponse.from(snapshot, descriptions.get(name)))
                 .orElseThrow(() -> new RateLimitNotFoundException(name));
         log.info("rate limit '{}' adjusted at runtime by '{}' to {}/{} — an emergency change, reverting on the next boot under on-conflict=override",
                 name, actor, body.max(), body.window());

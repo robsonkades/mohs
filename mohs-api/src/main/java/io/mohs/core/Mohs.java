@@ -275,6 +275,11 @@ public interface Mohs {
      */
     List<RunnerSnapshot> runners();
 
+    /** Occupied slots and executor queues of the responding node. */
+    default NodeCapacity nodeCapacity() {
+        throw new UnsupportedOperationException("Node capacity is unavailable");
+    }
+
     /**
      * The declared rate limits and each one's current bucket balance, by name — bounded
      * cardinality, no pagination, like {@link #jobs()}. A pure read: checking the balance consumes
@@ -375,6 +380,11 @@ public interface Mohs {
      */
     OverviewSnapshot overview(Duration throughputWindow);
 
+    /** Read 24 equal intervals of retained terminal outcomes across the cluster. */
+    default ActivityHistory activityHistory(int hours) {
+        throw new UnsupportedOperationException("Historical activity is unavailable");
+    }
+
     /**
      * Up to {@code query.limit()} executions, ordered by descending id (UUIDv7) — see
      * {@link ExecutionQuery}.
@@ -387,6 +397,11 @@ public interface Mohs {
      * @return up to the requested limit of executions, ordered by descending ID
      */
     List<Execution> executions(ExecutionQuery query);
+
+    /** Explore history with global search, exact counts and a continuation that detects cohort changes. */
+    default ExecutionSlice browseExecutions(ExecutionBrowseQuery query) {
+        throw new UnsupportedOperationException("Execution browsing is not supported by this implementation");
+    }
 
     /**
      * Returns the lifecycle controls for this local engine.

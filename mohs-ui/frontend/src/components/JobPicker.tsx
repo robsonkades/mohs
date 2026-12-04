@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { SearchIcon, XIcon } from "lucide-react";
 import { fetchJobs } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
+import { matchesJob } from "../lib/jobSearch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,7 @@ const MAX_RESULTS = 8;
 export function JobPicker({
   jobKey,
   onChange,
-  placeholder = "Filter by job…",
+  placeholder = "Filtrar por job…",
 }: {
   jobKey: string | undefined;
   onChange: (jobKey: string | undefined) => void;
@@ -34,25 +35,20 @@ export function JobPicker({
   const jobs = useQuery({ queryKey: queryKeys.jobs(), queryFn: ({ signal }) => fetchJobs(signal), enabled: open && !jobKey });
 
   const results = useMemo(() => {
-    const needle = query.trim().toLowerCase();
     const all = jobs.data ?? [];
-    const matching = needle
-      ? all.filter(
-          (job) => job.jobKey.toLowerCase().includes(needle) || job.name.toLowerCase().includes(needle),
-        )
-      : all;
+    const matching = all.filter((job) => matchesJob(job, query));
     return matching.slice(0, MAX_RESULTS);
   }, [jobs.data, query]);
 
   if (jobKey) {
     return (
-      <Badge variant="secondary" className="h-8 max-w-full gap-1.5 rounded-md pr-1 pl-3 font-mono text-sm font-medium">
+      <Badge variant="secondary" className="h-12 max-w-full gap-1.5 rounded-md pr-1 pl-3 font-mono text-sm font-medium sm:h-8">
         <span className="truncate" title={jobKey}>{jobKey}</span>
         <Button
           variant="ghost"
           size="icon-xs"
           onClick={() => onChange(undefined)}
-          aria-label="Clear job filter"
+          aria-label="Limpar filtro de job"
           className="size-6 shrink-0"
         >
           <XIcon />
@@ -71,14 +67,14 @@ export function JobPicker({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-0">
         <Command shouldFilter={false}>
-          <CommandInput aria-label="Search jobs" placeholder={placeholder} value={query} onValueChange={setQuery} />
+          <CommandInput aria-label="Buscar jobs" placeholder={placeholder} value={query} onValueChange={setQuery} />
           <CommandList>
             {jobs.error && <div role="alert" className="space-y-2 px-3 py-2 text-sm text-critical">
               <p>{jobs.error.message}</p>
-              <Button size="sm" variant="outline" onClick={() => void jobs.refetch()}>Try again</Button>
+              <Button size="sm" variant="outline" onClick={() => void jobs.refetch()}>Tentar novamente</Button>
             </div>}
-            {jobs.isPending && <div className="px-3 py-2 text-sm text-muted-foreground">Loading…</div>}
-            {jobs.data && results.length === 0 && <CommandEmpty>No jobs found</CommandEmpty>}
+            {jobs.isPending && <div className="px-3 py-2 text-sm text-muted-foreground">Carregando…</div>}
+            {jobs.data && results.length === 0 && <CommandEmpty>Nenhum job encontrado</CommandEmpty>}
             {results.length > 0 && (
               <CommandGroup>
                 {results.map((job) => (

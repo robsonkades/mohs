@@ -277,6 +277,8 @@ public final class JdbcJobStore implements JobStore {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("jobKey", definition.key().value())
                 .addValue("name", definition.name())
+                .addValue("description", definition.description())
+                .addValue("owner", definition.owner())
                 .addValue("scheduleType", scheduleType(definition.schedule()))
                 .addValue("cronExpression", scheduleColumns.cronExpression())
                 .addValue("cronZone", scheduleColumns.cronZone())
@@ -585,9 +587,13 @@ public final class JdbcJobStore implements JobStore {
                 rs.getString("runner"), rs.getString("window_name"), rs.getString("rate_limit"),
                 Misfire.valueOf(rs.getString("misfire")), rs.getBoolean("start_paused"), rs.getInt("max_concurrent_executions"),
                 rs.getInt("retries"), timeout, rs.getString("retry_policy"),
-                DefinitionSource.valueOf(rs.getString("source")), rs.getString("input_contract"));
+                DefinitionSource.valueOf(rs.getString("source")), rs.getString("input_contract"),
+                rs.getString("description"), rs.getString("owner"));
         return new StoredJob(definition, rs.getBoolean("paused"),
-                JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("next_fire_at", LocalDateTime.class)), rs.getLong("schedule_revision"));
+                JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("next_fire_at", LocalDateTime.class)), rs.getLong("schedule_revision"),
+                rs.getString("last_execution_id") == null ? null : new io.mohs.core.JobExecutionStart(
+                        io.mohs.core.execution.ExecutionId.of(rs.getString("last_execution_id")), rs.getInt("last_started_attempt"),
+                        Objects.requireNonNull(JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("last_started_at", LocalDateTime.class)))));
     }
 
     /** The inverse of {@link ScheduleColumns#of}: the four schedule columns back into the {@link Schedule} variant {@code schedule_type} names. */

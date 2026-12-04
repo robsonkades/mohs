@@ -53,26 +53,25 @@ export class ErrorBoundary extends Component<Props, State> {
     }
 
     return (
-      <Panel title="This page stopped rendering">
-        <div className="flex flex-col gap-4 py-4">
+      <Panel title="Não foi possível exibir esta página">
+        <div role="alert" className="flex flex-col gap-4 py-4">
           <div className="flex items-start gap-3">
             <IconAlertTriangle className="mt-0.5 size-5 shrink-0 text-critical" />
             <div className="flex min-w-0 flex-col gap-1">
               <p className="text-sm font-medium">{error.message}</p>
               <p className="text-xs text-muted-foreground">
-                Navigating to another page clears this. If it keeps happening, the component stack
-                below says where it started.
+                Recarregue o painel ou navegue para outra página. Se o problema continuar, os detalhes técnicos ajudam a identificar a causa.
               </p>
             </div>
           </div>
           {componentStack && (
-            <pre className="max-h-64 overflow-auto rounded-lg border bg-page p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            <details><summary className="cursor-pointer text-xs text-muted-foreground">Detalhes técnicos</summary><pre tabIndex={0} className="mt-3 max-h-64 overflow-auto rounded-lg border bg-page p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
               {componentStack.trim()}
-            </pre>
+            </pre></details>
           )}
           <div>
             <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-              Reload the dashboard
+              Recarregar painel
             </Button>
           </div>
         </div>

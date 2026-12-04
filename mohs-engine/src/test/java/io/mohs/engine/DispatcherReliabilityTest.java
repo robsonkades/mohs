@@ -57,8 +57,50 @@ class DispatcherReliabilityTest {
     }
 
     private Dispatcher dispatcher() {
+        org.mockito.Mockito.lenient().when(leases.start(any())).thenReturn(
+                new LeaseStore.StartResult(LeaseStore.StartOutcome.STARTED, NOW));
         return new Dispatcher(leases, mock(JobStore.class), handlers, Clock.fixed(NOW, ZoneOffset.UTC),
                 List.of(), List.of(events::add), Runnable::run, new EngineMetrics(registry));
+    }
+
+    @Test
+    void admissionRecordsTheResolvedDefaultRunner() {
+        handlers.register(EXECUTABLE, (_, _) -> {}, String.class);
+        dispatch(dispatcher(), "mail", new CancellationSignal());
+        org.mockito.Mockito.verify(leases).start(org.mockito.ArgumentMatchers.argThat(r ->
+                r.runner().equals(RunnerRegistry.DEFAULT_RUNNER) && r.nodeId().equals(NODE)));
+    }
+
+    @Test
+    void aStartWriteFailureDoesNotInvokeOrCompleteAnAttempt() {
+        var invoked = new java.util.concurrent.atomic.AtomicBoolean();
+        handlers.register(EXECUTABLE, (_, _) -> invoked.set(true), String.class);
+        var dispatcher = dispatcher();
+        var failure = new IllegalStateException("start commit unknown");
+        org.mockito.Mockito.doThrow(failure).when(leases).start(any());
+        assertThatThrownBy(() -> dispatch(dispatcher, "mail", new CancellationSignal())).isSameAs(failure);
+        assertThat(invoked).isFalse();
+        assertThat(completed.get()).isNull();
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void aLateShutdownInterruptIsDeferredUntilTheHandlerWindow() {
+        var signal = new CancellationSignal();
+        var dispatcher = dispatcher();
+        handlers.register(EXECUTABLE, (_, _) -> {
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            throw new InterruptedException("shutdown after admission");
+        }, String.class);
+        org.mockito.Mockito.doAnswer(_ -> {
+            signal.requestCancellation(CancellationSignal.Reason.SHUTDOWN, true);
+            assertThat(Thread.currentThread().isInterrupted()).isFalse();
+            assertThat(signal.handlerRunningLongerThan(java.time.Duration.ZERO)).isFalse();
+            return new LeaseStore.StartResult(LeaseStore.StartOutcome.STARTED, NOW);
+        }).when(leases).start(any());
+        dispatch(dispatcher, "mail", signal);
+        assertThat(Thread.currentThread().isInterrupted()).isFalse();
+        assertThat(completed.get().outcome()).isEqualTo(ExecutionState.FAILED);
     }
 
     private JobDefinition definition(String key) {

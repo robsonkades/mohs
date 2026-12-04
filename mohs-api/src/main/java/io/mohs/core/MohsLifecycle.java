@@ -30,6 +30,9 @@ public interface MohsLifecycle {
      */
     EngineState state();
 
+    /** Session identity of this process when available. */
+    default @org.jspecify.annotations.Nullable String localNodeId() { return null; }
+
     /**
      * Starts this engine from its created state without blocking the caller. A configured startup
      * delay keeps it in {@link EngineState#STARTING} before processing begins. The delay is local

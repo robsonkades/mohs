@@ -17,6 +17,8 @@ package io.mohs.rest.runner;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import io.mohs.core.NodeCapacity;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +44,7 @@ import io.mohs.rest.ApiPaths;
 public class RunnersController {
 
     private final Mohs mohs;
+    private final Map<String, String> descriptions;
 
     /**
      * Creates a {@code RunnersController} with the supplied values.
@@ -49,6 +52,11 @@ public class RunnersController {
      * @param mohs the scheduling and operations facade
      */
     public RunnersController(Mohs mohs) {
+        this(mohs, Map.of());
+    }
+
+    public RunnersController(Mohs mohs, Map<String, String> descriptions) {
+        this.descriptions = Map.copyOf(descriptions);
         this.mohs = Objects.requireNonNull(mohs, "mohs");
     }
 
@@ -57,6 +65,15 @@ public class RunnersController {
      *
      * @return the local runner configurations and occupancy
      */
+    @GetMapping("/capacity")
+    public NodeCapacity capacity() {
+        NodeCapacity reading = mohs.nodeCapacity();
+        if (descriptions.isEmpty()) return reading;
+        return new NodeCapacity(reading.nodeId(), reading.state(), reading.asOf(), reading.runners().stream()
+                .map(r -> new NodeCapacity.Runner(r.name(), r.mode(), r.max(), r.active(), r.queued(), descriptions.getOrDefault(r.name(), r.description())))
+                .toList());
+    }
+
     @GetMapping
     public List<RunnerResponse> list() {
         return mohs.runners().stream().map(RunnerResponse::from).toList();

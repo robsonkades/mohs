@@ -21,10 +21,15 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.JobExecutionStart;
 
 /** A retained active definition and its authoritative trigger state. Null nextFireAt means disarmed. */
 public record StoredJob(JobDefinition definition, boolean paused,
-        @Nullable Instant nextFireAt, long scheduleRevision) {
+        @Nullable Instant nextFireAt, long scheduleRevision, @Nullable JobExecutionStart lastExecution) {
+
+    public StoredJob(JobDefinition definition, boolean paused, @Nullable Instant nextFireAt, long scheduleRevision) {
+        this(definition, paused, nextFireAt, scheduleRevision, null);
+    }
 
     /**
      * Creates a {@code StoredJob} with the supplied values.

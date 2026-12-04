@@ -221,7 +221,6 @@ public final class Dispatcher {
         metrics.dispatchLatency(definition.executableKey(), Duration.between(execution.scheduledAt(), firedAt));
 
         int attemptNumber = grant.attemptNumber();
-        JobContext ctx = new DefaultJobContext(execution.jobKey(), execution.id(), attemptNumber, execution.scheduledAt(), firedAt, signal);
 
         Optional<JobHandler> handler = handlerRegistry.find(definition.executableKey());
         if (handler.isEmpty()) {
@@ -244,6 +243,23 @@ public final class Dispatcher {
             failBeforeDispatch(execution, definition, invalid, grant);
             return;
         }
+
+        if (!signal.admitStart()) {
+            failBeforeStart(execution, definition, firedAt, Objects.requireNonNull(signal.reason()), grant);
+            return;
+        }
+        // Outside both the handler catch and the interrupt window: a failed/ambiguous store write
+        // must neither invoke application code nor be persisted as an application failure.
+        var start = leaseStore.start(new LeaseStore.StartRequest(execution.id(), execution.jobKey(),
+                grant.nodeId(), grant.claimToken(), attemptNumber, clock.instant(),
+                definition.runner() == null ? RunnerRegistry.DEFAULT_RUNNER : definition.runner()));
+        if (start.outcome() == LeaseStore.StartOutcome.CANCEL_REQUESTED) {
+            failBeforeStart(execution, definition, firedAt, CancellationSignal.Reason.MANUAL, grant);
+            return;
+        }
+        if (start.outcome() != LeaseStore.StartOutcome.STARTED) return;
+        firedAt = Objects.requireNonNull(start.startedAt());
+        JobContext ctx = new DefaultJobContext(execution.jobKey(), execution.id(), attemptNumber, execution.scheduledAt(), firedAt, signal);
 
         // Started means "the interceptor chain, and through it the handler, is about to run" —
         // published only once the two exits above are behind: an attempt that fails for want of a

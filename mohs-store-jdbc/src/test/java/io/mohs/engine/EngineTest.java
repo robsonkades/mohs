@@ -231,46 +231,51 @@ class EngineTest {
      * many claim rounds happened INSIDE each one.
      */
     private Engine newEngineWithTickTrace(List<String> trace, CountingNodeStore counting, List<ExecutionListener> listeners, EngineSettings settings) {
+        return newEngineWithTickTrace(trace, counting, listeners, settings, workQueue);
+    }
+
+    private Engine newEngineWithTickTrace(List<String> trace, CountingNodeStore counting,
+            List<ExecutionListener> listeners, EngineSettings settings, WorkQueue source) {
         WorkQueue tracingQueue = new WorkQueue() {
             @Override
             public List<JobKey> findCandidateJobs(int shard, @Nullable JobKey after, int limit, Instant horizon) {
-                var page = workQueue.findCandidateJobs(shard, after, limit, horizon);
+                var page = source.findCandidateJobs(shard, after, limit, horizon);
                 trace.add("page:" + page.size());
                 return page;
             }
 
             @Override
             public List<ClaimedWork> claim(int shard, String nodeId, int limit, Collection<JobKey> inadmissible, Instant now) {
-                List<ClaimedWork> claimed = workQueue.claim(shard, nodeId, limit, inadmissible, now);
+                List<ClaimedWork> claimed = source.claim(shard, nodeId, limit, inadmissible, now);
                 trace.add("claim:" + claimed.size());
                 return claimed;
             }
 
             @Override
             public boolean hasVisibleWork(Collection<Integer> shards, Instant now) {
-                boolean found = workQueue.hasVisibleWork(shards, now);
+                boolean found = source.hasVisibleWork(shards, now);
                 trace.add("probe:" + found);
                 return found;
             }
 
             @Override
             public long countVisible(Instant now) {
-                return workQueue.countVisible(now);
+                return source.countVisible(now);
             }
 
             @Override
             public int requeue(List<Requeue> orders) {
-                return workQueue.requeue(orders);
+                return source.requeue(orders);
             }
 
             @Override
             public boolean cancel(ExecutionId id, Instant now) {
-                return workQueue.cancel(id, now);
+                return source.cancel(id, now);
             }
 
             @Override
             public boolean rearmForManualRetry(ExecutionId id, Instant now) {
-                return workQueue.rearmForManualRetry(id, now);
+                return source.rearmForManualRetry(id, now);
             }
         };
         NodeStore tracingNodeStore = new NodeStore() {
@@ -1145,6 +1150,8 @@ class EngineTest {
             assertThat(ticks.get(0)).containsExactly(2, 2); // rounds chained within the same tick, ceiling claimRounds=2
             assertThat(ticks.get(1)).containsExactly(2);    // the dispatch headroom (6-4) bounds the single round
             assertThat(ticks.get(2)).isEmpty();             // a full node: a tick with no claim
+            assertThat(emptyGateProbesInTick(trace, 1)).as("a full round retains the direct claim path").isZero();
+            assertThat(emptyGateProbesInTick(trace, 2)).as("saturation is not an underfilled pass").isZero();
 
             releaseHandlers.countDown();
             assertThat(allSucceeded.await(5, TimeUnit.SECONDS)).isTrue();
@@ -1192,6 +1199,71 @@ class EngineTest {
             engine.stop(Duration.ofSeconds(5));
         }
         assertThat(terminalCount(ExecutionState.SUCCEEDED)).isEqualTo(3);
+    }
+
+    /** A nonempty pass below the batch limit needs one fresh existence check, not another 64 reads. */
+    @Test
+    void anUnderfilledNonemptyLapProbesBeforeScanningAgain() throws Exception {
+        assertUnderfilledLapFollowup(false, false);
+    }
+
+    /** Fresh work arriving after that pass must still be claimed on the tick that observes it. */
+    @Test
+    void workAfterAnUnderfilledLapRunsOnTheProbeTick() throws Exception {
+        assertUnderfilledLapFollowup(true, false);
+    }
+
+    /** The optimization must retain the existing fallback when its advisory probe fails. */
+    @Test
+    void aFailedProbeAfterAnUnderfilledLapStillClaimsOnTheSameTick() throws Exception {
+        assertUnderfilledLapFollowup(true, true);
+    }
+
+    private void assertUnderfilledLapFollowup(boolean offerMore, boolean failProbe) throws Exception {
+        seedEnqueuedExecution(io.mohs.test.TestIds.value("underfilled-first"), "welcome-email", "first");
+        CountDownLatch releaseHandlers = new CountDownLatch(1);
+        CountDownLatch succeeded = new CountDownLatch(offerMore ? 2 : 1);
+        handlerRegistry.register(JobKey.of("welcome-email"),
+                (_, _) -> releaseHandlers.await(10, TimeUnit.SECONDS), Object.class);
+        ExecutionListener listener = event -> { if (event instanceof Succeeded) succeeded.countDown(); };
+        List<String> trace = Collections.synchronizedList(new ArrayList<>());
+        AtomicBoolean firstProbe = new AtomicBoolean(true);
+        WorkQueue source = mock(WorkQueue.class, delegatesTo(workQueue));
+        doAnswer(invocation -> {
+            if (firstProbe.getAndSet(false)) {
+                if (offerMore) seedEnqueuedExecution(io.mohs.test.TestIds.value("underfilled-next"), "welcome-email", "next");
+                if (failProbe) {
+                    trace.add("probe:failed");
+                    throw new DataAccessResourceFailureException("injected existence probe failure");
+                }
+            }
+            return workQueue.hasVisibleWork(invocation.getArgument(0), invocation.getArgument(1));
+        }).when(source).hasVisibleWork(any(), any());
+        CountingNodeStore counting = new CountingNodeStore(nodeStore, new CountDownLatch(4));
+        Engine engine = newEngineWithTickTrace(trace, counting, List.of(listener),
+                new EngineSettings(POLL_INTERVAL, POLL_INTERVAL, BATCH_SIZE, Integer.MAX_VALUE, 1,
+                        LEASE_TTL, null, EngineSettings.DEFAULT_MISFIRE_THRESHOLD, Duration.ZERO, Duration.ZERO), source);
+        engine.start();
+        try {
+            assertThat(counting.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(claimsPerTick(trace).getFirst()).containsExactly(1);
+            assertThat(entriesInTick(trace, 0, "page:")).isEqualTo(Shards.SHARD_COUNT);
+            assertThat(emptyGateProbesInTick(trace, 1)).as("first tick after a complete underfilled pass").isEqualTo(1);
+            if (offerMore) {
+                assertThat(claimsPerTick(trace).get(1)).as("fresh work runs without another tick").containsExactly(1);
+                assertThat(entriesInTick(trace, 1, "page:")).isEqualTo(Shards.SHARD_COUNT);
+            } else {
+                assertThat(entriesInTick(trace, 1, "page:")).as("no redundant empty shard pass").isZero();
+            }
+            releaseHandlers.countDown();
+            assertThat(succeeded.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            releaseHandlers.countDown();
+            engine.stop(Duration.ofSeconds(5));
+        }
+        assertThat(terminalCount(ExecutionState.SUCCEEDED)).isEqualTo(offerMore ? 2 : 1);
+        assertThat(readyCount()).isZero();
+        assertThat(leaseCount()).isZero();
     }
 
     /**
@@ -1311,6 +1383,7 @@ class EngineTest {
             // regression would restore (25 would fit)
             CountDownLatch nineMore = new CountDownLatch(9);
             counting.resetLatch(nineMore);
+            engine.signalWorkScheduled(); // one empty wake must not disable subsequent idle backoff
             assertThat(nineMore.await(500, TimeUnit.MILLISECONDS)).isFalse();
         } finally {
             engine.stop(Duration.ofSeconds(5));
@@ -1344,6 +1417,55 @@ class EngineTest {
         } finally {
             engine.stop(Duration.ofSeconds(5));
         }
+    }
+
+    @Test
+    void anEmptyAwakenedTickRetriesAtTheFloorWithoutExecutingBeforeEligibility() throws Exception {
+        jobStore.upsert(JobDefinition.of("welcome-email", new io.mohs.core.schedule.OnDemandSpec(),
+                io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        Instant eligible = NOW.plusNanos(1000);
+        clock.setTo(NOW.plusNanos(400));
+        List<Instant> starts = new CopyOnWriteArrayList<>();
+        handlerRegistry.register(JobKey.of("welcome-email"), (_, _) -> starts.add(clock.instant()), Object.class);
+        CountDownLatch backedOff = new CountDownLatch(1);
+        CountDownLatch releaseTick = new CountDownLatch(1);
+        CountDownLatch awakened = new CountDownLatch(1);
+        CountDownLatch followUp = new CountDownLatch(1);
+        CountDownLatch succeeded = new CountDownLatch(1);
+        AtomicInteger renewals = new AtomicInteger();
+        NodeStore controlled = mock(NodeStore.class, delegatesTo(nodeStore));
+        doAnswer(call -> {
+            int renewal = renewals.incrementAndGet();
+            if (renewal == 5) { // sixth empty tick: the next wait would be 1.28 s
+                backedOff.countDown();
+                if (!releaseTick.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("tick not released");
+            } else if (renewal == 6) {
+                awakened.countDown(); // this entire tick still observes a future queue entry
+            } else if (renewal == 7) {
+                clock.setTo(eligible);
+                followUp.countDown();
+            }
+            return nodeStore.renew(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+        }).when(controlled).renew(any(), any(), any());
+        Engine engine = newEngine(controlled, List.of(event -> {
+            if (event instanceof Succeeded) succeeded.countDown();
+        }), defaultRunnerRegistry(), new EngineSettings(POLL_INTERVAL, Duration.ofSeconds(2), BATCH_SIZE,
+                10, 1, LEASE_TTL, null, EngineSettings.DEFAULT_MISFIRE_THRESHOLD, Duration.ZERO, Duration.ZERO));
+        engine.start();
+        try {
+            assertThat(backedOff.await(5, TimeUnit.SECONDS)).isTrue();
+            recordAndOffer("01991337-0000-7000-8000-00000000001c", "welcome-email", "hello", eligible);
+            engine.signalWorkScheduled(); // deliberately before await: the flag must preserve it
+            releaseTick.countDown();
+            assertThat(awakened.await(1, TimeUnit.SECONDS)).isTrue();
+            assertThat(followUp.await(1, TimeUnit.SECONDS)).as("empty wake must not resume the 2 s backoff").isTrue();
+            assertThat(succeeded.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(starts).containsExactly(eligible);
+        } finally {
+            releaseTick.countDown();
+            engine.stop(Duration.ofSeconds(5));
+        }
+        assertThat(engine.state()).isEqualTo(EngineState.STOPPED);
     }
 
     /**
@@ -1513,7 +1635,18 @@ class EngineTest {
                 new CountDownLatch(1).await(10, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 interrupted.countDown();
-                releaseLateResult.await(10, TimeUnit.SECONDS);
+                // stop may interrupt twice, once in drain and once after joining the loop.
+                // Keep this result late until the test has observed the revoked node session.
+                long releaseDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (releaseLateResult.getCount() != 0) {
+                    long remaining = releaseDeadline - System.nanoTime();
+                    if (remaining <= 0) throw new AssertionError("test did not release the late handler result");
+                    try {
+                        releaseLateResult.await(remaining, TimeUnit.NANOSECONDS);
+                    } catch (InterruptedException repeatedShutdownSignal) {
+                        // This fixture deliberately withholds completion across repeated signals.
+                    }
+                }
                 throw e;
             } finally {
                 handlerExited.countDown();
@@ -1527,6 +1660,7 @@ class EngineTest {
             assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(nodeStore.findAll()).filteredOn(n -> n.nodeId().equals(engine.nodeId()))
                     .singleElement().satisfies(n -> assertThat(n.revoked()).isTrue());
+            assertThat(handlerExited.getCount()).as("completion stays blocked until after revocation").isEqualTo(1);
             releaseLateResult.countDown();
             assertThat(handlerExited.await(5, TimeUnit.SECONDS)).isTrue();
             var lease = leaseStore.findOrphaned(10).getFirst();

@@ -15,6 +15,8 @@ SELECT 1, NULL WHERE NOT EXISTS (SELECT 1 FROM mohs_catalog WHERE singleton = 1)
 CREATE TABLE IF NOT EXISTS mohs_job_definitions (
     job_key         VARCHAR(255) COLLATE "C" PRIMARY KEY,
     name            VARCHAR(255),
+    description     VARCHAR(2000),
+    owner           VARCHAR(255),
 
     schedule_type   VARCHAR(20)  NOT NULL,
     schedule_revision BIGINT NOT NULL DEFAULT 1,
@@ -37,6 +39,9 @@ CREATE TABLE IF NOT EXISTS mohs_job_definitions (
     paused          BOOLEAN      NOT NULL DEFAULT FALSE,
     retired         BOOLEAN      NOT NULL DEFAULT FALSE,
     next_fire_at    TIMESTAMP(6),
+    last_execution_id VARCHAR(36),
+    last_started_attempt INT,
+    last_started_at TIMESTAMP(6),
     created_at      TIMESTAMP(6)    NOT NULL,
     updated_at      TIMESTAMP(6)    NOT NULL,
     executable_key         VARCHAR(255) COLLATE "C" NOT NULL,
@@ -124,6 +129,12 @@ CREATE TABLE IF NOT EXISTS mohs_execution (
     payload         TEXT         NOT NULL,
     input_contract VARCHAR(255) COLLATE "C" NOT NULL,
     last_claim_token VARCHAR(36) COLLATE "C",
+    started_at TIMESTAMP(6),
+    started_attempt INT,
+    started_claim_token VARCHAR(36),
+    started_runner VARCHAR(255) COLLATE "C",
+    started_node_id VARCHAR(36),
+    started_context_token VARCHAR(36),
     last_attempt_number INT NOT NULL DEFAULT 0,
     last_attempt_node_id VARCHAR(36) COLLATE "C",
     last_attempt_started_at TIMESTAMP(6),
@@ -163,3 +174,12 @@ CREATE INDEX IF NOT EXISTS idx_mohs_job_executable ON mohs_job_definitions (exec
 CREATE INDEX IF NOT EXISTS idx_mohs_execution_outcome ON mohs_execution (finished_at, state) WHERE finished_at IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_mohs_work_candidates ON mohs_work (shard, job_key, visible_at) WHERE work_state = 'READY';
+
+CREATE TABLE IF NOT EXISTS mohs_history_coverage (
+    singleton_id INT PRIMARY KEY CHECK (singleton_id = 1),
+    covered_since TIMESTAMP(6) NOT NULL
+);
+
+INSERT INTO mohs_history_coverage (singleton_id, covered_since)
+SELECT 1, (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+WHERE NOT EXISTS (SELECT 1 FROM mohs_history_coverage WHERE singleton_id = 1);

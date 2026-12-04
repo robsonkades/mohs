@@ -1,7 +1,8 @@
 import type { EngineState, ExecutionState, Priority } from "../types/api";
-import { titleCase } from "../lib/format";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { Activity, Ban, CheckCircle2, CircleAlert, Clock3, Pause, RotateCcw, type LucideIcon } from "lucide-react";
+import { messages } from "../lib/locale";
 
 export type Tone = "good" | "warning" | "serious" | "critical" | "info" | "neutral" | "cancelled";
 
@@ -16,15 +17,14 @@ const TONE_CLASSES: Record<Tone, string> = {
 };
 
 /**
- * Design-system "dot + label" badge: solid semantic dot on a 10%-tinted, subtly rounded
- * rectangle (never a pill — keeps the high-density grid alignment). The label itself
+ * A semantic dot and readable state label on a quiet tinted background. The label itself
  * distinguishes states, so color never carries identity alone.
  */
-export function StatusBadge({ tone, label, live = false }: { tone: Tone; label: string; live?: boolean }) {
+export function StatusBadge({ tone, label, live = false, icon: Icon }: { tone: Tone; label: string; live?: boolean; icon?: LucideIcon }) {
   return (
-    <Badge variant="outline" className={cn("mono-label h-auto rounded px-2 py-0.5 font-mono", TONE_CLASSES[tone])}>
-      <span className={"size-1.5 shrink-0 rounded-full bg-current" + (live ? " live-dot" : "")} />
-      {label}
+    <Badge variant="outline" className={cn("status-badge h-auto max-w-full whitespace-normal rounded px-2 py-0.5 text-left font-sans text-[11px] font-medium leading-4", TONE_CLASSES[tone])}>
+      {Icon ? <Icon className="size-3 shrink-0" aria-hidden="true" /> : <span className={"size-1.5 shrink-0 rounded-full bg-current" + (live ? " live-dot" : "")} />}
+      <span className="min-w-0">{label}</span>
     </Badge>
   );
 }
@@ -45,7 +45,7 @@ export const TONE_COLOR_VAR: Record<Tone, string> = {
  * API does not have, since cancelling acts on an execution, never on a job.
  */
 export function JobPausedBadge({ paused }: { paused: boolean }) {
-  return paused ? <StatusBadge tone="warning" label="Paused" /> : <StatusBadge tone="good" label="Active" />;
+  return paused ? <StatusBadge tone="warning" label={messages.paused} icon={Pause} /> : <StatusBadge tone="good" label={messages.active} icon={Activity} />;
 }
 
 export const EXECUTION_STATE_TONE: Record<ExecutionState, Tone> = {
@@ -58,13 +58,15 @@ export const EXECUTION_STATE_TONE: Record<ExecutionState, Tone> = {
 };
 
 /** RETRY_WAITING has an underscore; titleCase alone would render "Retry_scheduled". */
-export const EXECUTION_STATE_LABEL: Record<ExecutionState, string> = {
-  ENQUEUED: "Enqueued",
-  RUNNING: "Running",
-  RETRY_WAITING: "Retry scheduled",
-  SUCCEEDED: "Succeeded",
-  FAILED: "Failed",
-  CANCELLED: "Cancelled",
+export const EXECUTION_STATE_LABEL: Record<ExecutionState, string> = messages.executionState;
+
+const EXECUTION_STATE_ICON: Record<ExecutionState, LucideIcon> = {
+  ENQUEUED: Clock3,
+  RUNNING: Activity,
+  RETRY_WAITING: RotateCcw,
+  SUCCEEDED: CheckCircle2,
+  FAILED: CircleAlert,
+  CANCELLED: Ban,
 };
 
 export function ExecutionStateBadge({ state }: { state: ExecutionState }) {
@@ -73,6 +75,7 @@ export function ExecutionStateBadge({ state }: { state: ExecutionState }) {
       tone={EXECUTION_STATE_TONE[state]}
       label={EXECUTION_STATE_LABEL[state]}
       live={state === "RUNNING"}
+      icon={EXECUTION_STATE_ICON[state]}
     />
   );
 }
@@ -88,21 +91,21 @@ export const ENGINE_STATE_TONE: Record<EngineState, Tone> = {
 };
 
 export function EngineStateBadge({ state }: { state: EngineState }) {
-  return <StatusBadge tone={ENGINE_STATE_TONE[state]} label={titleCase(state)} live={state === "RUNNING"} />;
+  return <StatusBadge tone={ENGINE_STATE_TONE[state]} label={messages.engineState[state]} live={state === "RUNNING"} />;
 }
 
 const PRIORITY_OPACITY: Record<Priority, string> = {
   CRITICAL: "opacity-100 font-semibold",
-  HIGH: "opacity-90 font-medium",
-  NORMAL: "opacity-70",
-  LOW: "opacity-55",
-  BACKGROUND: "opacity-40",
+  HIGH: "opacity-100 font-medium",
+  NORMAL: "opacity-100",
+  LOW: "opacity-100",
+  BACKGROUND: "opacity-100",
 };
 
 export function PriorityTag({ priority }: { priority: Priority }) {
   return (
     <span className={"font-mono text-[11px] uppercase tracking-wide text-muted-foreground " + PRIORITY_OPACITY[priority]}>
-      {priority}
+      {messages.priority[priority]}
     </span>
   );
 }

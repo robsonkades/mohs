@@ -200,14 +200,14 @@ public final class Engine implements MohsLifecycle {
     private int stageCursor;
     private static final int ROUND_STAGES = 10;
     /**
-     * Did the last COMPLETE lap over the node's own shards come back empty? That is what arms the idle
-     * gate (see {@link #claimAndDispatch}); "complete" is the distinction {@link LapOutcome} exists to
-     * make — claiming zero because dispatch saturated or the budget ran out is not an empty queue.
+     * Did the last COMPLETE lap leave claim capacity unused? That arms the existence check before
+     * another lap (see {@link #claimAndDispatch}). It does not assert that the queue is empty: a fresh
+     * probe still decides. Saturation and incomplete budget-limited laps do not arm this gate.
      *
      * <p>Touched only by the tick's thread (JCIP 3.3). It starts {@code false}: the first tick of an
-     * engine that has just come up has no right to assume the queue is empty.
+     * engine that has just come up has not observed an underfilled lap.
      */
-    private boolean queueLooksEmpty;
+    private boolean probeBeforeClaim;
 
     /** The latch for the "I own no shard" WARN: the condition is persistent, the log must not be. Confined to the tick's thread. */
     private boolean warnedAboutOwningNoShard;
@@ -720,7 +720,8 @@ public final class Engine implements MohsLifecycle {
     /**
      * The engine's loop: tick, then sleep — the interval starts at the floor ({@code pollInterval}),
      * doubles on every tick that found no work up to {@code maxPollInterval}, and returns to the floor
-     * on the first that did.
+     * on the first that did, or after an explicit wake. That wake may precede the rounded queue
+     * timestamp even after commit; one follow-up at the floor avoids resuming a long idle backoff.
      *
      * <p>The sleep is interruptible by {@link #wake} (a local enqueue; and stop/resume) and is ALWAYS
      * bounded by {@code nodeLeaseTtl/3}: the heartbeat runs once per tick, so the tick's cadence is the
@@ -733,11 +734,12 @@ public final class Engine implements MohsLifecycle {
      */
     private void runLoop() {
         Duration delay = settings.pollInterval();
+        boolean signalled = false;
         try {
             while (state.get() != EngineState.STOPPED) {
                 TickOutcome outcome = tick();
-                delay = outcome.workFound() ? settings.pollInterval() : nextBackoff(delay);
-                awaitWork(cappedByNextFire(delay, outcome.earliestNextFireAt(), clock.instant(), settings.pollInterval()));
+                delay = outcome.workFound() || signalled ? settings.pollInterval() : nextBackoff(delay);
+                signalled = awaitWork(cappedByNextFire(delay, outcome.earliestNextFireAt(), clock.instant(), settings.pollInterval()));
             }
         } catch (Throwable t) {
             state.updateAndGet(current -> current == EngineState.STOPPED ? current : EngineState.FAILED);
@@ -796,7 +798,8 @@ public final class Engine implements MohsLifecycle {
         return untilDue.compareTo(floor) > 0 ? untilDue : floor;
     }
 
-    private void awaitWork(Duration delay) {
+    /** Returns whether an explicit signal was consumed; timeouts and spurious wakes keep backing off. */
+    private boolean awaitWork(Duration delay) {
         Duration heartbeatCadence = heartbeatCadence();
         Duration bounded = delay.compareTo(heartbeatCadence) > 0 ? heartbeatCadence : delay;
         Duration untilCleanup = idempotencyPrune.untilDue();
@@ -809,12 +812,15 @@ public final class Engine implements MohsLifecycle {
                 // a tick forward — the real predicate is the queue in the database
                 wakeCondition.awaitNanos(bounded.toNanos());
             }
+            boolean signalled = wakeRequested;
             wakeRequested = false;
+            return signalled;
         } catch (InterruptedException e) {
             // The Engine OWNS this thread (JCIP 7.1.3): the stop protocol is state plus wake — an
             // interrupt means nothing here. Re-arming the flag would become a busy-spin (every
             // subsequent awaitNanos would throw on entry). Swallowing IS the owner's interruption
             // policy, not an empty catch.
+            return false;
         } finally {
             wakeLock.unlock();
         }
@@ -835,7 +841,9 @@ public final class Engine implements MohsLifecycle {
      * The local wake-up tier: an enqueue from THIS JVM that is already due wakes the loop without
      * waiting for the poll. The enqueue unit calls this once its writes are durable — after the
      * host's commit when it joined one, right after its own otherwise — so a wake never precedes the
-     * row it announces (a lap that still does not see it). Best-effort by contract: a lost signal is
+     * durable row it announces. Eligibility is still checked by the queue: rounding its timestamp up
+     * can leave the first awakened lap empty, so the loop follows it at the poll floor.
+     * Best-effort by contract: a lost signal is
      * covered by the poll tier, never by correctness here.
      */
     public void signalWorkScheduled() {
@@ -1209,8 +1217,8 @@ public final class Engine implements MohsLifecycle {
     }
 
     /**
-     * The tick's "acquisition to dispatch" step, with the idle gate in front: while the previous round
-     * came back empty, an existence probe answers for the whole lap — 1 statement in place of
+     * The tick's "acquisition to dispatch" step, with the idle gate in front: after a complete round
+     * leaves claim capacity unused, an existence probe answers for the whole lap — 1 statement in place of
      * {@link Shards#SHARD_COUNT}, which was measured at 96% of an idle node's query cost. When the
      * probe finds work, the lap runs on THIS same tick: a saving, never added latency.
      */
@@ -1220,14 +1228,14 @@ public final class Engine implements MohsLifecycle {
             return 0;
         }
         warnedAboutOwningNoShard = false;
-        if (queueLooksEmpty && !probeSaysThereIsWork(ownedShards)) {
+        if (probeBeforeClaim && !probeSaysThereIsWork(ownedShards)) {
             return 0;
         }
         LapOutcome outcome = claimLaps(definitions, ownedShards, budget);
-        // Saturated dispatch and an exhausted budget also return zero WITHOUT the queue being empty:
-        // arming on those would make the gate pay for a probe per tick on the hot path, the opposite of
-        // what it exists to do
-        queueLooksEmpty = outcome.claimed() == 0 && outcome.sweptEveryOwnedShard();
+        // A complete underfilled lap can have claimed work. Probe before paying for another empty
+        // shard pass; the fresh query also sees arrivals, deferred work and remaining candidate pages.
+        // Saturation, a full batch and an exhausted time budget retain the direct claim path.
+        probeBeforeClaim = outcome.sweptEveryOwnedShard();
         return outcome.claimed();
     }
 
@@ -1235,7 +1243,7 @@ public final class Engine implements MohsLifecycle {
      * Owning zero shards is NOT an empty queue — it is this node being outside the partition.
      * {@link Shards#ownedBy} returns an empty list for an index {@code >= SHARD_COUNT}, and the inner
      * lap then does not run: {@link LapOutcome} said "I swept everything and found nothing", armed
-     * {@code queueLooksEmpty}, and the node sat idle FOREVER announcing RUNNING and occupying a shard
+     * the idle gate, and the node sat idle FOREVER announcing RUNNING and occupying a shard
      * slice of its peers', with not one line of log.
      *
      * <p>Once per transition, not per tick: the condition is PERSISTENT (it only changes when the
@@ -1268,13 +1276,12 @@ public final class Engine implements MohsLifecycle {
 
     /**
      * One claim round's result: how much came back, and whether the pass over the node's own shards was
-     * COMPLETE. Only a complete, empty pass is proof of an empty queue — the early exits (dispatch
-     * headroom exhausted, time budget, leaving {@code RUNNING}) return zero for other reasons.
+     * COMPLETE with unused claim capacity. Such a pass permits an existence check on the next tick;
+     * it is not proof of an empty queue. Early exits (dispatch headroom exhausted, time budget,
+     * leaving {@code RUNNING}) do not establish an underfilled complete pass.
      *
-     * <p>Exiting through exhausted {@code claimRounds} returns {@code false} out of conservatism, and it
-     * is unobservable: reaching there requires every lap to have filled its budget, which guarantees
-     * {@code claimed > 0}. Do not "tidy" it to {@code true} — the value changes nothing and the "only
-     * arm with proof" rule stops being legible.
+     * <p>Exhausting {@code claimRounds} returns {@code false}: every lap filled its budget. Full batches
+     * should continue without an extra probe.
      */
     private record LapOutcome(int claimed, boolean sweptEveryOwnedShard) {
     }
@@ -1338,8 +1345,8 @@ public final class Engine implements MohsLifecycle {
             if (remaining > 0) {
                 // The lap did not fill the budget — the queue has drained enough; one more lap would be a
                 // pass of SELECTs over already empty queues. Reaching here requires the inner loop to
-                // have exhausted the node's own shards: the pass was COMPLETE, and zero here IS an empty
-                // queue
+                // have exhausted the node's own shards. A fresh existence check on the next tick is
+                // cheaper than an unconditional extra pass, including when this pass claimed work.
                 return new LapOutcome(totalClaimed, true);
             }
         }
@@ -1757,6 +1764,9 @@ public final class Engine implements MohsLifecycle {
     }
 
     /** Package-private — only {@code EngineTest} uses this, to confirm the node identity behind the heartbeat and the claim. */
+    @Override
+    public String localNodeId() { return membership.nodeId(); }
+
     String nodeId() {
         return membership.nodeId();
     }

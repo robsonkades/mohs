@@ -5,7 +5,7 @@ database, built for clustered deployments.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-green.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-green.svg)](https://spring.io/projects/spring-boot)
 
 The name comes from the Mohs hardness scale.
 
@@ -172,7 +172,7 @@ separate from history, while database resources and cleanup remain shared. The
 
 | | |
 | --- | --- |
-| Java 25, Spring Boot 4.1.1 (imported as a BOM, not inherited as a parent) | |
+| Java 25, Spring Boot 4.1.2 (imported as a BOM, not inherited as a parent) | |
 | PostgreSQL · MySQL 8.0+ · SQL Server in production; H2 for dev, with a boot WARN | |
 | Jackson 3, Micrometer, SLF4J, JSpecify, UUIDv7 | |
 | React 19 + TanStack + Tailwind for the dashboard | |

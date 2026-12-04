@@ -154,6 +154,7 @@ public final class RunnerRegistry implements AutoCloseable {
     static final class CountingExecutor implements AsyncTaskExecutor {
 
         private final AsyncTaskExecutor delegate;
+        private final AtomicInteger active = new AtomicInteger();
         private final AtomicInteger running = new AtomicInteger();
 
         CountingExecutor(AsyncTaskExecutor delegate) {
@@ -165,9 +166,11 @@ public final class RunnerRegistry implements AutoCloseable {
             running.incrementAndGet();
             try {
                 delegate.execute(() -> {
+                    active.incrementAndGet();
                     try {
                         task.run();
                     } finally {
+                        active.decrementAndGet();
                         running.decrementAndGet();
                     }
                 });
@@ -213,6 +216,15 @@ public final class RunnerRegistry implements AutoCloseable {
                 .map(LiveRunner::snapshot)
                 .sorted(Comparator.comparing(RunnerSnapshot::name))
                 .toList();
+    }
+
+    public List<io.mohs.core.NodeCapacity.Runner> capacity() {
+        return executors.values().stream().map(runner -> {
+            var spec = runner.spec();
+            var executor = runner.executor();
+            int queued = executor.delegate instanceof ThreadPoolTaskExecutor pool ? pool.getQueueSize() : 0;
+            return new io.mohs.core.NodeCapacity.Runner(spec.name(), spec.mode(), maxOf(spec), executor.active.get(), queued);
+        }).sorted(Comparator.comparing(io.mohs.core.NodeCapacity.Runner::name)).toList();
     }
 
     /** The declared ceiling lives in a different field per mode — {@code maxConcurrent} on IO, {@code maxSize} on CPU (see {@code RunnerSnapshot}). */

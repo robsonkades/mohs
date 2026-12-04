@@ -147,9 +147,32 @@ export function isOverview(data: unknown): data is OverviewResponse {
 export async function fetchOverview(window?: string, signal?: AbortSignal): Promise<OverviewResponse> {
   const body = await request<unknown>("/overview", { window }, signal);
   if (!isOverview(body)) {
-    throw new UnsupportedServerError("This dashboard needs a newer Mohs server: /overview did not carry `recent`.");
+    throw new UnsupportedServerError("Este painel precisa de uma versão mais recente do servidor Mohs: a consulta de visão geral não informou as leituras recentes.");
   }
   return body;
+}
+
+export interface NodeCapacity {
+  nodeId: string | null;
+  state: import("../types/api").EngineState;
+  asOf: string;
+  runners: { name: string; mode: "CPU" | "IO"; max: number; active: number; queued: number; description?: string | null }[];
+}
+export function fetchCapacity(signal?: AbortSignal) {
+  return request<NodeCapacity>("/runners/capacity", undefined, signal);
+}
+
+export interface ActivityHistory {
+  hours: number;
+  asOf: string;
+  coveredSince: string;
+  succeeded: number;
+  failed: number;
+  buckets: { start: string; end: string; complete: boolean; succeeded: number; failed: number }[];
+}
+
+export function fetchActivityHistory(hours: number, signal?: AbortSignal) {
+  return request<ActivityHistory>("/overview/activity", { window: hours + "h" }, signal);
 }
 
 // ---- Jobs --------------------------------------------------------------------------------
@@ -201,6 +224,10 @@ export function fetchJobExecutions(jobKey: string, cursor: string | undefined, s
 
 export function fetchExecutions(filters: ExecutionFilters, cursor: string | undefined, size: number, signal?: AbortSignal) {
   return request<CursorPage<ExecutionSummaryResponse>>("/executions", { ...filters, cursor, size }, signal);
+}
+
+export function browseExecutions(filters: import("../types/api").ExecutionBrowseFilters, cursor: string | undefined, signal?: AbortSignal, size = 8) {
+  return request<import("../types/api").ExecutionSliceResponse>("/executions/browse", { ...filters, cursor, size }, signal);
 }
 
 export function fetchExecution(executionId: string, signal?: AbortSignal) {

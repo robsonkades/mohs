@@ -128,9 +128,11 @@ public class JobsController {
     @PostMapping("/{jobKey}/schedule")
     public ResponseEntity<AcceptedExecutionResponse> schedule(@PathVariable String jobKey, @RequestBody ScheduleJobRequest body,
             @RequestHeader(value = "Idempotency-Key", required = false) @Nullable String idempotencyKey, HttpServletRequest request) {
-        JobKey key = requireJobKey(jobKey);
-        JobRef<?> reference = mohs.jobRef(key).orElseThrow(() ->
-                new PayloadValidationException("payload", "job executable is unavailable on this worker"));
+        JobRef<?> reference = mohs.jobRef(RequestIdentifiers.jobKey(jobKey)).orElseThrow(() -> {
+            // An empty reference can mean either a missing definition or an unavailable local executable.
+            requireJob(jobKey);
+            return new PayloadValidationException("payload", "job executable is unavailable on this worker");
+        });
         SubmissionOptions options = SubmissionOptions.defaults().withActor(actorResolver.resolve(request));
         if (body.priority() != null) options = options.withPriority(body.priority());
         if (idempotencyKey != null) {
@@ -242,7 +244,7 @@ public class JobsController {
         return CursorPage.of(responses, pageSize, ExecutionSummaryResponse::executionId);
     }
 
-    /** Every route under {@code /{jobKey}} starts here: the registered job, or the 404 with neighbouring suggestions. */
+    /** Returns the registered job or raises a 404 with neighbouring suggestions. */
     private JobSnapshot requireJob(String jobKeyValue) {
         JobKey key = RequestIdentifiers.jobKey(jobKeyValue);
         return mohs.findJob(key).orElseThrow(() -> new JobNotFoundException(key, nearbyJobKeys(key)));

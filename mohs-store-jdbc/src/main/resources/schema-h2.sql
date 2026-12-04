@@ -18,6 +18,8 @@ CREATE ALIAS IF NOT EXISTS mohs_clock_now FOR "java.time.OffsetDateTime.now()";
 CREATE TABLE IF NOT EXISTS mohs_job_definitions (
     job_key         VARCHAR(255) PRIMARY KEY,
     name            VARCHAR(255),
+    description     VARCHAR(2000),
+    owner           VARCHAR(255),
 
     schedule_type   VARCHAR(20)  NOT NULL,
     schedule_revision BIGINT NOT NULL DEFAULT 1,
@@ -40,6 +42,9 @@ CREATE TABLE IF NOT EXISTS mohs_job_definitions (
     paused          BOOLEAN      NOT NULL DEFAULT FALSE,
     retired         BOOLEAN      NOT NULL DEFAULT FALSE,
     next_fire_at    TIMESTAMP(6),
+    last_execution_id VARCHAR(36),
+    last_started_attempt INT,
+    last_started_at TIMESTAMP(6),
     created_at      TIMESTAMP(6)    NOT NULL,
     updated_at      TIMESTAMP(6)    NOT NULL,
     executable_key         VARCHAR(255) NOT NULL,
@@ -124,6 +129,12 @@ CREATE TABLE IF NOT EXISTS mohs_execution (
     payload         TEXT         NOT NULL,
     input_contract VARCHAR(255) NOT NULL,
     last_claim_token VARCHAR(36),
+    started_at TIMESTAMP(6),
+    started_attempt INT,
+    started_claim_token VARCHAR(36),
+    started_runner VARCHAR(255),
+    started_node_id VARCHAR(36),
+    started_context_token VARCHAR(36),
     last_attempt_number INT NOT NULL DEFAULT 0,
     last_attempt_node_id VARCHAR(36),
     last_attempt_started_at TIMESTAMP(6),
@@ -163,3 +174,12 @@ ALTER TABLE mohs_job_definitions ADD CONSTRAINT IF NOT EXISTS fk_mohs_job_execut
 CREATE INDEX IF NOT EXISTS idx_mohs_execution_outcome ON mohs_execution (finished_at, state);
 
 CREATE INDEX IF NOT EXISTS idx_mohs_work_candidates ON mohs_work (work_state, shard, job_key, visible_at);
+
+CREATE TABLE IF NOT EXISTS mohs_history_coverage (
+    singleton_id INT PRIMARY KEY CHECK (singleton_id = 1),
+    covered_since TIMESTAMP(6) NOT NULL
+);
+
+INSERT INTO mohs_history_coverage (singleton_id, covered_since)
+SELECT 1, CAST(FORMATDATETIME(CURRENT_TIMESTAMP, 'yyyy-MM-dd HH:mm:ss.SSSSSS', 'en', 'UTC') AS TIMESTAMP(6))
+WHERE NOT EXISTS (SELECT 1 FROM mohs_history_coverage WHERE singleton_id = 1);

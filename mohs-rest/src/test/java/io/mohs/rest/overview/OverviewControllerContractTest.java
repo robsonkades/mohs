@@ -83,6 +83,22 @@ class OverviewControllerContractTest {
     @MockitoBean
     private Mohs mohs;
 
+    @Test
+    void historicalWindowReturnsItsOwnBucketsAndRejectsUnsupportedDurations() throws Exception {
+        var buckets = java.util.stream.IntStream.range(0, 24).mapToObj(i ->
+                new io.mohs.core.ActivityHistory.Bucket(NOW.minusSeconds((24 - i) * 900L),
+                        NOW.minusSeconds((23 - i) * 900L), i > 0, i, 1)).toList();
+        when(mohs.activityHistory(6)).thenReturn(new io.mohs.core.ActivityHistory(6, NOW, buckets.get(1).start(), buckets));
+        mockMvc.perform(get(ApiPaths.V1 + "/overview/activity").queryParam("window", "6h"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hours").value(6))
+                .andExpect(jsonPath("$.succeeded").value(276)).andExpect(jsonPath("$.failed").value(24))
+                .andExpect(jsonPath("$.asOf").value(NOW.toString()))
+                .andExpect(jsonPath("$.buckets[0].complete").value(false))
+                .andExpect(jsonPath("$.buckets.length()").value(24));
+        mockMvc.perform(get(ApiPaths.V1 + "/overview/activity").queryParam("window", "2h"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
     /** The response is the flat form of OverviewSnapshot: only live states in the map (always all three, zeros included), with the window travelling alongside the throughput. */
     @Test
     void overviewReturnsLiveCountsAndTheWindowedThroughput() throws Exception {

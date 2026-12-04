@@ -21,6 +21,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.ExecutionContext;
+import io.mohs.core.execution.AttemptStart;
 import io.mohs.core.execution.ExecutionState;
 
 /**
@@ -30,7 +32,7 @@ import io.mohs.core.execution.ExecutionState;
  * @param jobKey the stable identity of the job
  * @param state the current derived execution state
  * @param scheduledAt the intended firing instant
- * @param firedAt the instant this attempt began
+ * @param firedAt the current claim acquisition instant, not handler start
  * @param actor the identity attributed to the operation
  * @param lastAttempt the latest completed attempt, or null before completion of this execution
  */
@@ -41,7 +43,20 @@ public record ExecutionResponse(
         Instant scheduledAt,
         @Nullable Instant firedAt,
         String actor,
-        @Nullable AttemptResponse lastAttempt) {
+        @Nullable AttemptResponse lastAttempt,
+        @Nullable AttemptStart lastStartedAttempt,
+        @Nullable ExecutionContext context) {
+
+    public ExecutionResponse(String executionId, String jobKey, ExecutionState state, Instant scheduledAt,
+            @Nullable Instant firedAt, String actor, @Nullable AttemptResponse lastAttempt,
+            @Nullable AttemptStart lastStartedAttempt) {
+        this(executionId, jobKey, state, scheduledAt, firedAt, actor, lastAttempt, lastStartedAttempt, null);
+    }
+
+    public ExecutionResponse(String executionId, String jobKey, ExecutionState state, Instant scheduledAt,
+            @Nullable Instant firedAt, String actor, @Nullable AttemptResponse lastAttempt) {
+        this(executionId, jobKey, state, scheduledAt, firedAt, actor, lastAttempt, null);
+    }
 
     /**
      * Creates a {@code ExecutionResponse} with the supplied values.
@@ -50,7 +65,7 @@ public record ExecutionResponse(
      * @param jobKey the stable identity of the job
      * @param state the current derived execution state
      * @param scheduledAt the intended firing instant
-     * @param firedAt the instant this attempt began
+     * @param firedAt the current claim acquisition instant, not handler start
      * @param actor the identity attributed to the operation
      * @param lastAttempt the latest completed attempt, or null before completion of this execution
      */
@@ -76,6 +91,6 @@ public record ExecutionResponse(
                 execution.scheduledAt(),
                 execution.firedAt(),
                 execution.actor(),
-                execution.lastAttempt().map(AttemptResponse::from).orElse(null));
+                execution.lastAttempt().map(AttemptResponse::from).orElse(null), execution.lastStartedAttempt(), execution.context());
     }
 }

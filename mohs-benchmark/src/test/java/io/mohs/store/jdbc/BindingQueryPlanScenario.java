@@ -29,6 +29,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreatorFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
@@ -139,13 +140,10 @@ class BindingQueryPlanScenario {
                 String sql = NamedParameterUtils.substituteNamedParameters(parsed, params);
                 Object[] values = NamedParameterUtils.buildValueArray(parsed, params, null);
                 StringBuilder plans = new StringBuilder(), messages = new StringBuilder();
-                try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                    for (int i = 0; i < values.length; i++) {
-                        // NamedParameterUtils preserves explicitly declared types as SqlParameterValue.
-                        // Use the same binder as JDBC templates, including BIGINT limits and timestamps.
-                        org.springframework.jdbc.core.StatementCreatorUtils.setParameterValue(statement, i + 1,
-                                org.springframework.jdbc.core.SqlTypeValue.TYPE_UNKNOWN, values[i]);
-                    }
+                // Use the template's binder, which expands collection parameters into individual
+                // placeholders and preserves explicitly declared scalar types (limits/timestamps).
+                var factory = new PreparedStatementCreatorFactory(sql, NamedParameterUtils.buildSqlParameterList(parsed, params));
+                try (PreparedStatement statement = factory.newPreparedStatementCreator(values).createPreparedStatement(connection)) {
                     boolean result = statement.execute();
                     while (true) {
                         if (result) {

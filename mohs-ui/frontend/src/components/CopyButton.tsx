@@ -28,13 +28,13 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
           setFailed(true);
         }
       }}
-      aria-label={label ?? "Copy to clipboard"}
-      title={label ?? "Copy to clipboard"}
+      aria-label={label ?? "Copiar para a área de transferência"}
+      title={label ?? "Copiar para a área de transferência"}
     >
       {copied ? <CheckIcon className="text-good" /> : <CopyIcon />}
     </Button>
     <span role="status" className={failed ? "max-w-40 whitespace-normal text-xs text-critical" : "sr-only"}>
-      {failed ? "Could not copy. Select and copy the text manually." : copied ? "Copied to clipboard" : ""}
+      {failed ? "Não foi possível copiar. Selecione e copie o texto manualmente." : copied ? "Copiado para a área de transferência" : ""}
     </span>
     </span>
   );

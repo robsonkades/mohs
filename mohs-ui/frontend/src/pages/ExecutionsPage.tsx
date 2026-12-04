@@ -1,45 +1,41 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createColumnHelper } from "@tanstack/react-table";
-import { CalendarIcon, XIcon } from "lucide-react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarIcon, SearchIcon, XIcon } from "lucide-react";
 import type { DateRange } from "react-day-picker";
-import { cancelExecution, fetchExecution, fetchExecutions, retryExecution } from "../lib/api";
-import { CopyButton } from "../components/CopyButton";
-import { EXECUTION_STATES, type ExecutionState, type ExecutionSummaryResponse } from "../types/api";
-import { CursorPager, DataTable } from "../components/DataTable";
+import { ApiError, browseExecutions, cancelExecution, fetchExecution, retryExecution } from "../lib/api";
+import { EXECUTION_STATES, type ExecutionState } from "../types/api";
+import { DataFreshness } from "../components/DataFreshness";
+import { LOCAL_TIME_ZONE, TimeValue } from "../components/TimeValue";
+import { SavedViews } from "../components/SavedViews";
 import { PageStack, Section } from "../components/Layout";
-import { Panel } from "../components/Panel";
 import { FilterBar } from "../components/Form";
 import { ActiveFilters, type ActiveFilter } from "../components/ActiveFilters";
-import { LastAttemptDetails } from "../components/LastAttemptDetails";
+import { ExecutionInspector } from "../components/ExecutionInspector";
+import { ExecutionsTable } from "../components/ExecutionsTable";
 import { useIsMobile } from "../hooks/use-mobile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { JobPicker } from "../components/JobPicker";
 import {
   EXECUTION_STATE_LABEL,
-  EXECUTION_STATE_TONE,
-  ExecutionStateBadge,
-  TONE_COLOR_VAR,
 } from "../components/Badge";
 import { EmptyState, ErrorState, Spinner } from "../components/Feedback";
-import { Drawer, Field } from "../components/Drawer";
+import { Drawer } from "../components/Drawer";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useToast } from "../components/ToastProvider";
+import { messages } from "../lib/locale";
 import { IconBan, IconRefresh } from "../components/Icons";
-import { PauseIcon, PlayIcon } from "lucide-react";
-import { absoluteTime, rangeDay, relativeTime, shortId } from "../lib/format";
+import { rangeDay } from "../lib/format";
 import { EXECUTIONS_KEY_PREFIX, queryKeys } from "../lib/queryKeys";
-import { useCursorHistory } from "../lib/useCursorHistory";
-import { setExecutionsLive, useExecutionsLive } from "../lib/liveExecutions";
-import type { AppFeatures } from "../lib/table";
 import { TIME_WINDOWS, TIME_WINDOW_KEYS, TIME_WINDOW_LABEL, type TimeWindow } from "../lib/timeWindows";
 import type { ExecutionsSearch } from "../lib/executionSearch";
-import { useRollingAnchor } from "../lib/useRollingAnchor";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
+
+const Calendar = lazy(() => import("@/components/ui/calendar").then(module => ({ default: module.Calendar })));
 
 type ExecutionAction = "cancel" | "retry";
 
@@ -48,17 +44,17 @@ const ACTION_COPY: Record<
   { title: string; description: string; confirmLabel: string; tone: "default" | "danger" }
 > = {
   cancel: {
-    title: "Cancel this execution?",
+    title: "Cancelar esta execução?",
     description:
-      "Cancellation is cooperative: an execution that hasn't started is cancelled outright, while a running one is asked to stop and the owning node finishes it as Cancelled once its handler observes the request.",
-    confirmLabel: "Cancel execution",
+      "Uma execução que ainda não começou é cancelada. Se estiver em andamento, receberá uma solicitação para parar e será encerrada quando o handler atender ao pedido.",
+    confirmLabel: "Cancelar execução",
     tone: "danger",
   },
   retry: {
-    title: "Retry this execution?",
+    title: "Tentar esta execução novamente?",
     description:
-      "The same execution is rearmed as due now and competes for the normal claim — this bypasses the retry policy, which is already exhausted.",
-    confirmLabel: "Retry execution",
+      "Uma nova tentativa será solicitada para a mesma execução, mesmo após esgotar a política de tentativas. Ela aguardará a capacidade disponível.",
+    confirmLabel: "Solicitar nova tentativa",
     tone: "default",
   },
 };
@@ -67,8 +63,6 @@ const ACTION_COPY: Record<
 const CANCELLABLE: readonly ExecutionState[] = ["ENQUEUED", "RUNNING", "RETRY_WAITING"];
 
 const routeApi = getRouteApi("/executions");
-const PAGE_SIZE = 20;
-const columnHelper = createColumnHelper<AppFeatures, ExecutionSummaryResponse>();
 
 function timeInputValue(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -97,74 +91,6 @@ function withDay(date: Date, day: Date): Date {
   return next;
 }
 
-/**
- * The grid's shape, built once from the single thing it needs from the page: what to do when a
- * job key is clicked. Lifting it out of the component is what makes the dependency honest — the
- * previous version memoized the columns on `[]` while the cells closed over the page's navigate
- * helper, so the click handler was frozen at first render and only a disabled lint rule stood
- * between that and a bug. Sizes are declared because the widths must not follow the content
- * (see {@link ../components/DataTable}).
- */
-function executionColumns(onJobKeyClick: (jobKey: string) => void) {
-  return [
-    columnHelper.accessor("executionId", {
-      header: "Execution",
-      size: 150,
-      enableHiding: false, // the identity column — hiding it would leave the table looking unrecoverable
-      cell: (info) => (
-        <span className="inline-flex items-center gap-1">
-          <span className="font-mono text-xs" title={info.getValue()}>
-            {shortId(info.getValue())}
-          </span>
-          <CopyButton value={info.getValue()} label="Copy execution id" />
-        </span>
-      ),
-    }),
-    columnHelper.accessor("jobKey", {
-      header: "Job",
-      size: 230,
-      cell: (info) => (
-        <button
-          onClick={(event) => {
-            event.stopPropagation();
-            onJobKeyClick(info.getValue());
-          }}
-          className="truncate text-left font-mono text-xs font-medium text-muted-foreground hover:text-primary hover:underline"
-        >
-          {info.getValue()}
-        </button>
-      ),
-    }),
-    columnHelper.accessor("state", {
-      header: "State",
-      size: 130,
-      cell: (info) => <ExecutionStateBadge state={info.getValue()} />,
-    }),
-    columnHelper.accessor("scheduledAt", {
-      header: "Scheduled",
-      size: 130,
-      cell: (info) => <span className="tabular-nums">{relativeTime(info.getValue())}</span>,
-    }),
-    columnHelper.accessor("firedAt", {
-      header: "Fired",
-      size: 130,
-      cell: (info) => {
-        const firedAt = info.getValue();
-        return firedAt === null ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <span className="tabular-nums">{relativeTime(firedAt)}</span>
-        );
-      },
-    }),
-    columnHelper.accessor("actor", {
-      header: "Actor",
-      size: 120,
-      cell: (info) => <span className="font-mono text-xs">{info.getValue()}</span>,
-    }),
-  ];
-}
-
 function startOfDay(daysAgo: number): Date {
   const date = new Date();
   date.setDate(date.getDate() - daysAgo);
@@ -184,14 +110,14 @@ function endOfDay(daysAgo: number): Date {
  * which is exactly what the rolling windows cannot express.
  */
 const DAY_RANGES: ReadonlyArray<{ label: string; range: () => { from: Date; to: Date } }> = [
-  { label: "Today", range: () => ({ from: startOfDay(0), to: new Date() }) },
-  { label: "Yesterday", range: () => ({ from: startOfDay(1), to: endOfDay(1) }) },
-  { label: "Last 7 days", range: () => ({ from: startOfDay(6), to: new Date() }) },
+  { label: "Hoje", range: () => ({ from: startOfDay(0), to: new Date() }) },
+  { label: "Ontem", range: () => ({ from: startOfDay(1), to: endOfDay(1) }) },
+  { label: "Últimos 7 dias", range: () => ({ from: startOfDay(6), to: new Date() }) },
 ];
 
 /**
  * The trigger's label. Same day on both ends collapses to one date — "Aug 22, 2026 – Aug 22,
- * 2026" says nothing the shorter form does not, and the time inputs below carry the precision.
+ * 2026" says nothing the shorter form does not. The applied range summary keeps both times visible.
  */
 function rangeLabel(from: Date, to: Date): string {
   const start = rangeDay(from);
@@ -218,12 +144,12 @@ function CustomRangeFilter({
   const selected: DateRange = { from, to };
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex min-w-0 max-w-full items-center gap-1.5">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant={active ? "secondary" : "outline"} className="justify-start font-normal">
+          <Button variant={active ? "secondary" : "outline"} className="min-w-0 flex-1 justify-start font-normal">
             <CalendarIcon className="size-3.5" />
-            {active ? rangeLabel(from, to) : <span>Pick a date range</span>}
+            <span className="truncate">{active ? rangeLabel(from, to) : "Selecionar período"}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="max-h-[80svh] w-auto max-w-[calc(100vw-2rem)] overflow-auto p-0">
@@ -254,22 +180,26 @@ function CustomRangeFilter({
             is taken from the calendar; the time-of-day inputs below keep whatever was set, so
             picking a new day never silently resets a narrowed window back to midnight.
           */}
-          <Calendar
-            mode="range"
-            numberOfMonths={isMobile ? 1 : 2}
-            selected={selected}
-            defaultMonth={from}
-            onSelect={(range: DateRange | undefined) => {
-              if (!range?.from) {
-                return;
-              }
-              onChange({ from: withDay(from, range.from), to: withDay(to, range.to ?? range.from) });
-            }}
-          />
-          <div className="flex items-center justify-center gap-2 border-t p-3">
+          <Suspense fallback={<Spinner label="Carregando calendário" />}>
+            <Calendar
+              className="[--cell-size:clamp(2rem,calc((100vw-3.25rem)/7),2.75rem)] sm:[--cell-size:--spacing(7)]"
+              mode="range"
+              numberOfMonths={isMobile ? 1 : 2}
+              selected={selected}
+              defaultMonth={from}
+              onSelect={(range: DateRange | undefined) => {
+                if (!range?.from) {
+                  return;
+                }
+                onChange({ from: withDay(from, range.from), to: withDay(to, range.to ?? range.from) });
+              }}
+            />
+          </Suspense>
+          <p className="border-t px-3 pt-3 text-xs text-muted-foreground">Horários em {LOCAL_TIME_ZONE}</p>
+          <div className="flex items-center justify-center gap-2 p-3">
             <Input
               type="time"
-              aria-label="Range start time"
+              aria-label="Horário inicial do período"
               value={timeInputValue(from)}
               onChange={(event) => event.target.value && onChange({ from: withTime(from, event.target.value), to })}
               className="w-auto"
@@ -277,7 +207,7 @@ function CustomRangeFilter({
             <span className="text-muted-foreground">→</span>
             <Input
               type="time"
-              aria-label="Range end time"
+              aria-label="Horário final do período"
               value={timeInputValue(to)}
               onChange={(event) => event.target.value && onChange({ from, to: withTime(to, event.target.value) })}
               className="w-auto"
@@ -286,7 +216,7 @@ function CustomRangeFilter({
         </PopoverContent>
       </Popover>
       {active && (
-        <Button variant="ghost" size="icon-xs" onClick={onClear} aria-label="Clear custom time range">
+        <Button variant="ghost" size="icon-xs" onClick={onClear} aria-label="Limpar período personalizado">
           <XIcon />
         </Button>
       )}
@@ -298,11 +228,18 @@ export function ExecutionsPage() {
   const search = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
   const queryClient = useQueryClient();
-  const live = useExecutionsLive();
-  const anchor = useRollingAnchor(live && !search.from && !search.to);
+  const [read, setRead] = useState(() => ({ version: 0, anchor: Date.now() }));
+  const anchor = read.anchor;
+  const reset = useCallback(() => setRead((previous) => ({ version: previous.version + 1, anchor: Date.now() })), []);
+  useEffect(() => {
+    window.addEventListener("mohs:refresh", reset);
+    return () => window.removeEventListener("mohs:refresh", reset);
+  }, [reset]);
+  const text = useDebouncedValue(search.q ?? "");
+  const changingSearch = text !== (search.q ?? "");
   const [rangeError, setRangeError] = useState<string | null>(null);
 
-  // The minute anchor advances only while following the live list. Paging pauses it.
+  // The window is fixed for this exploration and moves only on intentional refresh.
   const presetFrom = useMemo(() => {
     const span = search.window ? TIME_WINDOWS[search.window] : null;
     // `all` (and an absent window) carry no lower bound — the search goes back as far as the
@@ -311,39 +248,32 @@ export function ExecutionsPage() {
   }, [search.window, anchor]);
   const from = search.from ?? (search.to ? undefined : presetFrom);
   const filters = useMemo(
-    () => ({ jobKey: search.jobKey, status: search.status, from, to: search.to }),
-    [search.jobKey, search.status, from, search.to],
+    () => ({ jobKey: search.jobKey, status: search.status, from, to: search.to, q: text || undefined, order: search.order }),
+    [search.jobKey, search.status, from, search.to, text, search.order],
   );
+  const filterKey = JSON.stringify(filters);
+  const [scope, setScope] = useState(() => ({ key: filterKey, revision: 0 }));
+  // Returning to a previous filter must start at eight, not restore its accumulated cache pages.
+  if (scope.key !== filterKey) setScope({ key: filterKey, revision: scope.revision + 1 });
 
   const rangeDefaults = useMemo(() => {
-    const to = search.to ? new Date(search.to).getTime() : Math.floor(Date.now() / 60_000) * 60_000;
+    const to = search.to ? new Date(search.to).getTime() : Math.floor(anchor / 60_000) * 60_000;
     // The calendar has to open on SOME span, so "all" falls back to an hour here — this only
     // seeds the picker's initial selection, it is not the query.
     const span = (search.window ? TIME_WINDOWS[search.window] : null) ?? TIME_WINDOWS["1h"];
     const start = search.from ? new Date(search.from).getTime() : to - span;
     return { from: start, to };
-  }, [search.from, search.to, search.window]);
+  }, [search.from, search.to, search.window, anchor]);
 
-  const { after, pageNumber, hasPrev, next, prev, reset } = useCursorHistory(JSON.stringify(filters));
-
-  /**
-   * Paging is the other unambiguous "I am reading, not watching". A cursor page refetched every
-   * 2s is not a page you can read — and the operator who clicked Next did not ask to be returned
-   * to the head of the stream.
-   */
-  const goToNextPage = useCallback(
-    (cursor: string | null, placeholder: boolean) => {
-      if (placeholder) return;
-      setExecutionsLive(false);
-      next(cursor);
-    },
-    [next],
-  );
-
-  const executionsQuery = useQuery({
-    queryKey: [...queryKeys.executions(filters), after],
-    queryFn: ({ signal }) => fetchExecutions(filters, after, PAGE_SIZE, signal),
-    placeholderData: keepPreviousData,
+  const executionsQuery = useInfiniteQuery({
+    queryKey: ["execution-browse", filters, read.anchor, read.version, scope.revision],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => browseExecutions(filters, pageParam, signal),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    // Exploration is frozen even across SSE, focus, reconnection and cache invalidation.
+    // Both refresh controls intentionally start a new first page through `reset`.
+    staleTime: "static",
+    retry: false,
   });
 
   // Narrowed once, into a name the closures below can capture. The alternative — `enabled` plus
@@ -358,22 +288,36 @@ export function ExecutionsPage() {
   });
 
   const [pendingAction, setPendingAction] = useState<ExecutionAction | null>(null);
-  const [feedback, setFeedback] = useState<{ executionId: string; message: string } | null>(null);
+  const notify = useToast();
   const executionActionMutation = useMutation({
     mutationFn: ({ action, executionId }: { action: ExecutionAction; executionId: string }) =>
       action === "cancel" ? cancelExecution(executionId) : retryExecution(executionId),
     onSuccess: (_result, { executionId, action }) => {
-      setFeedback({ executionId, message: action === "retry" ? "Retry accepted. Another attempt was requested." : "Cancellation request processed. Running work stops cooperatively." });
+      notify(action === "retry" ? "Nova tentativa solicitada para esta execução." : "Pedido de cancelamento processado. Execuções em andamento param de forma cooperativa.");
       void queryClient.invalidateQueries({ queryKey: EXECUTIONS_KEY_PREFIX });
       void queryClient.invalidateQueries({ queryKey: queryKeys.execution(executionId) });
       setPendingAction(null);
+    },
+    onError: async (_error, { executionId, action }) => {
+      // An uncertain retry response does not authorize another POST. Read the durable state first.
+      try {
+        await queryClient.cancelQueries({ queryKey: queryKeys.execution(executionId), exact: true });
+        const current = await queryClient.fetchQuery({ queryKey: queryKeys.execution(executionId),
+          queryFn: ({ signal }) => fetchExecution(executionId, signal), staleTime: 0, retry: false });
+        if (action === "retry" && current.state !== "FAILED") {
+          setPendingAction(null);
+          notify("O estado da execução mudou. Os detalhes foram atualizados.");
+          void queryClient.invalidateQueries({ queryKey: EXECUTIONS_KEY_PREFIX });
+        }
+      } catch {
+        // The detail query retains the read error; the confirmation remains disabled until reconciled.
+      }
     },
   });
 
   const actionCopy = pendingAction === null ? null : ACTION_COPY[pendingAction];
 
   function startAction(action: ExecutionAction) {
-    setFeedback(null);
     executionActionMutation.reset();
     setPendingAction(action);
   }
@@ -387,30 +331,62 @@ export function ExecutionsPage() {
   );
 
   const onJobKeyClick = useCallback((jobKey: string) => patchSearch({ jobKey }), [patchSearch]);
+  const onExecutionOpen = useCallback((row: { executionId: string }) => patchSearch({ executionId: row.executionId }), [patchSearch]);
 
-  const columns = useMemo(() => executionColumns(onJobKeyClick), [onJobKeyClick]);
+
 
   const detail = executionDetail.data;
 
-  const executions = executionsQuery.data;
+  const firstPage = executionsQuery.data?.pages[0];
+  const executions = useMemo(() => {
+    const unique = new Map<string, NonNullable<typeof firstPage>["items"][number]>();
+    for (const page of executionsQuery.data?.pages ?? []) for (const row of page.items) unique.set(row.executionId, row);
+    return [...unique.values()];
+  }, [executionsQuery.data]);
+  const changed = executionsQuery.error instanceof ApiError && executionsQuery.error.status === 409;
+  const freshness = <DataFreshness updatedAt={firstPage ? Date.parse(firstPage.asOf) : 0} isPlaceholderData={changingSearch}
+    isPaused hasError={executionsQuery.isError} />;
   const activeFilters: ActiveFilter[] = [];
+  if (search.q) activeFilters.push({ id: "text", label: `Busca: ${search.q}`, onRemove: () => patchSearch({ q: undefined }) });
   if (search.jobKey) activeFilters.push({ id: "job", label: `Job: ${search.jobKey}`, onRemove: () => patchSearch({ jobKey: undefined }) });
   if (search.status) activeFilters.push({ id: "state", label: EXECUTION_STATE_LABEL[search.status], onRemove: () => patchSearch({ status: undefined }) });
-  if (search.from || search.to) activeFilters.push({ id: "range", label: "Custom date range", onRemove: () => patchSearch({ from: undefined, to: undefined, window: "all" }) });
-  else if (search.window !== "all") activeFilters.push({ id: "window", label: `Scheduled within ${TIME_WINDOW_LABEL[search.window ?? "1h"]}`, onRemove: () => patchSearch({ window: "all" }) });
+  if (search.from || search.to) activeFilters.push({ id: "range", label: "Período personalizado", onRemove: () => patchSearch({ from: undefined, to: undefined, window: "all" }) });
+  else if (search.window !== "all") activeFilters.push({ id: "window", label: `Agendadas em ${TIME_WINDOW_LABEL[search.window ?? "1h"]}`, onRemove: () => patchSearch({ window: "all" }) });
 
   return (
     <PageStack>
       <Section>
-        <FilterBar>
+        <details className="workspace-execution-filters">
+        <summary>Filtros avançados{activeFilters.length > 0 && <span> · {activeFilters.map((filter) => filter.label).join(" · ")}</span>}</summary>
+        <FilterBar
+          label="Filtros de execuções"
+          action={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <SavedViews scope="executions" filters={search} onApply={(filters) => {
+                setRangeError(null);
+                void navigate({ search: () => filters });
+              }} />
+            </div>
+          }
+          footer={(activeFilters.length > 0 || rangeError || search.filterWarning) && <>
+            {(rangeError || search.filterWarning) && <p role="alert" className="text-sm text-warning">{rangeError ?? search.filterWarning}</p>}
+            {(search.from || search.to) && <p aria-label="Período de agendamento aplicado" className="flex flex-wrap gap-x-4 gap-y-1 text-xs leading-5 text-muted-foreground">
+              <span>Início: {search.from ? <TimeValue iso={search.from} format="absolute" className="text-foreground" /> : "Sem limite"}</span>
+              <span>Fim: {search.to ? <TimeValue iso={search.to} format="absolute" className="text-foreground" /> : "Sem limite"}</span>
+              <span>{LOCAL_TIME_ZONE}</span>
+            </p>}
+            <ActiveFilters filters={activeFilters} onClear={() => patchSearch({ q: undefined, jobKey: undefined, status: undefined, from: undefined, to: undefined, window: "all" })} />
+          </>}
+        >
         <ToggleGroup
           type="single"
           variant="outline"
+          className="max-w-full flex-wrap sm:flex-nowrap"
           value={search.window && !search.from ? search.window : ""}
           onValueChange={(value) =>
             patchSearch({ window: (value || undefined) as TimeWindow | undefined, from: undefined, to: undefined })
           }
-          aria-label="Scheduled within"
+          aria-label="Agendadas no período"
         >
           {TIME_WINDOW_KEYS.map((window) => (
             <ToggleGroupItem key={window} value={window} className="font-mono text-xs">
@@ -425,12 +401,11 @@ export function ExecutionsPage() {
           to={new Date(search.to ?? new Date(rangeDefaults.to).toISOString())}
           onChange={({ from: start, to }) => {
             if (!Number.isFinite(start.getTime()) || !Number.isFinite(to.getTime()) || start >= to) {
-              setRangeError("Choose an end date and time after the start.");
+              setRangeError("Escolha uma data e horário final posteriores ao início.");
               return;
             }
             // Choosing an explicit range is an unambiguous statement of intent: the operator is
             // reading, not watching. Stopping the stream here is what makes the range readable.
-            setExecutionsLive(false);
             patchSearch({ from: start.toISOString(), to: to.toISOString(), window: undefined });
           }}
           onClear={() => patchSearch({ from: undefined, to: undefined })}
@@ -441,11 +416,11 @@ export function ExecutionsPage() {
           value={search.status ?? "all"}
           onValueChange={(value) => patchSearch({ status: value === "all" ? undefined : (value as ExecutionState) })}
         >
-          <SelectTrigger aria-label="Execution state" className="w-40">
+          <SelectTrigger aria-label="Status da execução" className="w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All states</SelectItem>
+            <SelectItem value="all">Todos os status</SelectItem>
             {EXECUTION_STATES.map((state) => (
               <SelectItem key={state} value={state}>
                 {EXECUTION_STATE_LABEL[state]}
@@ -454,136 +429,75 @@ export function ExecutionsPage() {
           </SelectContent>
         </Select>
 
-          <Button
-            variant={live ? "secondary" : "outline"}
-            className="ml-auto gap-1.5"
-            onClick={() => { if (!live) reset(); setExecutionsLive(!live); }}
-            aria-pressed={live}
-            aria-label={live ? "Pause list updates" : "Resume list updates"}
-            title={
-              live
-                ? "Following the stream — new executions appear as they happen"
-                : "Paused — the list stays put until you refresh or resume"
-            }
-          >
-            {live ? (
-              <>
-                <span className="live-dot size-1.5 rounded-full bg-good" />
-                Live list
-                <PauseIcon className="size-3.5" />
-              </>
-            ) : (
-              <>
-                <PlayIcon className="size-3.5" />
-                Resume list
-              </>
-            )}
-          </Button>
         </FilterBar>
-        {(rangeError || search.filterWarning) && <p role="alert" className="text-sm text-warning">{rangeError ?? search.filterWarning}</p>}
-        {!live && <p role="status" className="text-xs text-muted-foreground">List updates paused. Jobs continue running; resume the list or refresh to update these rows.</p>}
-        <ActiveFilters filters={activeFilters} onClear={() => patchSearch({ jobKey: undefined, status: undefined, from: undefined, to: undefined, window: "all" })} />
+        </details>
 
-        {executionsQuery.isPending && <Panel title="Executions"><Spinner label="Loading executions" /></Panel>}
-        {executionsQuery.error && (
-          <Panel title="Executions">
-            <ErrorState message={executionsQuery.error.message} onRetry={() => executionsQuery.refetch()} />
-          </Panel>
-        )}
-        {executions && executions.items.length === 0 && (
-          <Panel title="Executions">
-            <EmptyState title="No executions match these filters" description="Try clearing a filter." />
-          </Panel>
-        )}
-        {executions && executions.items.length > 0 && (
-          // Dimmed only while showing the PREVIOUS page's rows for a key the user just changed —
-          // `isPlaceholderData`, not `isFetching`. The stream invalidates this query every 2s, so
-          // keying the dim on `isFetching` made the whole table blink twice a minute for a refresh
-          // nobody asked for: the rows update in place, and that is the point of the live view.
-          <div className={executionsQuery.isPlaceholderData ? "opacity-60 transition-opacity" : "transition-opacity"}>
-            <DataTable
-              title="Executions"
-              data={executions.items}
-              columns={columns}
-              getRowId={(row) => row.executionId}
+        {executionsQuery.error && firstPage && <p role="alert" className="mb-3 text-sm text-warning">
+          {changed ? "O histórico mudou desde esta consulta. Atualize a lista para continuar; os resultados anteriores foram preservados."
+            : "Não foi possível carregar mais execuções. Os resultados anteriores foram preservados."}
+        </p>}
+          <div className={changingSearch ? "opacity-60 transition-opacity" : "transition-opacity"} aria-busy={executionsQuery.isFetching || changingSearch}>
+            <ExecutionsTable
+              rows={executions}
               selectedId={selectedId}
-              description={`${executions.items.length} on this page · ${live ? "Live updates" : "Updates paused"}`}
-              onRowClick={(row) => patchSearch({ executionId: row.executionId })}
-              rowAccent={(row) => TONE_COLOR_VAR[EXECUTION_STATE_TONE[row.state]]}
+              onOpen={onExecutionOpen}
+              onJob={onJobKeyClick}
+              emptyState={executionsQuery.isPending ? <Spinner label="Carregando execuções" className="workspace-executions-loading" />
+                : !firstPage && executionsQuery.error ? <ErrorState message={executionsQuery.error.message} onRetry={reset} />
+                : executions.length === 0 ? <EmptyState title="Nenhuma execução encontrada" description="Experimente outra busca ou ajuste os filtros."
+                  action={activeFilters.length > 0 && <Button variant="outline" onClick={() => patchSearch({ q: undefined, jobKey: undefined, status: undefined, from: undefined, to: undefined, window: "all" })}>Limpar filtros</Button>} /> : undefined}
+              toolbar={<><div role="group" className="workspace-execution-tabs" aria-label="Filtrar execuções por status">
+                {([{ label: "Todas", value: undefined }, { label: "Falhas", value: "FAILED" }, { label: "Em execução", value: "RUNNING" }] as const).map((tab) =>
+                  <button key={tab.label} aria-pressed={search.status === tab.value} onClick={() => patchSearch({ status: tab.value })}>{tab.label}
+                    {tab.value === "FAILED" && firstPage && <span className="workspace-failure-count">{firstPage.countsByStatus.FAILED.toLocaleString("pt-BR")}</span>}
+                  </button>)}
+              </div>
+              <label className="workspace-execution-search"><SearchIcon size={14} aria-hidden /><Input
+                aria-label="Buscar execuções" placeholder="Buscar execução, job ou runner…" maxLength={200}
+                value={search.q ?? ""} onChange={(event) => patchSearch({ q: event.target.value || undefined })} /></label>
+              <Select value={search.order ?? "DESC"} onValueChange={(order) => patchSearch({ order: order as "ASC" | "DESC" })}>
+                <SelectTrigger aria-label="Ordenar execuções" className="workspace-execution-order"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="DESC">Mais recentes</SelectItem><SelectItem value="ASC">Mais antigas</SelectItem></SelectContent>
+              </Select></>}
               footer={
-                <CursorPager
-                  pageNumber={pageNumber}
-                  hasPrev={hasPrev}
-                  hasNext={!executionsQuery.isPlaceholderData && executions.nextCursor !== null}
-                  onPrev={prev}
-                  onNext={() => goToNextPage(executions.nextCursor, executionsQuery.isPlaceholderData)}
-                />
+                <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <span className="text-xs text-muted-foreground" role="status">{changingSearch ? "Buscando…" : firstPage
+                    ? `${executions.length.toLocaleString("pt-BR")} de ${firstPage.total.toLocaleString("pt-BR")} execuções` : "Consultando histórico…"}</span>
+                  {freshness}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="ghost" size="sm" onClick={reset} disabled={executionsQuery.isFetching}><IconRefresh className="size-3.5" />Atualizar lista</Button>
+                    {/* Keep keyboard focus during continuation; the handler enforces the busy state. */}
+                    {executionsQuery.hasNextPage && <Button variant="outline" size="sm" disabled={changingSearch || changed}
+                      aria-disabled={executionsQuery.isFetching || changingSearch || changed} aria-busy={executionsQuery.isFetchingNextPage}
+                      className="aria-disabled:opacity-50"
+                      onClick={() => {
+                        if (!executionsQuery.isFetching && !changingSearch && !changed) void executionsQuery.fetchNextPage({ cancelRefetch: false });
+                      }}>
+                      {executionsQuery.isFetchingNextPage ? "Carregando…" : executionsQuery.isFetchNextPageError && !changed ? "Tentar carregar mais" : "Carregar mais"}
+                    </Button>}
+                  </div>
+                  <p className="w-full text-xs text-muted-foreground">A lista permanece nesta consulta até você atualizar. Os detalhes mostram o estado atual da execução.</p>
+                </div>
               }
             />
           </div>
-        )}
       </Section>
 
       <Drawer
         open={!!search.executionId}
-        title="Execution details"
-        onClose={() => { setFeedback(null); patchSearch({ executionId: undefined }); }}
+        label="Detalhes da execução"
+        title={detail?.context?.jobName ?? detail?.jobKey ?? "Detalhes da execução"}
+        description={detail ? "Estado, contexto e marcos registrados desta execução." : undefined}
+        onClose={() => patchSearch({ executionId: undefined })}
+        footer={<>
+          <Button variant="outline" onClick={() => patchSearch({ executionId: undefined })}>{messages.closeDetails}</Button>
+          {detail?.state === "FAILED" && <Button disabled={executionActionMutation.isPending || executionDetail.isError || executionDetail.isFetching} onClick={() => startAction("retry")}><IconRefresh className="size-4" />{messages.retry}</Button>}
+          {detail && CANCELLABLE.includes(detail.state) && <Button variant="outline" disabled={executionActionMutation.isPending} className="text-critical" onClick={() => startAction("cancel")}><IconBan className="size-4" />Cancelar execução</Button>}
+        </>}
       >
         {executionDetail.isPending && <Spinner />}
-        {executionDetail.error && <ErrorState message={executionDetail.error.message} />}
-        {detail && (
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-mono text-base font-medium">{shortId(detail.executionId)}</h2>
-              <ExecutionStateBadge state={detail.state} />
-            </div>
-            {feedback && feedback.executionId === selectedId && <p role="status" className="rounded-md border border-good/20 bg-good/5 px-3 py-2 text-sm text-good">{feedback.message}</p>}
-            {(detail.state === "FAILED" || CANCELLABLE.includes(detail.state)) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {detail.state === "FAILED" && (
-                  <Button variant="outline" onClick={() => startAction("retry")}>
-                    <IconRefresh className="size-4" />
-                    Retry
-                  </Button>
-                )}
-                {CANCELLABLE.includes(detail.state) && (
-                  <Button
-                    variant="outline"
-                    onClick={() => startAction("cancel")}
-                    className="text-critical hover:bg-critical/10 hover:text-critical"
-                  >
-                    <IconBan className="size-4" />
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-col divide-y">
-              <Field label="Execution id">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="font-mono text-xs">{detail.executionId}</span>
-                  <CopyButton value={detail.executionId} label="Copy execution id" />
-                </span>
-              </Field>
-              <Field label="Job">
-                <button
-                  onClick={() => patchSearch({ executionId: undefined, jobKey: detail.jobKey })}
-                  className="font-mono text-xs text-primary hover:underline"
-                >
-                  {detail.jobKey}
-                </button>
-              </Field>
-              <Field label="Actor">
-                <span className="font-mono text-xs">{detail.actor}</span>
-              </Field>
-              <Field label="Scheduled at">{absoluteTime(detail.scheduledAt)}</Field>
-              <Field label="Fired at">{detail.firedAt ? absoluteTime(detail.firedAt) : "—"}</Field>
-            </div>
-
-            <LastAttemptDetails attempt={detail.lastAttempt} />
-          </div>
-        )}
+        {executionDetail.error && <ErrorState compact={!!detail} message={executionDetail.error.message} onRetry={() => executionDetail.refetch()} />}
+        {detail && <ExecutionInspector execution={detail} onJob={(jobKey) => patchSearch({ executionId: undefined, jobKey })} />}
       </Drawer>
 
       <ConfirmDialog
@@ -593,6 +507,7 @@ export function ExecutionsPage() {
         confirmLabel={actionCopy?.confirmLabel ?? ""}
         tone={actionCopy?.tone ?? "default"}
         pending={executionActionMutation.isPending}
+        confirmDisabled={executionDetail.isFetching || executionDetail.isError || (pendingAction === "retry" && detail?.state !== "FAILED")}
         error={executionActionMutation.error?.message}
         onConfirm={() => {
           if (pendingAction !== null && selectedId !== undefined) {

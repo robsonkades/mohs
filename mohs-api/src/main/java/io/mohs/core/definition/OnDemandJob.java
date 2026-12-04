@@ -71,6 +71,20 @@ public @interface OnDemandJob {
     String name() default "";
 
     /**
+     * Business description shown in the dashboard.
+     * @return nonblank text up to 2000 characters, or empty when unspecified
+     */
+    @AliasFor(annotation = MohsJob.class, attribute = "description")
+    String description() default "";
+
+    /**
+     * Responsible person or team, independent of the worker executing the job.
+     * @return nonblank text up to 255 characters, or empty when unspecified
+     */
+    @AliasFor(annotation = MohsJob.class, attribute = "owner")
+    String owner() default "";
+
+    /**
      * The named {@link MohsRunner} this job runs on.
      *
      * @return the runner name, or empty for the default runner

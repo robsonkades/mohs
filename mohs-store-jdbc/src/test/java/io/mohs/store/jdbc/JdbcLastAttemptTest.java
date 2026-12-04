@@ -48,7 +48,7 @@ class JdbcLastAttemptTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("io.mohs.store.jdbc.JdbcJobBindingTest#backends")
-    void installerHasEightTablesIncludingCatalog(Backend backend) throws Exception {
+    void installerIncludesCatalogAndHistoryCoverage(Backend backend) throws Exception {
         try (var connection = backend.dataSource().getConnection();
              var tables = connection.getMetaData().getTables(connection.getCatalog(), null, "%", new String[] {"TABLE"})) {
             var names = new java.util.ArrayList<String>();
@@ -56,7 +56,7 @@ class JdbcLastAttemptTest {
                 String name = tables.getString("TABLE_NAME").toLowerCase(java.util.Locale.ROOT);
                 if (name.startsWith("mohs_")) names.add(name);
             }
-            assertThat(names).hasSize(8).contains("mohs_catalog", "mohs_work")
+            assertThat(names).hasSize(9).contains("mohs_catalog", "mohs_work", "mohs_history_coverage")
                     .doesNotContain("mohs_ready", "mohs_lease", "mohs_attempt", "mohs_job_bindings");
         }
     }
