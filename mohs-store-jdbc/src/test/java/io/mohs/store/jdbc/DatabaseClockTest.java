@@ -22,19 +22,20 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
-
 import javax.sql.DataSource;
 
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
-
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.test.MutableClock;
@@ -57,8 +58,8 @@ class DatabaseClockTest {
     private static final Duration TOLERANCE = Duration.ofSeconds(2);
 
     private final DataSource dataSource = h2DataSource();
-    private final ch.qos.logback.classic.Logger logger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(DatabaseClock.class);
+    private final Logger logger =
+            (Logger) LoggerFactory.getLogger(DatabaseClock.class);
     private final ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
 
     @BeforeEach
@@ -81,6 +82,8 @@ class DatabaseClockTest {
         h2.setURL("jdbc:h2:mem:clock-sync-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         h2.setUser("sa");
         h2.setPassword("");
+        new ResourceDatabasePopulator(
+                new ClassPathResource("schema-h2.sql")).execute(h2);
         return h2;
     }
 
@@ -114,8 +117,10 @@ class DatabaseClockTest {
         appClock.advance(Duration.ofHours(1));
         clock.sync();
 
-        assertThat(clock.currentOffset()).isBetween(Duration.ofHours(-1).minus(TOLERANCE),
-                Duration.ofHours(-1).plus(TOLERANCE));
+        assertThat(clock.currentOffset()).isBetween(
+                Duration.ofHours(-1).minus(TOLERANCE),
+                Duration.ofHours(-1).plus(TOLERANCE)
+        );
     }
 
     /**
@@ -198,8 +203,10 @@ class DatabaseClockTest {
     void rejectsASlowFirstSampleAndCanSynchroniseOnTheNextFastOne() {
         var elapsed = new AtomicLong(Duration.ofSeconds(2).toNanos());
         var nanos = new AtomicLong();
-        DatabaseClock clock = new DatabaseClock(dataSource, SKEW_WARN_THRESHOLD, DELEGATE, UTC,
-                Clock.systemUTC(), () -> nanos.getAndAdd(elapsed.get()));
+        DatabaseClock clock = new DatabaseClock(
+                dataSource, SKEW_WARN_THRESHOLD, DELEGATE, UTC,
+                Clock.systemUTC(), () -> nanos.getAndAdd(elapsed.get())
+        );
 
         clock.sync();
         assertThat(clock.isSynchronised()).isFalse();
@@ -215,8 +222,10 @@ class DatabaseClockTest {
         var elapsed = new AtomicLong(Duration.ofMillis(1).toNanos());
         var nanos = new AtomicLong();
         MutableClock appClock = new MutableClock(Instant.now().minusSeconds(5), UTC);
-        DatabaseClock clock = new DatabaseClock(dataSource, SKEW_WARN_THRESHOLD, DELEGATE, UTC,
-                appClock, () -> nanos.getAndAdd(elapsed.get()));
+        DatabaseClock clock = new DatabaseClock(
+                dataSource, SKEW_WARN_THRESHOLD, DELEGATE, UTC,
+                appClock, () -> nanos.getAndAdd(elapsed.get())
+        );
         clock.sync();
         Duration accepted = clock.currentOffset();
 
@@ -232,7 +241,7 @@ class DatabaseClockTest {
     void aFastButAheadSampleCanBeCorrectedAndTheOutputEventuallyCatchesUp() throws SQLException {
         Instant now = Instant.parse("2026-09-05T12:00:00Z");
         MutableClock local = new MutableClock(now, UTC);
-        JdbcDelegate controlled = Mockito.mock(JdbcDelegate.class, org.mockito.AdditionalAnswers.delegatesTo(DELEGATE));
+        JdbcDelegate controlled = Mockito.mock(JdbcDelegate.class, AdditionalAnswers.delegatesTo(DELEGATE));
         Mockito.doReturn(now.plusSeconds(5), now).when(controlled).readNow(Mockito.any());
         DatabaseClock clock = new DatabaseClock(dataSource, SKEW_WARN_THRESHOLD, controlled, UTC, local, () -> 0L);
 

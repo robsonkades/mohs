@@ -129,7 +129,7 @@ Version is `0.0.1-SNAPSHOT` everywhere, and nothing has been released yet — bu
 | Sources and Javadoc jars | Present, attached on **every** build; `mohs-ui`, which has no Java, ships an empty javadoc jar because Central requires one per artifact |
 | GPG signing | Present, behind `gpg.skip` (default `true`) |
 | Reproducible-build timestamp | Present — `project.build.outputTimestamp` |
-| Upload | `central-publishing-maven-plugin`, `autoPublish=false` |
+| Release upload | Central Portal Publisher API, `USER_MANAGED`; no Maven execution in the credentialed job |
 | CI | `.github/workflows/maven.yml`, full `verify` with the frontend |
 
 Sources and Javadoc are attached on every build rather than behind a profile on purpose: an artifact
@@ -138,24 +138,49 @@ time anyone discovers the Javadoc does not compile.
 
 ### Releasing
 
-`.github/workflows/release.yml`, triggered manually with the version, in two jobs. **`build`**, with
-no secrets, sets the version (`versions:set -DprocessAllModules=true` — without that flag `mohs-bom`,
-which has no `<parent>`, keeps the previous version and the published BOM points at artifacts that
-do not exist), builds and tests the whole reactor, commits and tags, and hands the built dashboard
-bundle to the next job. **`publish`** checks out that tag, imports the signing key, re-packages
-with tests and the frontend skipped behind the restored bundle, deploys signed with
-`-pl '!mohs-demo,!mohs-benchmark'` and `-Dmohs.test-jar.skip=true` (the `mohs-store-jdbc` tests
-jar is reactor-only, for `mohs-benchmark`), and opens the GitHub release with the jars attached.
+`.github/workflows/release.yml` is dispatched manually from `main`, with a non-SNAPSHOT version.
+It separates three authorities:
 
-The split is deliberate: `verify` runs every Maven plugin, every test and the dashboard's npm
-dependency tree, and none of that executes in the process that holds the private key.
+1. **`prepare`** validates the release version and updates the parent, each module's parent
+   reference and the standalone BOM before any build dependency executes.
+   It atomically pushes the version commit and tag, then passes the immutable commit SHA onward.
+   Repository credentials are supplied only to the push step, not persisted by checkout.
+2. **`build`** checks out that exact SHA with `contents: read` and no persisted credentials.
+   It runs the full Maven reactor, including tests and the frontend, and the dependency-advisory
+   gate. It rejects tracked source mutations and uploads the 24 main, sources and Javadoc JARs.
+   Maven, npm, tests and build plugins run with read-only repository permissions.
+3. **`publish`** downloads the artifact by ID from the same run. The download action verifies
+   its digest. The job checks the exact JAR names and sizes, then reads the ten POMs directly
+   from the Git commit supplied by `prepare`. In the protected `release` environment it signs
+   these files with GPG and uploads a repository-layout ZIP through the Central Portal API.
 
-If `publish` fails (the Portal down, a bundle validation), the tag is already pushed: re-run the
-failed job, which rebuilds from the tag and still finds the bundle artifact (kept for seven days). A
-second dispatch of the same version is refused by the tag check.
+The fixed set contains 34 files: parent and BOM POMs, plus a POM and main/sources/Javadoc JARs for
+each of eight library modules. Demo, benchmark, internal tests JARs and repository metadata are
+excluded. The publisher rejects missing, unexpected, linked or oversized JARs before signing.
+The temporary signing keyring is removed even after failure.
 
-Four repository secrets, read only by `publish`: `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`,
-`MAVEN_GPG_PRIVATE_KEY`, `MAVEN_GPG_PASSPHRASE`.
+Upload uses `USER_MANAGED`, preserving the former `autoPublish=false` behavior. The workflow
+waits for Central validation and creates a **draft** GitHub release. Publish the validated
+deployment in the Central Portal, then publish the GitHub draft. The deployment ID is recorded
+in the job log and summary as soon as upload succeeds. See the
+[Portal API](https://central.sonatype.org/publish/publish-portal-api/) and
+[bundle requirements](https://central.sonatype.org/publish/requirements/).
+
+The tag reserves the version before the build. If build or publication fails, re-run failed jobs
+of the original run; do not dispatch the same version again or move its tag. Uploaded build inputs
+are retained for seven days. If Central already accepted an upload, inspect its recorded deployment
+ID before retrying to avoid duplicate staged deployments. An expired artifact requires a deliberate
+new release decision; the publisher never silently rebuilds with secrets present.
+
+Four secrets, exposed only to the relevant `publish` step: `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`,
+`MAVEN_GPG_PRIVATE_KEY`, `MAVEN_GPG_PASSPHRASE`. Keep them in the protected `release` environment.
+Configure required reviewers and restrict that environment to `main`. Protect `main`, version tags,
+workflow files; grant the preparation job only the narrowly required push
+authority. A YAML environment name alone does not establish those hosted protections.
+
+The isolation prevents build code from executing with publishing credentials. It does not prove
+that a compromised compiler or dependency produced trustworthy JAR contents: dependency review,
+advisory scanning and release approval remain necessary.
 
 ### What is still missing, and is not in this repository
 
@@ -165,6 +190,12 @@ Four repository secrets, read only by `publish`: `CENTRAL_USERNAME`, `CENTRAL_PA
 2. A GPG key published to a keyserver.
 3. Bumping `project.build.outputTimestamp` at each release — it is the release's date, and leaving
    it stale is the only way it can be wrong.
+4. Required-review protection for `main`, reconciled with the preparation job's minimal push
+   authority. On 2026-11-15, the `release` environment was configured for `main` with maintainer
+   approval, and `v*` tags were protected against update/deletion. Those settings were read back
+   through the GitHub API; see the [hardening report](../08-security/security-hardening-2026-11.md).
+5. The four publication secrets in the protected environment; none were registered when checked
+   on 2026-11-15.
 
 ## Versioning policy
 
@@ -173,7 +204,7 @@ the part a consumer needs:
 
 | Element | Contract |
 | --- | --- |
-| `Mohs`, `MohsLifecycle`, `ScheduleCommand`, `Batch`, `BatchBuilder`, `JobContext` | **May gain methods in minor releases.** Do not implement them |
+| `Mohs`, `MohsLifecycle`, `Batch`, `BatchBuilder`, `JobContext` | **May gain methods in minor releases.** Do not implement them |
 | `ExecutionListener`, `ExecutionInterceptor`, `ActorResolver` | Stable extension points |
 | Sealed types | May grow freely — nothing outside can implement them, so a new method is always binary-compatible |
 | The REST API | Versioned in the path (`/v1`) |

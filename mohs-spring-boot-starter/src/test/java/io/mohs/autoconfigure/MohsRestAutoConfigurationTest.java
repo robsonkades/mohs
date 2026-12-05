@@ -16,12 +16,11 @@
 package io.mohs.autoconfigure;
 
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +40,6 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.DispatcherServlet;
-
 import io.mohs.rest.ActorResolver;
 import io.mohs.rest.error.RestExceptionHandler;
 import io.mohs.rest.execution.ExecutionsController;
@@ -57,8 +55,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class MohsRestAutoConfigurationTest {
 
-    private final ch.qos.logback.classic.Logger logger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MohsRestAutoConfiguration.class);
+    private final Logger logger =
+            (Logger) LoggerFactory.getLogger(MohsRestAutoConfiguration.class);
     private final ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
 
     @BeforeEach
@@ -83,7 +81,11 @@ class MohsRestAutoConfigurationTest {
 
     private static ApplicationContextRunner runnerWith(DataSource dataSource, String... extraProperties) {
         return new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(MohsAutoConfiguration.class, MohsRestAutoConfiguration.class, JacksonAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(
+                        MohsAutoConfiguration.class,
+                        MohsRestAutoConfiguration.class,
+                        JacksonAutoConfiguration.class
+                ))
                 .withBean(DataSource.class, () -> dataSource)
                 .withPropertyValues("mohs.jdbc.dialect=h2")
                 .withPropertyValues(extraProperties);
@@ -117,7 +119,9 @@ class MohsRestAutoConfigurationTest {
         });
     }
 
-    /** The master gate wins silently ({@code mohs.enabled}'s documentation: "turning it off removes every Mohs bean") — a kill switch must never become a boot failure. */
+    /**
+     * The master gate wins silently ({@code mohs.enabled}'s documentation: "turning it off removes every Mohs bean") — a kill switch must never become a boot failure.
+     */
     @Test
     void masterGateOffSuppressesTheRestApiEvenWhenExplicitlyEnabled() {
         runnerWith(freshH2DataSource(), "mohs.enabled=false", "mohs.api.enabled=true").run(context -> {
@@ -153,7 +157,9 @@ class MohsRestAutoConfigurationTest {
                 });
     }
 
-    /** The prefix is concatenated into every route and every 202's Location: a value that would build a wrong one fails the boot naming the property. */
+    /**
+     * The prefix is concatenated into every route and every 202's Location: a value that would build a wrong one fails the boot naming the property.
+     */
     @ParameterizedTest
     @ValueSource(strings = {"", "custom", "/custom/"})
     void aBasePathThatCannotPrefixARouteFailsTheBoot(String basePath) {

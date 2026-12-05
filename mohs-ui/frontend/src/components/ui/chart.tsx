@@ -255,7 +255,7 @@ function ChartTooltipContent({
                       {item.value != null && (
                         <span className="shrink-0 font-mono font-medium text-foreground tabular-nums">
                           {typeof item.value === "number"
-                            ? item.value.toLocaleString()
+                            ? item.value.toLocaleString("pt-BR")
                             : String(item.value)}
                         </span>
                       )}

@@ -1,0 +1,20 @@
+{
+  "concept": "Concept 01",
+  "frozenAt": "2026-11-16",
+  "encoding": "UTF-8, line endings normalized to LF",
+  "playwright": "1.65.1",
+  "browser": "Chromium 159.0.8154.6",
+  "locale": "pt-BR",
+  "timezone": "America/Sao_Paulo",
+  "clock": "2026-11-15T17:32:20Z",
+  "deviceScaleFactor": 1,
+  "reducedMotion": "reduce",
+  "files": {
+    "src/prototype/Prototype.tsx": "5af333857396e1e96f20c6fe082752fc47141e30723c16320ea80cb0151f8060",
+    "src/prototype/prototype.css": "2b239c1377032e90aa2bb0d6cdad41a6894e7a9e2fe755d03ae0b1867b8e4b67",
+    "src/prototype/ActivityPlot.tsx": "a5ceb4ec5ea8dfd01327dd766affb4719efd12117951796294b568e4fd6707eb",
+    "src/prototype/data.ts": "bb4376adf9673e16d76928d13417eb869dc05f5b6c98cf1afea0b9ddb4534e21",
+    "src/prototype/main.tsx": "e1d4034d8fb70f91185922016375653b3a3ce712e9041e007141ce2643939be7",
+    "prototype/index.html": "90c10b9cc142b455c6d1aa6c99fcc5cb0dbe3acd130d4ba90a5dca50bb55fbeb"
+  }
+}

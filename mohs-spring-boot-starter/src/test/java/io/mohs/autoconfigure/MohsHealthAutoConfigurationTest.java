@@ -16,7 +16,6 @@
 package io.mohs.autoconfigure;
 
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -30,7 +29,9 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Same shape as {@link MohsRestAutoConfigurationTest}: an {@code ApplicationContextRunner} over a real H2. */
+/**
+ * Same shape as {@link MohsRestAutoConfigurationTest}: an {@code ApplicationContextRunner} over a real H2.
+ */
 class MohsHealthAutoConfigurationTest {
 
     @Test
@@ -54,13 +55,18 @@ class MohsHealthAutoConfigurationTest {
 
     private static ApplicationContextRunner runnerWith(DataSource dataSource, String... extraProperties) {
         return new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(MohsAutoConfiguration.class, MohsHealthAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(
+                        MohsAutoConfiguration.class,
+                        MohsHealthAutoConfiguration.class
+                ))
                 .withBean(DataSource.class, () -> dataSource)
                 .withPropertyValues("mohs.jdbc.dialect=h2")
                 .withPropertyValues(extraProperties);
     }
 
-    /** The bean name is the key the indicator appears under in {@code /actuator/health} — {@code mohs}, not a class name. */
+    /**
+     * The bean name is the key the indicator appears under in {@code /actuator/health} — {@code mohs}, not a class name.
+     */
     @Test
     void theIndicatorIsContributedWhenTheActuatorIsOnTheClasspath() {
         runnerWith(freshH2DataSource()).run(context -> {
@@ -85,7 +91,9 @@ class MohsHealthAutoConfigurationTest {
                 });
     }
 
-    /** The master gate removes every Mohs bean — the health entry included. */
+    /**
+     * The master gate removes every Mohs bean — the health entry included.
+     */
     @Test
     void masterGateOffSuppressesTheIndicator() {
         runnerWith(freshH2DataSource(), "mohs.enabled=false").run(context -> {
@@ -94,7 +102,9 @@ class MohsHealthAutoConfigurationTest {
         });
     }
 
-    /** The standard actuator switch, for a host that would rather answer the question its own way. */
+    /**
+     * The standard actuator switch, for a host that would rather answer the question its own way.
+     */
     @Test
     void theIndicatorCanBeDisabledTheStandardWay() {
         runnerWith(freshH2DataSource(), "management.health.mohs.enabled=false").run(context -> {

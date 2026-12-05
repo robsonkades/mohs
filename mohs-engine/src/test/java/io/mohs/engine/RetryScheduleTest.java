@@ -33,7 +33,9 @@ class RetryScheduleTest {
         assertThat(RetrySchedule.nextRetryAt(3, 2, NOW)).isEmpty();
     }
 
-    /** Full jitter: the delay is uniform in [0, 1s x 2^(attempt-1)] — only the bounds are deterministic, and they are the contract. */
+    /**
+     * Full jitter: the delay is uniform in [0, 1s x 2^(attempt-1)] — only the bounds are deterministic, and they are the contract.
+     */
     @Test
     void staysWithinTheExponentialBoundForEachAttempt() {
         for (int sample = 0; sample < 100; sample++) {
@@ -46,7 +48,9 @@ class RetryScheduleTest {
         }
     }
 
-    /** A 10-minute ceiling — including for attempt numbers that would overflow the shift without the exponent clamp. */
+    /**
+     * A 10-minute ceiling — including for attempt numbers that would overflow the shift without the exponent clamp.
+     */
     @Test
     void capsTheBoundAtTenMinutesEvenForHugeAttemptNumbers() {
         for (int sample = 0; sample < 100; sample++) {

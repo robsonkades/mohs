@@ -48,7 +48,9 @@ class CursorPageTest {
                 .isInstanceOf(NullPointerException.class);
     }
 
-    /** Saturation in both directions — every request parameter is hostile until validated; the boundary normalises, never blows up. */
+    /**
+     * Saturation in both directions — every request parameter is hostile until validated; the boundary normalises, never blows up.
+     */
     @Test
     void clampSizeSaturatesAtBothEnds() {
         assertThat(CursorPage.clampSize(null)).isEqualTo(CursorPage.DEFAULT_PAGE_SIZE);

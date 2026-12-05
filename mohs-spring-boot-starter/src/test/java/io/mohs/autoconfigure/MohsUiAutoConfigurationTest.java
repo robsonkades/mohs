@@ -15,6 +15,7 @@
  */
 package io.mohs.autoconfigure;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -24,6 +25,7 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.DispatcherServlet;
@@ -53,7 +55,9 @@ class MohsUiAutoConfigurationTest {
             .withUserConfiguration(PropertiesConfiguration.class)
             .withConfiguration(AutoConfigurations.of(MohsUiAutoConfiguration.class));
 
-    /** With the bundle, a web stack and the master gate on, the dashboard is served. This is the baseline for the other three. */
+    /**
+     * With the bundle, a web stack and the master gate on, the dashboard is served. This is the baseline for the other three.
+     */
     @Test
     void dashboardIsServedWhenTheBundleIsOnTheClasspath() {
         runner.run(context -> {
@@ -62,7 +66,9 @@ class MohsUiAutoConfigurationTest {
         });
     }
 
-    /** Without the bundle nothing activates — and the boot of someone who does not want a dashboard does not break because of it. */
+    /**
+     * Without the bundle nothing activates — and the boot of someone who does not want a dashboard does not break because of it.
+     */
     @Test
     void dashboardIsAbsentWhenTheBundleIsNotOnTheClasspath() {
         runner.withClassLoader(new FilteredClassLoader(new ClassPathResource("mohs-ui-webapp/index.html")))
@@ -88,7 +94,9 @@ class MohsUiAutoConfigurationTest {
         });
     }
 
-    /** Kill switch mestre: {@code mohs.enabled=false} remove todos os beans do Mohs, o dashboard junto. */
+    /**
+     * Kill switch mestre: {@code mohs.enabled=false} remove todos os beans do Mohs, o dashboard junto.
+     */
     @Test
     void masterGateOffSuppressesTheDashboard() {
         runner.withPropertyValues("mohs.enabled=false").run(context -> {
@@ -117,7 +125,65 @@ class MohsUiAutoConfigurationTest {
             mockMvc.perform(get("/mohs-ui/jobs/welcome.email"))
                     .andExpect(status().isOk())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
-                    .andExpect(header().string("Cache-Control", "no-cache"));
+                    .andExpect(header().string("Cache-Control", "no-store"));
+        });
+    }
+
+    @Test
+    void bootstrapUsesTheHostContextAndConfiguredApiEvenOnDeepLinks() {
+        runner.withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class))
+                .withPropertyValues(
+                        "mohs.api.enabled=true", "mohs.api.base-path=/operations/jobs",
+                        "mohs.engine.node-lease-ttl=45s"
+                )
+                .run(context -> {
+                    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+                    mvc.perform(get("/host/mohs-ui/jobs/welcome.email").contextPath("/host"))
+                            .andExpect(status().isOk())
+                            .andExpect(header().string("Cache-Control", "no-store"))
+                            .andExpect(content().string(containsString("<base href=\"/host/mohs-ui/\">")))
+                            .andExpect(content().string(containsString("\"apiBase\":\"/host/operations/jobs\"")))
+                            .andExpect(content().string(containsString("\"nodeLeaseTtlSeconds\":45.0")))
+                            .andExpect(content().string(containsString("type=\"application/json\" id=\"mohs-config\"")));
+                });
+    }
+
+    @Test
+    void onlyDirectExecutionDocumentsReceiveThePackagedModuleHints() {
+        runner.withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class)).run(context -> {
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            for (String suffix : new String[]{"/executions?window=all", "/executions/"}) {
+                String html = mvc.perform(get("/host/mohs-ui" + suffix).contextPath("/host"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andReturn().getResponse().getContentAsString();
+                assertThat(html).containsSubsequence(
+                        "<base href=\"/host/mohs-ui/\">",
+                        "<link rel=\"modulepreload\" crossorigin href=\"./assets/execution-fixture.js\">", "</head>"
+                );
+            }
+            for (String suffix : new String[]{"/index.html", "/jobs", "/capacity", "/executions/other"}) {
+                mvc.perform(get("/host/mohs-ui" + suffix).contextPath("/host"))
+                        .andExpect(content().string(Matchers.not(containsString("execution-fixture.js"))));
+            }
+        });
+    }
+
+    @Test
+    void bootstrapPublishesTheHostsCsrfTokenAsEscapedInertJsonWithoutConditionalCaching() {
+        runner.withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class)).run(context -> {
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            var token = new DefaultCsrfToken(
+                    "X-HOST-CSRF", "_csrf", "</script><script>unexpected</script>");
+            mvc.perform(get("/mohs-ui/index.html")
+                            .requestAttr("org.springframework.security.web.csrf.CsrfToken", token)
+                            .header("If-Modified-Since", "Wed, 31 Dec 2099 23:59:59 GMT"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().doesNotExist("Last-Modified"))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content().string(containsString("\"csrfHeaderName\":\"X-HOST-CSRF\"")))
+                    .andExpect(content().string(containsString("\\u003c/script\\u003e")))
+                    .andExpect(content().string(Matchers.not(containsString("<script>unexpected"))));
         });
     }
 

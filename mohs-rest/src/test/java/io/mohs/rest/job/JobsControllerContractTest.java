@@ -20,23 +20,25 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
-
 import io.mohs.core.JobSnapshot;
 import io.mohs.core.Mohs;
-import io.mohs.core.ScheduleCommand;
+import io.mohs.core.SubmissionOptions;
+import io.mohs.core.NoInput;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.job.JobRef;
 import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.definition.JobSpec;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
@@ -44,9 +46,12 @@ import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.execution.Priority;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.rest.ActorResolver;
 import io.mohs.rest.ApiPaths;
 import io.mohs.rest.error.InvalidActorException;
+import io.mohs.rest.error.RestExceptionHandler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -88,15 +93,17 @@ class JobsControllerContractTest {
 
         @Bean
         JobsController jobsController(Mohs mohs, ActorResolver actorResolver) {
-            // Mirrors the starter's PayloadMapper.STRICT: the raw mapper refusing unknown properties,
+            // Mirrors InputCodec.JSON's format: the raw mapper refusing unknown properties,
             // never the slice's auto-configured one
-            return new JobsController(mohs, actorResolver,
-                    JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build(), ApiPaths.V1);
+            return new JobsController(
+                    mohs, actorResolver,
+                    JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build(), ApiPaths.V1
+            );
         }
 
         @Bean
-        io.mohs.rest.error.RestExceptionHandler restExceptionHandler() {
-            return new io.mohs.rest.error.RestExceptionHandler();
+        RestExceptionHandler restExceptionHandler() {
+            return new RestExceptionHandler();
         }
     }
 
@@ -109,9 +116,44 @@ class JobsControllerContractTest {
     @MockitoBean
     private ActorResolver actorResolver;
 
+    @BeforeEach
+    void actorIsResolvedForEveryValidSubmission() {
+        when(actorResolver.resolve(any())).thenReturn("tester");
+    }
+
     private static JobSnapshot snapshot(String key, boolean paused) {
-        JobDefinition definition = JobDefinition.of(key, Handler.class, JobSpec::onDemand);
+        JobDefinition definition = JobDefinition.of(
+                key,
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
         return new JobSnapshot(definition, paused, null);
+    }
+
+    @Test
+    void pauseAndResumeRejectAnInvalidActorBeforeChangingState() throws Exception {
+        when(mohs.findJob(JobKey.of("welcome-email"))).thenReturn(Optional.of(snapshot("welcome-email", false)));
+        when(actorResolver.resolve(any())).thenThrow(new InvalidActorException("invalid actor"));
+        for (String action : List.of("pause", "resume")) {
+            mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/" + action))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(mohs, never()).pause(any());
+        verify(mohs, never()).resume(any());
+    }
+
+    @Test
+    void aResponseReadTimeoutDoesNotClaimThatTheCommittedPauseWasRolledBack() throws Exception {
+        when(mohs.findJob(JobKey.of("welcome-email")))
+                .thenReturn(Optional.of(snapshot("welcome-email", false)))
+                .thenThrow(new QueryTimeoutException("response read timed out"));
+
+        mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/pause"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value(containsString("may already have applied")));
+        verify(mohs).pause(JobKey.of("welcome-email"));
     }
 
     @Test
@@ -123,27 +165,26 @@ class JobsControllerContractTest {
                 .andExpect(jsonPath("$[0].jobKey").value("welcome-email"));
     }
 
-    /** A whitespace-only key used to reach {@code JobKey.of} and come back as a 500 with a stack trace in the log — reachable by anyone, so an error alarm on demand. */
+    /**
+     * A whitespace-only key used to reach {@code JobKey.of} and come back as a 500 with a stack trace in the log — reachable by anyone, so an error alarm on demand.
+     */
     @Test
     void getWithABlankJobKeyIsAValidationErrorNotA500() throws Exception {
         mockMvc.perform(get(ApiPaths.V1 + "/jobs/{jobKey}", " "))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.field").value("jobKey"))
-                .andExpect(jsonPath("$.detail").value(containsString("must not be blank")));
+                .andExpect(jsonPath("$.detail").value(containsString("spaces are not allowed")));
     }
 
-    /** The ceiling is the command's (the column is 255 wide on every dialect); the controller only turns its refusal into the 422 the validation model promises. */
+    /**
+     * The ceiling is the command's (the column is 255 wide on every dialect); the controller only turns its refusal into the 422 the validation model promises.
+     */
     @Test
     void scheduleRejectsAnIdempotencyKeyWiderThanTheColumn() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        when(mohs.payloadType(key)).thenReturn(Optional.empty());
+        when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), NoInput.class)));
         when(actorResolver.resolve(any())).thenReturn("tester");
-        ScheduleCommand command = mock(ScheduleCommand.class);
-        when(mohs.schedule(eq("welcome-email"), any())).thenReturn(command);
-        when(command.as("tester")).thenReturn(command);
-        when(command.idempotencyKey("k".repeat(256)))
-                .thenThrow(new IllegalArgumentException("idempotency key must be at most 255 characters, got 256"));
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -152,7 +193,7 @@ class JobsControllerContractTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.field").value("Idempotency-Key"))
                 .andExpect(jsonPath("$.detail").value(containsString("255")));
-        verify(command, never()).now();
+        verify(mohs, never()).enqueue(any(), any(), any());
     }
 
     @Test
@@ -168,43 +209,80 @@ class JobsControllerContractTest {
     @Test
     void scheduleAcceptsAndPointsLocationAtTheExecution() throws Exception {
         JobKey key = JobKey.of("welcome-email");
-        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        when(mohs.payloadType(key)).thenReturn(Optional.empty());
+        when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), NoInput.class)));
         when(actorResolver.resolve(any())).thenReturn("tester");
-        ScheduleCommand command = mock(ScheduleCommand.class);
-        when(mohs.schedule(eq("welcome-email"), any())).thenReturn(command);
-        when(command.as("tester")).thenReturn(command);
-        when(command.now()).thenReturn(new Enqueued(ExecutionId.of("exec-1"), key, NOW, "tester"));
+        when(mohs.enqueue(any(), any(), eq(SubmissionOptions.defaults().withActor("tester")))).thenReturn(new Enqueued(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                key,
+                NOW,
+                "tester"
+        ));
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"payload\":{}}"))
                 .andExpect(status().isAccepted())
-                .andExpect(header().string("Location", ApiPaths.V1 + "/executions/exec-1"))
-                .andExpect(jsonPath("$.executionId").value("exec-1"));
+                .andExpect(header().string(
+                        "Location",
+                        ApiPaths.V1 + "/executions/01991337-0000-7000-8000-00000000001c"
+                ))
+                .andExpect(jsonPath("$.executionId").value("01991337-0000-7000-8000-00000000001c"));
+        verify(mohs, never()).findJob(any());
     }
 
-    /** A complete invocation: delay (computed on the server) and priority reach the ScheduleCommand — the core's three terminals at the REST boundary. */
+    @Test
+    void scheduleUnknownJobReturnsNearbySuggestion() throws Exception {
+        when(mohs.jobs()).thenReturn(List.of(snapshot("welcome-email", false)));
+        mockMvc.perform(post(ApiPaths.V1 + "/jobs/wellcome-email/schedule")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"payload\":{}}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.nearbyJobKeys[0]").value("welcome-email"));
+        verify(mohs, never()).enqueue(any(), any(), any());
+    }
+
+    @Test
+    void scheduleKnownJobWithoutLocalExecutableReportsPayloadError() throws Exception {
+        JobKey key = JobKey.of("welcome-email");
+        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
+        mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"payload\":{}}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.field").value("payload"))
+                .andExpect(jsonPath("$.detail").value("job executable is unavailable on this worker"));
+        verify(mohs, never()).enqueue(any(), any(), any());
+    }
+
+    /**
+     * A complete invocation: delay (computed on the server) and priority reach the ScheduleCommand — the core's three terminals at the REST boundary.
+     */
     @Test
     void scheduleAcceptsDelayAndPriority() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        when(mohs.payloadType(key)).thenReturn(Optional.empty());
+        when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), NoInput.class)));
         when(actorResolver.resolve(any())).thenReturn("tester");
-        ScheduleCommand command = mock(ScheduleCommand.class);
-        when(mohs.schedule(eq("welcome-email"), any())).thenReturn(command);
-        when(command.as("tester")).thenReturn(command);
-        when(command.priority(Priority.HIGH)).thenReturn(command);
-        when(command.after(Duration.ofMinutes(5))).thenReturn(new Enqueued(ExecutionId.of("exec-2"), key, NOW.plusSeconds(300), "tester"));
+        when(mohs.scheduleAfter(
+                any(),
+                any(),
+                eq(Duration.ofMinutes(5)),
+                eq(SubmissionOptions.defaults().withActor("tester").withPriority(Priority.HIGH))
+        )).thenReturn(new Enqueued(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001e"),
+                key,
+                NOW.plusSeconds(300),
+                "tester"
+        ));
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"payload\":{},\"delay\":\"PT5M\",\"priority\":\"HIGH\"}"))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.executionId").value("exec-2"));
+                .andExpect(jsonPath("$.executionId").value("01991337-0000-7000-8000-00000000001e"));
     }
 
-    /** at and delay are exclusive — the record's validation fires during deserialisation and becomes a 422 that teaches. */
+    /**
+     * at and delay are exclusive — the record's validation fires during deserialisation and becomes a 422 that teaches.
+     */
     @Test
     void scheduleRejectsAtAndDelayTogether() throws Exception {
         JobKey key = JobKey.of("welcome-email");
@@ -217,7 +295,9 @@ class JobsControllerContractTest {
                 .andExpect(jsonPath("$.detail").value(containsString("mutually exclusive")));
     }
 
-    /** A schedule PATCH returns the emergency envelope carrying the warning about reversion at boot. */
+    /**
+     * A schedule PATCH returns the emergency envelope carrying the warning about reversion at boot.
+     */
     @Test
     void reschedulePatchesTheScheduleUnderTheEmergencyContract() throws Exception {
         JobKey key = JobKey.of("welcome-email");
@@ -245,7 +325,9 @@ class JobsControllerContractTest {
                 .andExpect(status().isNotFound());
     }
 
-    /** An invalid actor is rejected BEFORE any effect — a 4xx is a contract of "nothing changed". */
+    /**
+     * An invalid actor is rejected BEFORE any effect — a 4xx is a contract of "nothing changed".
+     */
     @Test
     void rescheduleWithAnInvalidActorMutatesNothing() throws Exception {
         JobKey key = JobKey.of("welcome-email");
@@ -260,7 +342,9 @@ class JobsControllerContractTest {
         verify(mohs, never()).reschedule(any(), any());
     }
 
-    /** An IAE from the spec's compact constructor (a non-positive interval) is also a 422 with field "schedule" — never a 500. */
+    /**
+     * An IAE from the spec's compact constructor (a non-positive interval) is also a 422 with field "schedule" — never a 500.
+     */
     @Test
     void rescheduleRejectsANonPositiveInterval() throws Exception {
         JobKey key = JobKey.of("welcome-email");
@@ -275,13 +359,16 @@ class JobsControllerContractTest {
                 .andExpect(jsonPath("$.detail").value(containsString("positive")));
     }
 
-    /** An unrealisable schedule (a cron that never fires) is a 422 that teaches — the trigger calculation's IAE never becomes a 500. */
+    /**
+     * An unrealisable schedule (a cron that never fires) is a 422 that teaches — the trigger calculation's IAE never becomes a 500.
+     */
     @Test
     void rescheduleRejectsAnImpossibleCron() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
         when(mohs.reschedule(eq(key), any()))
-                .thenThrow(new IllegalArgumentException("Cron expression never fires within the search bound: 0 0 0 30 2 *"));
+                .thenThrow(new IllegalArgumentException(
+                        "Cron expression never fires within the search bound: 0 0 0 30 2 *"));
 
         mockMvc.perform(patch(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -295,7 +382,7 @@ class JobsControllerContractTest {
     void scheduleRejectsAPayloadTheHandlerDoesNotAccept() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        when(mohs.payloadType(key)).thenReturn(Optional.empty());
+        when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), NoInput.class)));
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -307,12 +394,14 @@ class JobsControllerContractTest {
     record CountPayload(int count) {
     }
 
-    /** A misspelt field is refused, never a silent null the job runs with — the strict mapper is the REST layer's, not the store's. */
+    /**
+     * A misspelt field is refused, never a silent null the job runs with — the strict mapper is the REST layer's, not the store's.
+     */
     @Test
     void scheduleRejectsAPayloadWithAnUnknownPropertyAs422() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        when(mohs.payloadType(key)).thenReturn(Optional.of(CountPayload.class));
+        when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), CountPayload.class)));
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -324,12 +413,14 @@ class JobsControllerContractTest {
                         .doesNotContain("CountPayload", "cuont", "tools.jackson"));
     }
 
-    /** The convertValue branch: in Jackson 3 a databind failure is NOT an IllegalArgumentException — without the right catch this was a 500, not the contract's 422. */
+    /**
+     * The convertValue branch: in Jackson 3 a databind failure is NOT an IllegalArgumentException — without the right catch this was a 500, not the contract's 422.
+     */
     @Test
     void scheduleRejectsAPayloadIncompatibleWithTheDeclaredTypeAs422() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        when(mohs.payloadType(key)).thenReturn(Optional.<Class<?>>of(CountPayload.class));
+        when(mohs.jobRef(key)).thenReturn(Optional.of(JobRef.of(key.value(), CountPayload.class)));
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/schedule")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -345,7 +436,10 @@ class JobsControllerContractTest {
     @Test
     void pauseReflectsThePausedStateInTheResponse() throws Exception {
         JobKey key = JobKey.of("welcome-email");
-        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)), Optional.of(snapshot("welcome-email", true)));
+        when(mohs.findJob(key)).thenReturn(
+                Optional.of(snapshot("welcome-email", false)),
+                Optional.of(snapshot("welcome-email", true))
+        );
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/pause"))
                 .andExpect(status().isOk())
@@ -355,7 +449,10 @@ class JobsControllerContractTest {
     @Test
     void resumeReflectsTheResumedStateInTheResponse() throws Exception {
         JobKey key = JobKey.of("welcome-email");
-        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", true)), Optional.of(snapshot("welcome-email", false)));
+        when(mohs.findJob(key)).thenReturn(
+                Optional.of(snapshot("welcome-email", true)),
+                Optional.of(snapshot("welcome-email", false))
+        );
 
         mockMvc.perform(post(ApiPaths.V1 + "/jobs/welcome-email/resume"))
                 .andExpect(status().isOk())
@@ -366,24 +463,58 @@ class JobsControllerContractTest {
     void executionsSignalsANextPageViaCursorWhenThereAreMoreRows() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        Execution first = new Execution(ExecutionId.of("exec-2"), key, ExecutionState.ENQUEUED, NOW, null, List.of(), "tester");
-        Execution second = new Execution(ExecutionId.of("exec-1"), key, ExecutionState.ENQUEUED, NOW.minusSeconds(1), null, List.of(), "tester");
+        Execution first = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001e"),
+                key,
+                ExecutionState.ENQUEUED,
+                NOW,
+                null,
+                Optional.empty(),
+                "tester"
+        );
+        Execution second = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                key,
+                ExecutionState.ENQUEUED,
+                NOW.minusSeconds(1),
+                null,
+                Optional.empty(),
+                "tester"
+        );
         when(mohs.executions(any())).thenReturn(List.of(first, second));
 
         mockMvc.perform(get(ApiPaths.V1 + "/jobs/welcome-email/executions").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.items[0].executionId").value("exec-2"))
-                .andExpect(jsonPath("$.nextCursor").value("exec-2"));
+                .andExpect(jsonPath("$.items[0].executionId").value("01991337-0000-7000-8000-00000000001e"))
+                .andExpect(jsonPath("$.nextCursor").value("01991337-0000-7000-8000-00000000001e"));
     }
 
-    /** size=0 and size=-1 saturate at 1 (CursorPage.clampSize) — previously 0 threw IndexOutOfBounds and a negative threw IAE, both 500s. */
+    /**
+     * size=0 and size=-1 saturate at 1 (CursorPage.clampSize) — previously 0 threw IndexOutOfBounds and a negative threw IAE, both 500s.
+     */
     @Test
     void executionsSaturatesANonPositiveSizeInsteadOfFailing() throws Exception {
         JobKey key = JobKey.of("welcome-email");
         when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
-        Execution first = new Execution(ExecutionId.of("exec-2"), key, ExecutionState.ENQUEUED, NOW, null, List.of(), "tester");
-        Execution second = new Execution(ExecutionId.of("exec-1"), key, ExecutionState.ENQUEUED, NOW.minusSeconds(1), null, List.of(), "tester");
+        Execution first = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001e"),
+                key,
+                ExecutionState.ENQUEUED,
+                NOW,
+                null,
+                Optional.empty(),
+                "tester"
+        );
+        Execution second = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                key,
+                ExecutionState.ENQUEUED,
+                NOW.minusSeconds(1),
+                null,
+                Optional.empty(),
+                "tester"
+        );
         when(mohs.executions(any())).thenReturn(List.of(first, second));
 
         mockMvc.perform(get(ApiPaths.V1 + "/jobs/welcome-email/executions").param("size", "0"))

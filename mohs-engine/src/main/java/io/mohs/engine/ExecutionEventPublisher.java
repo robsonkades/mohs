@@ -20,10 +20,8 @@ import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
 
 import org.springframework.core.task.AsyncTaskExecutor;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.event.ExecutionEvent;
 import io.mohs.core.event.ExecutionListener;
 
@@ -38,7 +36,7 @@ import io.mohs.core.event.ExecutionListener;
  * It does not close the executor it receives: the lifecycle belongs to whoever built it.
  *
  * <p>Package-private: its consumers are {@link Dispatcher}, for everything an attempt goes through,
- * and the facade ({@link MohsImpl}/{@link ScheduleCommandImpl}), for the {@code Enqueued} born on
+ * and the facade ({@link MohsImpl}), for the {@code Enqueued} born on
  * the scheduling side. It opens up to {@code public} the day code outside this package (a manual
  * retry through REST, say) needs to publish events too — YAGNI until then.
  */
@@ -68,12 +66,19 @@ final class ExecutionEventPublisher {
                     try {
                         listener.on(event);
                     } catch (RuntimeException e) {
-                        log.warn("execution listener {} threw for event {} — ignored, listener exceptions never affect the job", listener.getClass().getName(), event, e);
+                        log.warn(
+                                "execution listener {} threw for event {} — ignored, listener exceptions never affect the job",
+                                listener.getClass().getName(),
+                                event,
+                                e
+                        );
                     }
                 });
             } catch (RejectedExecutionException e) {
-                log.warn("event executor saturated — dropping {} for listener {} (delivery is best-effort by contract)",
-                        event.getClass().getSimpleName(), listener.getClass().getName());
+                log.warn(
+                        "event executor saturated — dropping {} for listener {} (delivery is best-effort by contract)",
+                        event.getClass().getSimpleName(), listener.getClass().getName()
+                );
             }
         }
     }

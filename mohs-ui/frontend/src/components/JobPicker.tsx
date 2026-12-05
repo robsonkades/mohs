@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { SearchIcon, XIcon } from "lucide-react";
 import { fetchJobs } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
+import { matchesJob } from "../lib/jobSearch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,7 @@ const MAX_RESULTS = 8;
 export function JobPicker({
   jobKey,
   onChange,
-  placeholder = "Filter by job…",
+  placeholder = "Filtrar por job…",
 }: {
   jobKey: string | undefined;
   onChange: (jobKey: string | undefined) => void;
@@ -31,29 +32,24 @@ export function JobPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  const jobs = useQuery({ queryKey: queryKeys.jobs(), queryFn: fetchJobs, enabled: open && !jobKey });
+  const jobs = useQuery({ queryKey: queryKeys.jobs(), queryFn: ({ signal }) => fetchJobs(signal), enabled: open && !jobKey });
 
   const results = useMemo(() => {
-    const needle = query.trim().toLowerCase();
     const all = jobs.data ?? [];
-    const matching = needle
-      ? all.filter(
-          (job) => job.jobKey.toLowerCase().includes(needle) || job.name.toLowerCase().includes(needle),
-        )
-      : all;
+    const matching = all.filter((job) => matchesJob(job, query));
     return matching.slice(0, MAX_RESULTS);
   }, [jobs.data, query]);
 
   if (jobKey) {
     return (
-      <Badge variant="secondary" className="h-8 gap-1.5 rounded-md pr-1 pl-3 font-mono text-sm font-medium">
-        {jobKey}
+      <Badge variant="secondary" className="h-12 max-w-full gap-1.5 rounded-md pr-1 pl-3 font-mono text-sm font-medium sm:h-8">
+        <span className="truncate" title={jobKey}>{jobKey}</span>
         <Button
           variant="ghost"
           size="icon-xs"
           onClick={() => onChange(undefined)}
-          aria-label="Clear job filter"
-          className="size-5"
+          aria-label="Limpar filtro de job"
+          className="size-6 shrink-0"
         >
           <XIcon />
         </Button>
@@ -64,17 +60,21 @@ export function JobPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="w-64 justify-start font-normal text-muted-foreground">
+        <Button variant="outline" className="w-64 max-w-full justify-start font-normal text-muted-foreground">
           <SearchIcon className="size-4" />
           {placeholder}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-0">
         <Command shouldFilter={false}>
-          <CommandInput placeholder={placeholder} value={query} onValueChange={setQuery} />
+          <CommandInput aria-label="Buscar jobs" placeholder={placeholder} value={query} onValueChange={setQuery} />
           <CommandList>
-            {jobs.isPending && <div className="px-3 py-2 text-sm text-muted-foreground">Loading…</div>}
-            {jobs.data && results.length === 0 && <CommandEmpty>No jobs found</CommandEmpty>}
+            {jobs.error && <div role="alert" className="space-y-2 px-3 py-2 text-sm text-critical">
+              <p>{jobs.error.message}</p>
+              <Button size="sm" variant="outline" onClick={() => void jobs.refetch()}>Tentar novamente</Button>
+            </div>}
+            {jobs.isPending && <div className="px-3 py-2 text-sm text-muted-foreground">Carregando…</div>}
+            {jobs.data && results.length === 0 && <CommandEmpty>Nenhum job encontrado</CommandEmpty>}
             {results.length > 0 && (
               <CommandGroup>
                 {results.map((job) => (
@@ -87,8 +87,8 @@ export function JobPicker({
                       setOpen(false);
                     }}
                   >
-                    <div className="flex flex-col items-start">
-                      <span className="font-mono text-sm font-medium">{job.jobKey}</span>
+                    <div className="flex min-w-0 flex-col items-start">
+                      <span className="max-w-full truncate font-mono text-sm font-medium">{job.jobKey}</span>
                       <span className="truncate text-xs text-muted-foreground">{job.name}</span>
                     </div>
                   </CommandItem>

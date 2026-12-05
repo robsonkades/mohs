@@ -24,7 +24,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.execution.RetryPolicy;
 
@@ -83,7 +82,9 @@ public final class RetryPolicyRegistry {
         return policy;
     }
 
-    /** The tail of the message above: what IS declared is the operator's shortest path to the typo. */
+    /**
+     * The tail of the message above: what IS declared is the operator's shortest path to the typo.
+     */
     private String declared() {
         return policies.isEmpty() ? "(no RetryPolicy bean is declared at all)" : "(declared: " + policies.keySet() + ")";
     }
@@ -106,10 +107,10 @@ public final class RetryPolicyRegistry {
      * else would let a bug in a user's Strategy strand executions in {@code RUNNING} — the one
      * outcome the completion path must never produce.
      *
-     * @param definition the registered job definition
+     * @param definition    the registered job definition
      * @param failedAttempt the one-based number of the failed attempt
-     * @param error the failure that ended the attempt
-     * @param now the current instant from the configured time source
+     * @param error         the failure that ended the attempt
+     * @param now           the current instant from the configured time source
      * @return the retry instant, or empty when the failure is terminal
      */
     public Optional<Instant> nextRetryAt(JobDefinition definition, int failedAttempt, @Nullable Throwable error,
@@ -125,9 +126,11 @@ public final class RetryPolicyRegistry {
             // Not a policy bug, and it must not be reported as one: the boot check clears every live
             // definition, so reaching here means the definition came from a node this one does not
             // match — an orphaned job whose bean legitimately went away, or a cluster mid-rollout
-            log.error("job '{}' names RetryPolicy '{}', which no bean on THIS node declares {} — using the built-in "
-                    + "backoff for this failure; check for a mixed-version rollout",
-                    definition.key().value(), name, declared());
+            log.error(
+                    "job '{}' names RetryPolicy '{}', which no bean on THIS node declares {} — using the built-in "
+                            + "backoff for this failure; check for a mixed-version rollout",
+                    definition.key().value(), name, declared()
+            );
             return builtInBackoff(definition, failedAttempt, now);
         }
         try {
@@ -139,8 +142,10 @@ public final class RetryPolicyRegistry {
             // call into someone else's code, not the exception's type. A policy whose class fails to
             // initialise throws an Error, and letting that escape would leave the execution RUNNING
             // with its lease held by a node that is alive — the one outcome nothing here may produce
-            log.error("RetryPolicy '{}' declared by job '{}' failed on attempt {} — falling back to the built-in "
-                    + "backoff for this failure", name, definition.key().value(), failedAttempt, e);
+            log.error(
+                    "RetryPolicy '{}' declared by job '{}' failed on attempt {} — falling back to the built-in "
+                            + "backoff for this failure", name, definition.key().value(), failedAttempt, e
+            );
             return builtInBackoff(definition, failedAttempt, now);
         }
     }
@@ -149,7 +154,9 @@ public final class RetryPolicyRegistry {
         return RetrySchedule.nextRetryAt(failedAttempt, definition.retries(), now);
     }
 
-    /** A delay pointing into the past is a policy bug like any other, and takes the same fallback path. */
+    /**
+     * A delay pointing into the past is a policy bug like any other, and takes the same fallback path.
+     */
     private static Duration requireNonNegative(Duration delay, String name) {
         if (delay.isNegative()) {
             throw new IllegalStateException("RetryPolicy '" + name + "' returned a negative delay " + delay);

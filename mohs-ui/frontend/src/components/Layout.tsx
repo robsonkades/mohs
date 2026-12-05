@@ -13,11 +13,11 @@ import { cn } from "@/lib/utils";
  * and the table it filters, a heading and its list — at 12px, close enough to read as one block.
  */
 export function PageStack({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex flex-col gap-6", className)}>{children}</div>;
+  return <div className={cn("flex min-w-0 flex-col gap-6", className)}>{children}</div>;
 }
 
 export function Section({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex flex-col gap-3", className)}>{children}</div>;
+  return <div className={cn("flex min-w-0 flex-col gap-3", className)}>{children}</div>;
 }
 
 /**
@@ -25,12 +25,12 @@ export function Section({ children, className }: { children: ReactNode; classNam
  * Hairline dividers group the readings without framing each number as a separate panel.
  */
 export function StatGrid({ columns, children }: { columns: 3 | 4 | 6; children: ReactNode }) {
-  return <div className={cn("metric-strip grid grid-cols-2 overflow-hidden rounded-xl border bg-card/40", STAT_GRID_COLUMNS[columns])}>{children}</div>;
+  return <div className={cn("metric-strip grid grid-cols-2 gap-y-3 overflow-hidden border-b pb-5", STAT_GRID_COLUMNS[columns])}>{children}</div>;
 }
 
 /** Written out rather than interpolated — Tailwind only sees class names it can find in the source. */
 const STAT_GRID_COLUMNS: Record<3 | 4 | 6, string> = {
-  3: "lg:grid-cols-3",
-  4: "sm:grid-cols-4",
+  3: "grid-cols-3",
+  4: "min-[761px]:grid-cols-4",
   6: "lg:grid-cols-3 xl:grid-cols-6",
 };

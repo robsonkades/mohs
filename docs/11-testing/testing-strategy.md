@@ -1,26 +1,22 @@
 # Testing strategy
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
 
 Mohs tests behaviour at the narrowest useful boundary, then repeats database-sensitive contracts
 against the supported engines. A normal reactor `verify` compiles every module, builds the dashboard
-and runs the Surefire suites. The ten load and chaos `*Scenario` classes are intentionally excluded
+and runs the Surefire suites. The benchmark `*Scenario` classes are intentionally excluded
 from Surefire's default naming pattern and run explicitly.
 
 ## Test layers
 
 | Layer | Main locations | What it proves |
 | --- | --- | --- |
-| Domain and engine units | `mohs-core/src/test` | State transitions, scheduling, retries, admission, cancellation, listeners and lifecycle |
-| JDBC integration | `mohs-store-jdbc/src/test` | Claims, fencing, migrations, retention and dialect-specific SQL against real PostgreSQL, MySQL and SQL Server containers, plus H2 |
+| Domain and engine units | `mohs-api/src/test`, `mohs-cron/src/test`, `mohs-engine/src/test` | Value contracts, schedules, retries, admission, cancellation and lifecycle |
+| JDBC integration | `mohs-store-jdbc/src/test` | Claims, fencing, schema installers, retention and dialect-specific SQL against real PostgreSQL, MySQL and SQL Server containers, plus H2 |
 | REST contracts | `mohs-rest/src/test` | Endpoint status, pagination, validation, bounded error details and SSE behaviour |
 | Spring Boot integration | `mohs-spring-boot-starter/src/test` | Auto-configuration, bean conditions, configuration validation and dashboard resource serving |
 | Architecture and source guards | tests alongside their owning modules | Package boundaries and invariants that reflection or compilation alone cannot express |
 | Operational scenarios | `mohs-benchmark/src/test` and `mohs-benchmark/scripts` | Multi-node behaviour, throughput, rolling updates, crash recovery and database pauses |
-
-There are currently 99 conventionally named Java test classes and ten explicitly invoked scenario
-classes. Treat those counts as a repository snapshot; the test names and build result are the
-durable evidence.
 
 ## Determinism and time
 
@@ -53,8 +49,11 @@ tests assert status and stable public detail, including cyclic and overly deep c
 integration tests prove that production auto-configuration registers controllers and serves the
 dashboard, immutable assets, missing resources and SPA fallback.
 
-The frontend build runs TypeScript checking and the Vite production build through Maven. There is
-currently no browser automation suite, so interaction changes also require a manual demo pass.
+Maven runs TypeScript checking and builds the Vite production bundle. The frontend CI job runs
+`npm test`, `npm run test:collector` and `npm run test:browser` from `mohs-ui/frontend`.
+Playwright checks navigation, interactions and the frozen visual references in Chromium. The
+screenshots published in the README come from the running Spring Boot demo. See the
+[browser test guide](../../mohs-ui/frontend/tests/browser/README.md) for the reference update procedure.
 
 ## Coverage and reports
 

@@ -21,7 +21,6 @@ import java.util.concurrent.RejectedExecutionException;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.AsyncTaskExecutor;
-
 import io.mohs.core.event.Started;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
@@ -30,17 +29,26 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 class ExecutionEventPublisherTest {
 
-    /** The observation pipeline never exerts backpressure on the control one: a saturated executor drops with a WARN — the rejection never climbs to the caller (the Engine's tick or the Dispatcher's completion). */
+    /**
+     * The observation pipeline never exerts backpressure on the control one: a saturated executor drops with a WARN — the rejection never climbs to the caller (the Engine's tick or the Dispatcher's completion).
+     */
     @Test
     void saturatedExecutorNeverPropagatesToThePublisher() {
         AsyncTaskExecutor saturated = task -> {
             throw new RejectedExecutionException("event executor at its concurrency limit");
         };
-        ExecutionEventPublisher publisher = new ExecutionEventPublisher(List.of(event -> {
-        }), saturated);
+        ExecutionEventPublisher publisher = new ExecutionEventPublisher(
+                List.of(event -> {
+                }), saturated
+        );
 
         assertThatCode(() -> publisher.publish(
-                new Started(ExecutionId.of("exec-1"), JobKey.of("welcome-email"), 1, Instant.parse("2026-08-15T12:00:00Z"))))
+                new Started(
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                        JobKey.of("welcome-email"),
+                        1,
+                        Instant.parse("2026-08-15T12:00:00Z")
+                )))
                 .doesNotThrowAnyException();
     }
 }

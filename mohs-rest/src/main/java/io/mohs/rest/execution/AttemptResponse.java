@@ -19,29 +19,29 @@ import java.time.Instant;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.execution.Attempt;
 import io.mohs.core.execution.ExecutionState;
 
 /**
  * The wire form of {@link Attempt}.
  *
- * @param number the one-based attempt number
- * @param startedAt the instant this attempt began
+ * @param number     the one-based attempt number
+ * @param startedAt  the instant this attempt began
  * @param finishedAt the instant the attempt finished
- * @param outcome the recorded outcome of the attempt
- * @param error the recorded failure text, or {@code null} when unavailable
+ * @param outcome    the recorded outcome of the attempt
+ * @param error      the recorded failure text, or {@code null} when unavailable
  */
-public record AttemptResponse(int number, Instant startedAt, @Nullable Instant finishedAt, ExecutionState outcome, @Nullable String error) {
+public record AttemptResponse(int number, Instant startedAt, @Nullable Instant finishedAt, ExecutionState outcome,
+                              @Nullable String error) {
 
     /**
-     * Creates a {@code AttemptResponse} with the supplied values.
+     * Requires a start time and outcome even while the finish time is absent.
      *
-     * @param number the one-based attempt number
-     * @param startedAt the instant this attempt began
+     * @param number     the one-based attempt number
+     * @param startedAt  the instant this attempt began
      * @param finishedAt the instant the attempt finished
-     * @param outcome the recorded outcome of the attempt
-     * @param error the recorded failure text, or {@code null} when unavailable
+     * @param outcome    the recorded outcome of the attempt
+     * @param error      the recorded failure text, or {@code null} when unavailable
      */
     public AttemptResponse {
         Objects.requireNonNull(startedAt, "startedAt");
@@ -55,6 +55,12 @@ public record AttemptResponse(int number, Instant startedAt, @Nullable Instant f
      * @return the corresponding REST representation
      */
     public static AttemptResponse from(Attempt attempt) {
-        return new AttemptResponse(attempt.number(), attempt.startedAt(), attempt.finishedAt(), attempt.outcome(), attempt.error());
+        return new AttemptResponse(
+                attempt.number(),
+                attempt.startedAt(),
+                attempt.finishedAt(),
+                attempt.outcome(),
+                attempt.error()
+        );
     }
 }

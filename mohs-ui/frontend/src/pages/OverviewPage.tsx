@@ -1,17 +1,25 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { CircleAlert, Pause } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { fetchExecutions, fetchJobs, fetchNodes, fetchOverview, fetchRunners } from "../lib/api";
+import { browseExecutions, fetchJobs, fetchNodes, fetchOverview } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
 import { STREAM_OVERVIEW_WINDOW } from "../lib/useLiveUpdates";
+import { ActivityHistoryPanel } from "../components/ActivityHistoryPanel";
+import { useActivityHistory } from "../lib/useHistoryHours";
+import { capacityTotals, useCapacity } from "../lib/useCapacity";
+import { RunnerDistribution } from "../components/RunnerDistribution";
+import { RecentExecutions } from "../components/RecentExecutions";
 import { StatCard } from "../components/StatCard";
 import { Panel } from "../components/Panel";
 import { PageStack, StatGrid } from "../components/Layout";
 import { BarBreakdown, type BreakdownRow } from "../components/BarBreakdown";
+import { DataFreshness } from "../components/DataFreshness";
+import { TimeValue } from "../components/TimeValue";
 import { EmptyState, ErrorState, Spinner } from "../components/Feedback";
-import { EngineStateBadge, ExecutionStateBadge, JobPausedBadge, StatusBadge } from "../components/Badge";
-import { formatDuration, rateFormatter, relativeTime, shortId } from "../lib/format";
-import { nodeFreshness, isNodeOnline } from "../lib/nodeStatus";
+import { EngineStateBadge, StatusBadge } from "../components/Badge";
+import { formatDuration } from "../lib/format";
+import { nodeFreshness } from "../lib/nodeStatus";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   IconActivity,
@@ -19,7 +27,7 @@ import {
   IconClock,
   IconGauge,
   IconListChecks,
-  IconServer,
+
 } from "../components/Icons";
 import type { JobResponse } from "../types/api";
 
@@ -33,7 +41,7 @@ const ExecutionActivityChart = lazy(() =>
   import("../components/ExecutionActivityChart").then((module) => ({ default: module.ExecutionActivityChart })),
 );
 
-const CHART_HEIGHT = "h-[312px]";
+const CHART_HEIGHT = "h-[344px] sm:h-[312px]";
 
 /**
  * The windows the selector offers. `PT1M` is first on purpose: it is the one the SSE stream pushes,
@@ -42,68 +50,28 @@ const CHART_HEIGHT = "h-[312px]";
  */
 const THROUGHPUT_WINDOWS = [STREAM_OVERVIEW_WINDOW, "PT15M", "PT1H"] as const;
 
-/** The default runner — `RunnerRegistry.DEFAULT_RUNNER`, the one the server refuses to boot without. */
-const DEFAULT_RUNNER = "io";
-
-/** "…" while loading, "—" if this one metric failed — a broken metric never blocks the rest of the page. */
-function statValue(isPending: boolean, isError: boolean, value: string | number) {
-  if (isPending) return "…";
-  if (isError) return "—";
-  return value;
-}
-
-/** The destination is optional: a node without a heartbeat has no page to link to in this scope. */
-function AttentionRow({
-  badge,
-  children,
-  meta,
-  to,
-  search,
-}: {
-  badge: ReactNode;
+function AttentionRow({ children, description, to, search, icon }: {
   children: ReactNode;
-  meta: string;
-  to?: string;
-  search?: Record<string, string>;
+  description: string;
+  to: string;
+  search: Record<string, string>;
+  icon: ReactNode;
 }) {
-  return (
-    <li className="flex items-center gap-3 py-2.5">
-      {badge}
-      {to ? (
-        <Link to={to} search={search} className="min-w-0 truncate text-sm hover:text-primary hover:underline">
-          {children}
-        </Link>
-      ) : (
-        <span className="min-w-0 truncate text-sm">{children}</span>
-      )}
-      <span className="ml-auto shrink-0 text-xs text-muted-foreground">{meta}</span>
-    </li>
-  );
+  return <li><Link to={to} search={search} className="flex items-center gap-3 rounded px-1 py-2 hover:bg-muted focus-visible:outline-primary">
+    {icon}
+    <span className="min-w-0 flex-1"><strong className="block break-words text-xs">{children}</strong>
+      <small className="text-xs text-muted-foreground">{description}</small></span>
+    <IconArrowRight aria-hidden className="size-3.5 shrink-0" />
+  </Link></li>;
 }
 
 function ViewAllLink({ to, search, label }: { to: string; search?: Record<string, string>; label: string }) {
   return (
-    <Link to={to} search={search} className="mono-label flex items-center gap-1 text-primary hover:text-primary/80">
+    <Link to={to} search={search} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-primary hover:text-brand-strong">
       {label}
       <IconArrowRight className="size-3" />
     </Link>
   );
-}
-
-/**
- * What pausing this job actually stopped.
- *
- * <p>Pause suspends the TRIGGER and nothing else: `POST /jobs/{key}/schedule` is still accepted
- * and still runs: pausing blocks the trigger and nothing else, and an on-demand invocation keeps
- * working while paused — `JobStore#findDueRecurring` is where that holds. For a recurring job that reads the way an
- * operator expects. For an ON_DEMAND job there is no trigger to suspend, so the flag changes
- * nothing at all — and this row used to claim "will not fire" for exactly that job, which is the
- * opposite of what happens the next time anyone posts to it.
- */
-function pausedConsequence(job: JobResponse): string {
-  return job.schedule.type === "ON_DEMAND"
-    ? "is paused, but it has no trigger to suspend — manual runs still execute"
-    : "is paused: it will not fire on its schedule, though manual runs still execute";
 }
 
 /**
@@ -121,170 +89,169 @@ function upcoming(jobs: JobResponse[], limit: number): ScheduledJob[] {
 }
 
 export function OverviewPage() {
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [window, setWindow] = useState<string>(STREAM_OVERVIEW_WINDOW);
 
   const overview = useQuery({
     queryKey: queryKeys.overview(window),
-    queryFn: () => fetchOverview(window),
+    queryFn: ({ signal }) => fetchOverview(window, signal),
     // Switching the window changes the key, and dropping to `undefined` would blank the throughput
     // panel and the three stat cards fed by this query. Keeping the previous snapshot lets the new
     // one ease in over it — the numbers change, the layout does not.
     placeholderData: keepPreviousData,
   });
-  const jobs = useQuery({ queryKey: queryKeys.jobs(), queryFn: fetchJobs });
-  const nodes = useQuery({ queryKey: queryKeys.nodes(), queryFn: fetchNodes });
-  // Seeded by the stream's `runners` frame every 2s; the fetch is the fallback for when
-  // SSE never comes up.
-  const runners = useQuery({ queryKey: queryKeys.runners(), queryFn: fetchRunners });
+  const jobs = useQuery({ queryKey: queryKeys.jobs(), queryFn: ({ signal }) => fetchJobs(signal) });
+  const nodes = useQuery({ enabled: diagnosticsOpen, queryKey: queryKeys.nodes(), queryFn: ({ signal }) => fetchNodes(signal) });
+  const capacity = useCapacity();
+  const slots = capacityTotals(capacity.data);
+  const history = useActivityHistory().data;
+  const finished = history && history.succeeded + history.failed;
+  const partial = history?.buckets.some(bucket => !bucket.complete);
   const failedRecent = useQuery({
-    queryKey: queryKeys.executions({ status: "FAILED" }),
-    queryFn: () => fetchExecutions({ status: "FAILED" }, undefined, 5),
+    queryKey: ["recent-executions", "FAILED", ""],
+    queryFn: ({ signal }) => browseExecutions({ status: "FAILED", order: "DESC" }, undefined, signal, 5),
   });
 
-  const counts = overview.data?.executionCountsByStatus;
+  const failedTotal = failedRecent.data?.total;
   const pausedJobs = (jobs.data ?? []).filter((job) => job.paused);
-  const onlineNodes = (nodes.data ?? []).filter((node) => isNodeOnline(node.lastHeartbeatAt)).length;
-  const staleNodes = (nodes.data ?? []).filter((node) => !isNodeOnline(node.lastHeartbeatAt));
 
-  const attentionLoaded = !!failedRecent.data && !!jobs.data && !!nodes.data;
+
+  const attentionLoaded = !!failedRecent.data && !!jobs.data;
+  const attentionError = failedRecent.error ?? jobs.error;
   const attentionEmpty =
-    attentionLoaded && failedRecent.data!.items.length === 0 && pausedJobs.length === 0 && staleNodes.length === 0;
-
-  // Node-local by contract: `max` is this process's cap and `/runners` answers for
-  // whichever node served the request. overview.RUNNING is cluster-wide, so the two must not be
-  // divided into each other — the tile says "this node" instead of implying a cluster ratio.
-  //
-  // Matched by NAME, not by `mode === "IO"`: `/runners` is sorted by name, so an app that declares
-  // its own IO runner would silently tile that one instead; and the default runner is allowed to
-  // be CPU-mode (`mohs.runners.io.mode=cpu`), which would tile nothing. The name is the identity
-  // the server refuses to boot without (RunnerRegistry.DEFAULT_RUNNER).
-  const defaultRunner = (runners.data ?? []).find((runner) => runner.name === DEFAULT_RUNNER);
-  const concurrencyLabel = defaultRunner ? `${defaultRunner.running}/${defaultRunner.max}` : "no runner";
-  // One `?.`, on the pending query and nothing else: both writers of this cache key go through
-  // `isOverview` (the fetch and the stream's frame), so `recent` is there whenever `data` is. A
-  // second `?.` here would be dead code arguing that the guard cannot be trusted.
-  const rate = overview.data?.recent.ratePerSecond;
-  const rateLabel = rate === undefined ? "—" : rateFormatter.format(rate);
+    attentionLoaded && failedRecent.data!.items.length === 0 && pausedJobs.length === 0;
 
   const throughput = overview.data?.throughput;
   const throughputRows: BreakdownRow[] = [
-    { label: "SUCCEEDED", value: throughput?.succeeded ?? 0, color: "var(--status-good)" },
-    { label: "FAILED", value: throughput?.failed ?? 0, color: "var(--status-critical)" },
+    { label: "Concluídas", value: throughput?.succeeded ?? 0, color: "var(--status-good)" },
+    { label: "Falhas", value: throughput?.failed ?? 0, color: "var(--status-critical)" },
   ];
 
   const nextUp = upcoming(jobs.data ?? [], 6);
 
   return (
-    <PageStack>
-      <StatGrid columns={6}>
-        <StatCard
-          label="Jobs"
-          to="/jobs"
-          value={statValue(jobs.isPending, !!jobs.error, jobs.data?.length ?? 0)}
-          icon={<IconListChecks className="size-4" />}
-          accent
-        />
-        <StatCard
-          label="Paused"
-          to="/jobs"
-          search={{ paused: "true" }}
-          value={statValue(jobs.isPending, !!jobs.error, pausedJobs.length)}
-          icon={<IconGauge className="size-4" />}
-        />
-        <StatCard
-          label="Executions/s"
-          value={statValue(overview.isPending, !!overview.error, rateLabel)}
-          icon={<IconActivity className="size-4" />}
-        />
-        <StatCard
-          label="Runner occupancy"
-          detail={`${DEFAULT_RUNNER} · this node`}
-          to="/runners"
-          value={statValue(runners.isPending, !!runners.error, concurrencyLabel)}
-          icon={<IconGauge className="size-4" />}
-        />
-        <StatCard
-          label="Retry scheduled"
-          to="/executions"
-          search={{ status: "RETRY_WAITING", window: "all" }}
-          value={statValue(overview.isPending, !!overview.error, counts?.RETRY_WAITING ?? 0)}
-          icon={<IconClock className="size-4" />}
-        />
-        <StatCard
-          label="Nodes online"
-          value={statValue(nodes.isPending, !!nodes.error, `${onlineNodes}/${nodes.data?.length ?? 0}`)}
-          icon={<IconServer className="size-4" />}
-        />
+    <PageStack className="workspace-overview">
+      <StatGrid columns={4}>
+        <StatCard label="Execuções no período" value={partial && !finished ? "—" : finished ?? "—"} detail={history ? (history.hours === 1 ? "Última hora" : "Últimas " + history.hours + " horas") + (partial ? " · cobertura parcial" : "") : undefined} icon={<IconActivity className="size-4" />} />
+        <StatCard label="Taxa de sucesso" value={finished && history ? (history.succeeded / finished).toLocaleString("pt-BR", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"} detail={history ? history.succeeded.toLocaleString("pt-BR") + " concluídas" + (partial ? " · cobertura parcial" : "") : undefined} />
+        <StatCard label="Jobs ativos" to="/jobs" value={jobs.data ? (jobs.data.length - pausedJobs.length) + " / " + jobs.data.length : "—"} detail={jobs.data ? pausedJobs.length + (pausedJobs.length === 1 ? " agendamento pausado" : " agendamentos pausados") : undefined} icon={<IconListChecks className="size-4" />} />
+        <StatCard label="Ocupação do nó" to="/capacity"
+          value={slots ? <span className="workspace-occupancy" data-long={Math.max(slots.active, slots.max) >= 100_000}>
+            {slots.active} <span>/ {slots.max}</span>
+          </span> : "—"}
+          detail={capacity.data ? capacity.data.runners.length + (capacity.data.runners.length === 1 ? " runner · " : " runners · ") + (capacity.data.nodeId ?? "Identidade indisponível") : undefined}
+          icon={<IconGauge className="size-4" />} />
       </StatGrid>
-
-      <Panel title="Needs attention">
-        {!attentionLoaded && !failedRecent.error && <Spinner label="Checking" />}
-        {failedRecent.error && (
-          <ErrorState message={failedRecent.error.message} onRetry={() => failedRecent.refetch()} />
-        )}
-        {attentionEmpty && (
-          <div className="flex items-center gap-2.5 py-6">
-            <span className="size-2 shrink-0 rounded-full bg-good" />
-            <p className="text-sm font-medium">All clear — nothing needs attention right now.</p>
-          </div>
-        )}
-        {attentionLoaded && !attentionEmpty && (
-          <ul className="flex flex-col divide-y">
-            {failedRecent.data!.items.map((execution) => (
-              <AttentionRow
-                key={execution.executionId}
-                badge={<ExecutionStateBadge state="FAILED" />}
-                meta={relativeTime(execution.scheduledAt)}
-                to="/executions"
-                search={{ executionId: execution.executionId }}
-              >
-                {execution.jobKey} failed ·{" "}
-                <span className="font-mono text-xs">{shortId(execution.executionId)}</span>
-              </AttentionRow>
-            ))}
-            {pausedJobs.map((job) => (
-              <AttentionRow
-                key={job.jobKey}
-                badge={<JobPausedBadge paused />}
-                meta={job.schedule.type === "ON_DEMAND" ? "on demand" : "recurring"}
-                to="/jobs"
-                search={{ jobKey: job.jobKey }}
-              >
-                {job.jobKey} {pausedConsequence(job)}
-              </AttentionRow>
-            ))}
-            {staleNodes.map((node) => {
-              const status = nodeFreshness(node.lastHeartbeatAt);
-              return (
+      <section aria-label="Atividade e atenção" className="workspace-overview-activity">
+        <ActivityHistoryPanel />
+        <aside className="workspace-overview-context">
+        <Panel variant="plain" title="Precisa de atenção" action={attentionLoaded && failedTotal !== undefined ? <span>{failedTotal + pausedJobs.length}</span> : undefined}>
+          {!attentionLoaded && !attentionError && <Spinner label="Verificando" />}
+          {attentionError && (
+            <ErrorState compact={attentionLoaded} message={attentionError.message} onRetry={() => {
+              if (failedRecent.error) void failedRecent.refetch();
+              if (jobs.error) void jobs.refetch();
+            }} />
+          )}
+          {attentionEmpty && !attentionError && (
+            <div className="flex items-start gap-2.5 py-3">
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-good" aria-hidden />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Tudo em ordem</p>
+                <p className="text-xs leading-5 text-muted-foreground">Nenhuma ocorrência precisa de atenção neste momento.</p>
+              </div>
+            </div>
+          )}
+          {attentionLoaded && !attentionEmpty && (
+            <ul className="flex max-h-[356px] flex-col divide-y overflow-y-auto pr-1" aria-label="Ocorrências que precisam de atenção" tabIndex={0}>
+              {failedRecent.data!.items.map((execution) => (
                 <AttentionRow
-                  key={node.nodeId}
-                  badge={<StatusBadge tone={status.tone} label={status.label} />}
-                  meta={`last heartbeat ${relativeTime(node.lastHeartbeatAt)}`}
+                  key={execution.executionId}
+                  icon={<CircleAlert className="size-4 shrink-0 text-critical" aria-hidden />}
+                  description="Falha na última tentativa"
+                  to="/executions"
+                  search={{ executionId: execution.executionId }}
                 >
-                  <span className="font-mono text-xs">{node.nodeId}</span> stopped sending heartbeats
+                  {execution.context?.jobName ?? jobs.data?.find(job => job.jobKey === execution.jobKey)?.name ?? execution.jobKey}
                 </AttentionRow>
-              );
-            })}
-          </ul>
-        )}
-      </Panel>
+              ))}
+              {pausedJobs.slice(0, 5).map((job) => (
+                <AttentionRow
+                  key={job.jobKey}
+                  icon={<Pause className="size-4 shrink-0 text-warning" aria-hidden />}
+                  description={job.schedule.type === "ON_DEMAND" ? "Job pausado · sob demanda" : "Agendamento pausado"}
+                  to="/jobs"
+                  search={{ jobKey: job.jobKey }}
+                >
+                  {job.name}
+                </AttentionRow>
+              ))}
+            </ul>
+          )}
+          {failedTotal !== undefined && failedTotal > 5 && <ViewAllLink to="/executions" search={{ status: "FAILED", window: "all" }} label={`5 de ${failedTotal} falhas · Ver todas`} />}
+          {pausedJobs.length > 5 && <ViewAllLink to="/jobs" search={{ paused: "true" }} label={`5 de ${pausedJobs.length} pausados · Ver todos`} />}
+        </Panel>
+        <Panel variant="plain" title="Capacidade do nó" action={<ViewAllLink to="/capacity" label="Ver capacidade" />}>
+          {capacity.isPending && <Spinner />}
+          {capacity.error && <ErrorState message={capacity.error.message} onRetry={() => capacity.refetch()} />}
+          {capacity.data && <RunnerDistribution runners={capacity.data.runners} compact />}
+        </Panel>
+        </aside>
+      </section>
+      <RecentExecutions />
+      <details className="min-w-0" onToggle={event => setDiagnosticsOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer py-3 text-sm font-semibold">Diagnóstico operacional</summary>
+        {diagnosticsOpen && <div className="grid grid-cols-1 gap-5">
+        <Panel title="Atividade" description="Ritmo de execução e tarefas pendentes no cluster." variant="plain">
+          <Suspense fallback={<div className={`${CHART_HEIGHT} flex items-center justify-center`}><Spinner label="Carregando atividade" /></div>}>
+            <ExecutionActivityChart />
+          </Suspense>
+          <p className="pt-3 text-xs leading-5 text-muted-foreground">
+            Últimos 5 minutos nesta sessão do navegador. Execuções/s à esquerda; contagens do cluster à direita.
+          </p>
+        </Panel>
 
-      <Panel title="Activity">
-        <Suspense fallback={<div className={`${CHART_HEIGHT} flex items-center justify-center`}><Spinner label="Loading activity" /></div>}>
-          <ExecutionActivityChart />
-        </Suspense>
-        <p className="pt-2 text-xs text-muted-foreground">
-          Live session · executions per second on the left; queued, running and retry counts on the right.
-        </p>
-      </Panel>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <Panel title="Próximos disparos" className="lg:row-span-2" action={<ViewAllLink to="/jobs" label="Ver todos os jobs" />}>
+          {jobs.isPending && <Spinner label="Carregando" />}
+          {jobs.error && <ErrorState compact={!!jobs.data} message={jobs.error.message} onRetry={() => jobs.refetch()} />}
+          {jobs.data && nextUp.length === 0 && (
+            <EmptyState
+              title="Nenhum disparo agendado"
+              description="Jobs recorrentes ativos aparecem aqui, em ordem de próximo disparo."
+            />
+          )}
+          {nextUp.length > 0 && (
+            <ul className="@container flex flex-col divide-y">
+              {nextUp.map((job) => (
+                <li key={job.jobKey} className="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 py-3 first:pt-0 last:pb-0 @min-[20rem]:grid-cols-[minmax(0,1fr)_7.5rem]">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <Link
+                      to="/jobs"
+                      search={{ jobKey: job.jobKey }}
+                      className="text-sm font-medium leading-5 [overflow-wrap:anywhere] hover:text-primary hover:underline"
+                    >
+                      {job.name}
+                    </Link>
+                    {job.name !== job.jobKey && <span className="font-mono text-[11px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">{job.jobKey}</span>}
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+                    <IconClock className="size-3.5 shrink-0" aria-hidden />
+                    <TimeValue iso={job.nextFireAt} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
-          title="Throughput"
+          title="Execuções concluídas"
           action={
             <ToggleGroup
               type="single"
               size="sm"
+              aria-label="Período das execuções concluídas"
               value={window}
               onValueChange={(next) => next && setWindow(next)}
             >
@@ -296,75 +263,47 @@ export function OverviewPage() {
             </ToggleGroup>
           }
         >
-          {overview.isPending && <Spinner label="Loading" />}
-          {overview.error && <ErrorState message={overview.error.message} onRetry={() => overview.refetch()} />}
+          {overview.isPending && <Spinner label="Carregando" />}
+          {overview.error && <ErrorState compact={!!overview.data} message={overview.error.message} onRetry={() => overview.refetch()} />}
           {throughput && <BarBreakdown rows={throughputRows} />}
           {throughput && (
             <p className="pt-2 text-xs text-muted-foreground">
-              Terminal executions in the last {formatDuration(throughput.window)}.
+              Execuções finalizadas nos últimos {formatDuration(throughput.window)}.
             </p>
           )}
+          <DataFreshness className="mt-3" updatedAt={overview.dataUpdatedAt} isPlaceholderData={overview.isPlaceholderData} hasError={overview.isError} isPaused={overview.fetchStatus === "paused"} />
         </Panel>
 
-        <Panel title="Nodes">
-          {nodes.isPending && <Spinner label="Loading" />}
-          {nodes.error && <ErrorState message={nodes.error.message} onRetry={() => nodes.refetch()} />}
-          {nodes.data && nodes.data.length === 0 && <EmptyState title="No node heartbeats recorded yet" />}
+        <Panel title="Nós do cluster">
+          {nodes.isPending && <Spinner label="Carregando" />}
+          {nodes.error && <ErrorState compact={!!nodes.data} message={nodes.error.message} onRetry={() => nodes.refetch()} />}
+          {nodes.data && nodes.data.length === 0 && <EmptyState title="Nenhum sinal de vida registrado" />}
           {nodes.data && nodes.data.length > 0 && (
             <ul className="flex flex-col divide-y">
               {nodes.data.map((node) => {
-                const status = nodeFreshness(node.lastHeartbeatAt);
+                const status = nodeFreshness(node);
                 return (
-                  <li key={node.nodeId} className="flex items-center justify-between gap-3 py-2.5">
-                    <span className="truncate font-mono text-sm" title={node.nodeId}>
+                  <li key={node.nodeId} className="space-y-2.5 py-3 first:pt-0 last:pb-0">
+                    <span className="block font-mono text-xs leading-5 [overflow-wrap:anywhere]">
                       {node.nodeId}
                     </span>
-                    <div className="flex shrink-0 items-center gap-3">
+                    <div className="@container flex flex-wrap items-center gap-x-3 gap-y-2">
                       <EngineStateBadge state={node.state} />
-                      <span className="text-xs text-muted-foreground">
-                        {relativeTime(node.lastHeartbeatAt)}
-                      </span>
                       <StatusBadge tone={status.tone} label={status.label} live={status.tone === "good"} />
+                      <span className="w-full text-xs text-muted-foreground @min-[26rem]:w-auto">
+                        Sinal de vida <TimeValue iso={node.lastHeartbeatAt} />
+                      </span>
                     </div>
                   </li>
                 );
               })}
             </ul>
           )}
+          <DataFreshness className="mt-3" updatedAt={nodes.dataUpdatedAt} hasError={nodes.isError} isPaused={nodes.fetchStatus === "paused"} />
         </Panel>
       </div>
-
-      <Panel title="Up next" action={<ViewAllLink to="/jobs" label="View all" />}>
-        {jobs.isPending && <Spinner label="Loading" />}
-        {jobs.error && <ErrorState message={jobs.error.message} onRetry={() => jobs.refetch()} />}
-        {jobs.data && nextUp.length === 0 && (
-          <EmptyState
-            title="Nothing scheduled"
-            description="Recurring jobs that are not paused show up here, soonest first."
-          />
-        )}
-        {nextUp.length > 0 && (
-          <ul className="flex flex-col divide-y">
-            {nextUp.map((job) => (
-              <li key={job.jobKey} className="flex items-center justify-between gap-3 py-2.5">
-                <div className="flex min-w-0 flex-col">
-                  <Link
-                    to="/jobs"
-                    search={{ jobKey: job.jobKey }}
-                    className="truncate text-sm font-medium hover:text-primary hover:underline"
-                  >
-                    {job.jobKey}
-                  </Link>
-                  <span className="truncate text-xs text-muted-foreground">{job.name}</span>
-                </div>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                  {relativeTime(job.nextFireAt)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+        </div>}
+      </details>
     </PageStack>
   );
 }

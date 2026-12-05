@@ -19,7 +19,6 @@ import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.resource.ExecutionWindow;
 
 import static org.assertj.core.api.Assertions.assertThat;

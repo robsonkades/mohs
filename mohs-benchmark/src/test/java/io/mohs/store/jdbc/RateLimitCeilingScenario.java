@@ -22,11 +22,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.resource.RateLimit;
 import io.mohs.engine.EngineSettings;
 
@@ -55,10 +53,14 @@ class RateLimitCeilingScenario {
     private static final int LIMITED_SEED = 1_200;
     private static final int UNLIMITED_SEED = 1_200;
     private static final Duration OBSERVATION = Duration.ofSeconds(45);
-    /** The bucket's refill: one token every {@code window/max}. */
+    /**
+     * The bucket's refill: one token every {@code window/max}.
+     */
     private static final long TOKEN_PERIOD_NANOS = WINDOW.toNanos() / MAX;
 
-    /** The first delivery that broke the bucket's envelope; {@link #NONE} when none did. */
+    /**
+     * The first delivery that broke the bucket's envelope; {@link #NONE} when none did.
+     */
     private record OverDelivery(int k, long aheadNanos) {
         static final OverDelivery NONE = new OverDelivery(-1, -1);
     }
@@ -75,8 +77,8 @@ class RateLimitCeilingScenario {
             // retries(0) on both: the bucket ceiling is billed per DELIVERY, and a retry from a
             // reclaim would be one more delivery that did not come from the seed — noise in an
             // assertion that counts deliveries exactly
-            cluster.defineJob("limited", spec -> spec.rateLimit(LIMIT_NAME).retries(0));
-            cluster.defineJob("unlimited", spec -> spec.retries(0));
+            cluster.defineJob("limited", spec -> spec.withRateLimit(LIMIT_NAME).withRetries(0));
+            cluster.defineJob("unlimited", spec -> spec.withRetries(0));
 
             for (int i = 0; i < NODES; i++) {
                 cluster.addNode(settings(), List.of());
@@ -89,8 +91,10 @@ class RateLimitCeilingScenario {
 
             long startedAt = System.nanoTime();
             cluster.startAll();
-            ScenarioCluster.awaitUntil(OBSERVATION, () -> unlimitedStarts.size() >= UNLIMITED_SEED
-                    && limitedStarts.size() >= LIMITED_SEED);
+            ScenarioCluster.awaitUntil(
+                    OBSERVATION, () -> unlimitedStarts.size() >= UNLIMITED_SEED
+                            && limitedStarts.size() >= LIMITED_SEED
+            );
             long observedNanos = System.nanoTime() - startedAt;
 
             // sorted(): reading the clock and adding to the list are not atomic, so with ~192
@@ -110,12 +114,16 @@ class RateLimitCeilingScenario {
             // once could spread those 300 executions across the window and still fit the per-k
             // envelope. The total within the window has no such escape.
             assertThat(limited.size())
-                    .as("aggregate over-delivery: %d deliveries in %.1fs, the bucket authorises at most %.0f",
-                            limited.size(), observedNanos / 1e9, nominalDeliveries(observedNanos))
+                    .as(
+                            "aggregate over-delivery: %d deliveries in %.1fs, the bucket authorises at most %.0f",
+                            limited.size(), observedNanos / 1e9, nominalDeliveries(observedNanos)
+                    )
                     .isLessThanOrEqualTo((int) Math.ceil(nominalDeliveries(observedNanos)));
             assertThat(overDelivery)
-                    .as("over-delivery: the %dth limited execution started %.3fs ahead of the token envelope",
-                            overDelivery.k(), overDelivery.aheadNanos() / 1e9)
+                    .as(
+                            "over-delivery: the %dth limited execution started %.3fs ahead of the token envelope",
+                            overDelivery.k(), overDelivery.aheadNanos() / 1e9
+                    )
                     .isEqualTo(OverDelivery.NONE);
             assertThat(unlimited)
                     .as("the unlimited job must drain completely — it shares the claim rounds with a saturated limit")
@@ -146,31 +154,45 @@ class RateLimitCeilingScenario {
         return OverDelivery.NONE;
     }
 
-    /** Quantas entregas o bucket autoriza na janela observada: a capacidade inicial mais o refill. */
+    /**
+     * Quantas entregas o bucket autoriza na janela observada: a capacidade inicial mais o refill.
+     */
     private static double nominalDeliveries(long observedNanos) {
         return (double) observedNanos / TOKEN_PERIOD_NANOS + MAX;
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25), Duration.ofMillis(200), 64, 64, 3,
-                Duration.ofSeconds(30), Duration.ofSeconds(15), null, Duration.ofSeconds(60));
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                64,
+                64,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(long observedNanos, int limited, int unlimited, long unlimitedDrainNanos,
             OverDelivery overDelivery) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === S7 — rate limit ceiling (%d nodes, max=%d per %s) ===
-                observation window   : %.1fs
-                limited delivered    : %d of %d seeded
-                unlimited delivered  : %d of %d seeded
-                unlimited full drain : %s
-                nominal for window   : %.0f (capacity %d + refill)
-                over-delivery        : %s
-                """, NODES, MAX, WINDOW, observedNanos / 1e9, limited, LIMITED_SEED, unlimited, UNLIMITED_SEED,
+                        === S7 — rate limit ceiling (%d nodes, max=%d per %s) ===
+                        observation window   : %.1fs
+                        limited delivered    : %d of %d seeded
+                        unlimited delivered  : %d of %d seeded
+                        unlimited full drain : %s
+                        nominal for window   : %.0f (capacity %d + refill)
+                        over-delivery        : %s
+                        """, NODES, MAX, WINDOW, observedNanos / 1e9, limited, LIMITED_SEED, unlimited, UNLIMITED_SEED,
                 unlimitedDrainNanos < 0 ? "NOT REACHED" : "%.1fs".formatted(unlimitedDrainNanos / 1e9),
                 nominalDeliveries(observedNanos), MAX,
                 overDelivery.equals(OverDelivery.NONE) ? "none"
-                        : "at k=%d, %.3fs early".formatted(overDelivery.k(), overDelivery.aheadNanos() / 1e9));
+                        : "at k=%d, %.3fs early".formatted(overDelivery.k(), overDelivery.aheadNanos() / 1e9)
+        );
     }
 }

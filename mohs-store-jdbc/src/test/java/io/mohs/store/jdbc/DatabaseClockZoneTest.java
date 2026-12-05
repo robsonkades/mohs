@@ -21,7 +21,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.TimeZone;
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -29,7 +28,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
-
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
@@ -72,7 +72,9 @@ class DatabaseClockZoneTest {
      * and a green test over a live defect.
      */
     private static final Duration DATABASE_AHEAD_BY = Duration.ofSeconds(30);
-    /** Generous next to a container's round trip, and far from both zero and the three hours it catches. */
+    /**
+     * Generous next to a container's round trip, and far from both zero and the three hours it catches.
+     */
     private static final Duration TOLERANCE = Duration.ofSeconds(5);
 
     @Test
@@ -100,6 +102,8 @@ class DatabaseClockZoneTest {
         h2.setURL("jdbc:h2:mem:clock-zone-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         h2.setUser("sa");
         h2.setPassword("");
+        new ResourceDatabasePopulator(
+                new ClassPathResource("schema-h2.sql")).execute(h2);
         return h2;
     }
 
@@ -108,7 +112,13 @@ class DatabaseClockZoneTest {
         TimeZone.setDefault(THREE_HOURS_FROM_UTC);
         try {
             Clock appClock = new MutableClock(Instant.now().minus(DATABASE_AHEAD_BY), ZoneOffset.UTC);
-            DatabaseClock clock = new DatabaseClock(dataSource, SKEW_WARN_THRESHOLD, delegate, ZoneOffset.UTC, appClock);
+            DatabaseClock clock = new DatabaseClock(
+                    dataSource,
+                    SKEW_WARN_THRESHOLD,
+                    delegate,
+                    ZoneOffset.UTC,
+                    appClock
+            );
 
             clock.sync();
 
