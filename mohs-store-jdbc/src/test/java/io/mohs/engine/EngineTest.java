@@ -1183,14 +1183,8 @@ class EngineTest {
         )).containsExactly(1, 1);
     }
 
-    /**
-     * The window as a second line of defence: a newborn job (outside the snapshot) with a CLOSED window
-     * does not run — {@code admitFor} blocks it and returns it to the queue with the SAME attempt. It is
-     * the only guard between the queue and the window when the pre-claim filter does not know the job (or
-     * was discarded in {@code MAX_INADMISSIBLE_FILTER}'s degraded mode).
-     */
     @Test
-    void aJobBornAfterTheSnapshotInsideAClosedWindowIsRequeuedNotDispatched() throws Exception {
+    void aWindowClosingAfterClaimReturnsWorkToTheQueueAtTheSameAttempt() throws Exception {
         jobStore.upsert(JobDefinition.of(
                 "night-batch",
                 new OnDemandSpec(),
@@ -1201,19 +1195,25 @@ class EngineTest {
         recordAndOffer("01991337-0000-7000-8000-00000000001c", "night-batch", "hello", NOW.minusSeconds(1));
         AtomicBoolean handlerRan = new AtomicBoolean();
         handlerRegistry.register(JobKey.of("night-batch"), (payload, ctx) -> handlerRan.set(true), Object.class);
-        JobStore alwaysBlind = mock(JobStore.class, delegatesTo(jobStore));
-        // ALWAYS blind: every round exercises the heal path — the guard's worst case
-        doAnswer(_ -> Stream.<StoredJob>empty()).when(alwaysBlind).findAll();
-        ExecutionWindowRegistry closedWindow = new ExecutionWindowRegistry(
-                List.of(new ExecutionWindow("night", List.of(_ -> true))));
-        CountingNodeStore counting = new CountingNodeStore(nodeStore, new CountDownLatch(3));
+        // The work is eligible during candidate selection. Its lease closes the window at admission.
+        var night = ExecutionWindow.named("night").exclude(_ -> leaseCount() > 0).build();
+        var windows = new ExecutionWindowRegistry(List.of(night));
+        CountDownLatch requeued = new CountDownLatch(1);
+        WorkQueue observedQueue = mock(WorkQueue.class, delegatesTo(workQueue));
+        doAnswer(invocation -> {
+            int count = workQueue.requeue(invocation.getArgument(0));
+            if (count > 0) {
+                requeued.countDown();
+            }
+            return count;
+        }).when(observedQueue).requeue(any());
         Engine engine = assembleEngine(
-                alwaysBlind,
-                workQueue,
+                jobStore,
+                observedQueue,
                 leaseStore,
                 historyStore,
-                counting,
-                closedWindow,
+                nodeStore,
+                windows,
                 List.of(),
                 defaultRunnerRegistry(),
                 new EngineSettings(
@@ -1232,21 +1232,21 @@ class EngineTest {
 
         engine.start();
         try {
-            assertThat(counting.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(handlerRan.get()).isFalse();
-            assertThat(leaseCount()).isZero();
-            assertThat(readyCount()).isEqualTo(1);
-            assertThat(rawJdbcTemplate.queryForObject(
-                    "SELECT attempt FROM mohs_work WHERE work_state = 'READY'",
-                    Integer.class
-            )).isEqualTo(1);
-            assertThat(rawJdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(last_attempt_number), 0) FROM mohs_execution",
-                    Integer.class
-            )).isZero();
+            assertThat(requeued.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
             engine.stop(Duration.ofSeconds(5));
         }
+        assertThat(handlerRan.get()).isFalse();
+        assertThat(leaseCount()).isZero();
+        assertThat(readyCount()).isEqualTo(1);
+        assertThat(rawJdbcTemplate.queryForObject(
+                "SELECT attempt FROM mohs_work WHERE work_state = 'READY'",
+                Integer.class
+        )).isEqualTo(1);
+        assertThat(rawJdbcTemplate.queryForObject(
+                "SELECT COALESCE(SUM(last_attempt_number), 0) FROM mohs_execution",
+                Integer.class
+        )).isZero();
     }
 
     @Test
