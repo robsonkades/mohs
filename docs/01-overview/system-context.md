@@ -7,7 +7,7 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
 Mohs has no process of its own. It runs **inside** the host application's JVM, on the host's
 `DataSource`, on the host's web server. Each node has a platform thread named `mohs-engine-loop`, bounded job runners,
 completion flushing and event publication. The optional REST stream adds its own
-snapshot scheduler. See the [thread inventory](../04-engineering/concurrency.md#thread-inventory).
+snapshot scheduler. See [how the engine coordinates local work](../04-engineering/concurrency.md#local-ownership).
 
 ```mermaid
 flowchart TB
@@ -45,7 +45,7 @@ flowchart TB
 | **Application developer** | `@MohsJob` methods, the `Mohs` facade, `ExecutionListener`/`ExecutionInterceptor` beans | The primary user. Never touches the engine or the store packages — the reactor enforces it: `mohs-api` has neither on its compile classpath. |
 | **Operator / SRE** | REST v1 and the `/mohs-ui` dashboard | Pause/resume jobs, cancel and retry executions, adjust rate limits, inspect nodes and runners. |
 | **Another internal service** | `POST /jobs/{jobKey}/schedule` with an optional `Idempotency-Key` | Fire-and-forget invocation of an on-demand job. |
-| **The engine itself** | Writes with `actor = "scheduler"` | A reserved actor name; `ScheduleCommand.as` and `HeaderActorResolver` both reject it so a manual schedule can never impersonate a trigger. |
+| **The engine itself** | Creates SCHEDULED executions with a trigger revision | Actor is audit data. The persisted origin/revision, not an actor string, controls recurring rearm. |
 
 ## External systems
 

@@ -29,7 +29,9 @@ import java.time.Duration;
  */
 public interface SyncableClock {
 
-    /** Samples the external source; implementations preserve monotonic returned instants when correcting the offset. */
+    /**
+     * Samples the external source; implementations preserve monotonic returned instants when correcting the offset.
+     */
     void sync();
 
     /**

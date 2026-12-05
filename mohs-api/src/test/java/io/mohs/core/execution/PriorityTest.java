@@ -39,7 +39,9 @@ class PriorityTest {
         assertThat(Priority.LOW.value()).isLessThan(Priority.BACKGROUND.value());
     }
 
-    /** Every persisted weight resolves back — a guard against drift between the declared weights and the JDBC boundary's lookup. */
+    /**
+     * Every persisted weight resolves back — a guard against drift between the declared weights and the JDBC boundary's lookup.
+     */
     @Test
     void fromValueRoundTripsEveryConstant() {
         for (Priority priority : Priority.values()) {

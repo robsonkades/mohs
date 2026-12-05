@@ -25,15 +25,15 @@ import io.mohs.core.resource.RateLimit;
  * domain's is what would let a too-short {@code window} cross the API and bring down the claim
  * round. Here the failure is a 422 in the client's face; at boot it is a startup error.
  *
- * @param max the maximum permitted count
+ * @param max    the maximum permitted count
  * @param window the positive window over which the rate is limited
  */
 public record RateLimitPatchRequest(int max, Duration window) {
 
     /**
-     * Creates a {@code RateLimitPatchRequest} with the supplied values.
+     * Requires a positive capacity and a positive window representable in whole microseconds.
      *
-     * @param max the maximum permitted count
+     * @param max    the maximum permitted count
      * @param window the positive window over which the rate is limited
      */
     public RateLimitPatchRequest {

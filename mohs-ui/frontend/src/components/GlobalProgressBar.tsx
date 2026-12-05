@@ -17,7 +17,7 @@ export function GlobalProgressBar() {
         (active ? "opacity-100" : "pointer-events-none opacity-0")
       }
       role="status"
-      aria-label={active ? "Loading" : undefined}
+      aria-label={active ? "Carregando" : undefined}
     >
       <div className="progress-bar-fill" />
     </div>

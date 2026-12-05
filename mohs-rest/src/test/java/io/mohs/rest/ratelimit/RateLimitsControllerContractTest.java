@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -27,7 +28,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.resource.RateLimit;
@@ -96,7 +96,10 @@ class RateLimitsControllerContractTest {
     @Test
     void patchAdjustsTheLimitAndCarriesTheBootReversionNotice() throws Exception {
         when(mohs.adjustRateLimit(eq("smtp"), eq(250), any()))
-                .thenReturn(Optional.of(new RateLimitSnapshot(new RateLimit("smtp", 250, Duration.ofSeconds(30)), 250)));
+                .thenReturn(Optional.of(new RateLimitSnapshot(
+                        new RateLimit("smtp", 250, Duration.ofSeconds(30)),
+                        250
+                )));
 
         mockMvc.perform(patch(ApiPaths.V1 + "/rate-limits/smtp")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -106,7 +109,9 @@ class RateLimitsControllerContractTest {
                 .andExpect(jsonPath("$.notice").value(RuntimePatchResponse.BOOT_REVERSION_NOTICE));
     }
 
-    /** Declaring a limit is an act of boot: a PATCH on a nonexistent name is a 404 that teaches where to declare it, never implicit creation. */
+    /**
+     * Declaring a limit is an act of boot: a PATCH on a nonexistent name is a 404 that teaches where to declare it, never implicit creation.
+     */
     @Test
     void patchOnAnUnknownRateLimitIs404() throws Exception {
         when(mohs.adjustRateLimit(eq("ghost"), eq(10), any())).thenReturn(Optional.empty());
@@ -116,10 +121,12 @@ class RateLimitsControllerContractTest {
                         .content("{\"max\":10,\"window\":\"PT1M\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Rate limit not found"))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("mohs.rate-limits.<name>.max")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("mohs.rate-limits.<name>.max")));
     }
 
-    /** An actor is non-negotiable on a mutation — the declared header reaches the resolver before the write. */
+    /**
+     * An actor is non-negotiable on a mutation — the declared header reaches the resolver before the write.
+     */
     @Test
     void patchResolvesTheActorBeforeMutating() throws Exception {
         when(mohs.adjustRateLimit(eq("smtp"), eq(10), any()))

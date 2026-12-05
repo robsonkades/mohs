@@ -45,7 +45,9 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
  */
 public final class MohsExecutors {
 
-    /** The same default as {@code mohs.lifecycle.shutdown.grace-period} — not an arbitrary number chosen separately. */
+    /**
+     * The same default as {@code mohs.lifecycle.shutdown.grace-period} — not an arbitrary number chosen separately.
+     */
     private static final int AWAIT_TERMINATION_SECONDS = 30;
 
     private MohsExecutors() {
@@ -64,7 +66,7 @@ public final class MohsExecutors {
      * it, the same reason {@link #cpuBoundExecutor} and {@link #scheduler} return their concrete
      * types.
      *
-     * @param namePrefix the prefix of worker thread names
+     * @param namePrefix       the prefix of worker thread names
      * @param concurrencyLimit the maximum concurrent tasks
      * @return the configured executor using bounded virtual-thread concurrency
      */
@@ -92,14 +94,18 @@ public final class MohsExecutors {
      * comes from {@code InitializingBean#afterPropertiesSet}). From here on the lifecycle belongs to
      * the caller: this factory does not shut down what it creates.
      *
-     * @param namePrefix the prefix of worker thread names
-     * @param coreSize the number of core CPU worker threads
-     * @param maxSize the maximum CPU worker thread count
+     * @param namePrefix    the prefix of worker thread names
+     * @param coreSize      the number of core CPU worker threads
+     * @param maxSize       the maximum CPU worker thread count
      * @param queueCapacity the capacity of the CPU runner waiting queue
-     * @param keepAlive how long excess CPU workers may remain idle
+     * @param keepAlive     how long excess CPU workers may remain idle
      * @return the initialized executor with bounded platform threads and queue
      */
-    public static ThreadPoolTaskExecutor cpuBoundExecutor(String namePrefix, int coreSize, int maxSize, int queueCapacity, Duration keepAlive) {
+    public static ThreadPoolTaskExecutor cpuBoundExecutor(String namePrefix,
+            int coreSize,
+            int maxSize,
+            int queueCapacity,
+            Duration keepAlive) {
         requireNotBlank(namePrefix, "namePrefix");
         if (coreSize < 1) {
             throw new IllegalArgumentException("coreSize must be at least 1");
@@ -143,7 +149,7 @@ public final class MohsExecutors {
      * in the Javadoc).
      *
      * @param namePrefix the prefix of worker thread names
-     * @param poolSize the number of scheduler threads
+     * @param poolSize   the number of scheduler threads
      * @return the initialized dedicated task scheduler
      */
     public static ThreadPoolTaskScheduler scheduler(String namePrefix, int poolSize) {
@@ -167,7 +173,9 @@ public final class MohsExecutors {
         return namePrefix.endsWith("-") ? namePrefix : namePrefix + "-";
     }
 
-    /** The same check as {@code io.mohs.core.resource.Fields#requireNotBlank}, deliberately not reused from there: a different package, and not worth exposing as public API for this (the same reasoning already recorded on that class). */
+    /**
+     * The same check as {@code io.mohs.core.resource.Fields#requireNotBlank}, deliberately not reused from there: a different package, and not worth exposing as public API for this (the same reasoning already recorded on that class).
+     */
     private static void requireNotBlank(String value, String field) {
         Objects.requireNonNull(value, field);
         if (value.isBlank()) {

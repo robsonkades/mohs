@@ -20,11 +20,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.engine.EngineSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,9 +76,13 @@ class BurstAbsorptionScenario {
     private static final Duration WAVE_INTERVAL = Duration.ofSeconds(1);
     private static final int NODES = 3;
 
-    /** The release criterion: the age of the oldest queued entry back under 5s… */
+    /**
+     * The release criterion: the age of the oldest queued entry back under 5s…
+     */
     private static final Duration RECOVERY_TARGET = Duration.ofSeconds(5);
-    /** …within 60s of the last wave. */
+    /**
+     * …within 60s of the last wave.
+     */
     private static final Duration RECOVERY_BUDGET = Duration.ofSeconds(60);
 
     private static final Duration SAMPLE_INTERVAL = Duration.ofSeconds(1);
@@ -98,7 +100,7 @@ class BurstAbsorptionScenario {
         try (ScenarioCluster cluster = new ScenarioCluster(dataSource, clock, backend.delegate())) {
             // retries(0): a retry would re-enter the same queue and inflate the very backlog being
             // measured, turning a dispatch hiccup into an arrival rate the scenario never applied
-            cluster.defineJob("burst", spec -> spec.retries(0));
+            cluster.defineJob("burst", spec -> spec.withRetries(0));
             for (int i = 0; i < NODES; i++) {
                 cluster.addNode(settings(), List.of());
             }
@@ -119,9 +121,11 @@ class BurstAbsorptionScenario {
                     .as("a burst is arrival rate, not failure — nothing here may end FAILED")
                     .isZero();
             assertThat(recovery.recovered())
-                    .as("the oldest queued entry must be younger than %s within %s of the burst ending; "
-                            + "last sample was %s behind with %d still queued",
-                            RECOVERY_TARGET, RECOVERY_BUDGET, recovery.last().oldestAge(), recovery.last().queued())
+                    .as(
+                            "the oldest queued entry must be younger than %s within %s of the burst ending; "
+                                    + "last sample was %s behind with %d still queued",
+                            RECOVERY_TARGET, RECOVERY_BUDGET, recovery.last().oldestAge(), recovery.last().queued()
+                    )
                     .isTrue();
         }
     }
@@ -133,16 +137,20 @@ class BurstAbsorptionScenario {
      */
     private static Recovery awaitRecovery(ScenarioCluster cluster, long burstEndedNanos) {
         List<Sample> samples = new ArrayList<>();
-        boolean recovered = ScenarioCluster.awaitUntil(RECOVERY_BUDGET, () -> {
-            Sample sample = sampleOf(cluster, burstEndedNanos);
-            samples.add(sample);
-            sleep(SAMPLE_INTERVAL);
-            return sample.oldestAge().compareTo(RECOVERY_TARGET) < 0;
-        });
+        boolean recovered = ScenarioCluster.awaitUntil(
+                RECOVERY_BUDGET, () -> {
+                    Sample sample = sampleOf(cluster, burstEndedNanos);
+                    samples.add(sample);
+                    sleep(SAMPLE_INTERVAL);
+                    return sample.oldestAge().compareTo(RECOVERY_TARGET) < 0;
+                }
+        );
         return new Recovery(recovered, List.copyOf(samples));
     }
 
-    /** What the catch-up phase produced: the verdict and the trace behind it. */
+    /**
+     * What the catch-up phase produced: the verdict and the trace behind it.
+     */
     private record Recovery(boolean recovered, List<Sample> samples) {
 
         /**
@@ -171,11 +179,15 @@ class BurstAbsorptionScenario {
     }
 
     private static Sample sampleOf(ScenarioCluster cluster, long sinceNanos) {
-        return new Sample(Duration.ofNanos(System.nanoTime() - sinceNanos), cluster.countReady(),
-                cluster.oldestQueuedAge());
+        return new Sample(
+                Duration.ofNanos(System.nanoTime() - sinceNanos), cluster.countReady(),
+                cluster.oldestQueuedAge()
+        );
     }
 
-    /** One observation: when it was taken, how deep the queue was, and how far behind its head had fallen. */
+    /**
+     * One observation: when it was taken, how deep the queue was, and how far behind its head had fallen.
+     */
     private record Sample(Duration at, int queued, Duration oldestAge) {
     }
 
@@ -194,8 +206,18 @@ class BurstAbsorptionScenario {
      * measure the sleep rather than the claim.
      */
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25), Duration.ofMillis(200), 64, 32, 3,
-                Duration.ofSeconds(30), Duration.ofSeconds(15), null, Duration.ofSeconds(60));
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                64,
+                32,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(int burst, List<Sample> duringBurst, Recovery recovery, int invocations, int succeeded,
@@ -204,17 +226,19 @@ class BurstAbsorptionScenario {
         appendPhase(trace, "burst", duringBurst);
         appendPhase(trace, "recovery", recovery.samples());
         Sample last = recovery.last();
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === Burst absorption (S3) — %d enqueues over %d waves, %d nodes ===
-                %s
-                oldest at the end    : %s (target < %s)
-                still queued         : %d
-                handler invocations  : %d
-                terminal SUCCEEDED   : %d
-                terminal FAILED      : %d
-                """, burst, WAVES, NODES, trace, last.oldestAge(), RECOVERY_TARGET, last.queued(),
-                invocations, succeeded, failed);
+                        === Burst absorption (S3) — %d enqueues over %d waves, %d nodes ===
+                        %s
+                        oldest at the end    : %s (target < %s)
+                        still queued         : %d
+                        handler invocations  : %d
+                        terminal SUCCEEDED   : %d
+                        terminal FAILED      : %d
+                        """, burst, WAVES, NODES, trace, last.oldestAge(), RECOVERY_TARGET, last.queued(),
+                invocations, succeeded, failed
+        );
     }
 
     private static void appendPhase(StringBuilder trace, String phase, List<Sample> samples) {

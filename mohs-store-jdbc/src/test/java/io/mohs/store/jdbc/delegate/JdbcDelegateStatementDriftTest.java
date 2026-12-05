@@ -49,10 +49,14 @@ class JdbcDelegateStatementDriftTest {
     private static final List<JdbcDelegate> DELEGATES = List.of(
             new H2JdbcDelegate(), new PostgresJdbcDelegate(), new MySqlJdbcDelegate(), new SqlServerJdbcDelegate());
 
-    /** A named parameter as {@code NamedParameterJdbcTemplate} parses it. */
+    /**
+     * A named parameter as {@code NamedParameterJdbcTemplate} parses it.
+     */
     private static final Pattern NAMED_PARAMETER = Pattern.compile(":([a-zA-Z][a-zA-Z0-9_]*)");
 
-    /** The filters {@code JdbcHistoryStore#findPage} assembles — the caller's half of the page statement. */
+    /**
+     * The filters {@code JdbcHistoryStore#findPage} assembles — the caller's half of the page statement.
+     */
     private static final String SAMPLE_WHERE = "WHERE e.job_key = :jobKey AND e.execution_id < :cursor\n";
 
     /**
@@ -71,9 +75,11 @@ class JdbcDelegateStatementDriftTest {
             String sql = delegate.pruneTerminalExecutionsBefore();
             // Everything after the subquery's LIMIT is the outer WHERE's tail — the guard lives there.
             assertThat(sql.substring(sql.indexOf("LIMIT :limit")))
-                    .as("%s lost the OUTER terminal guard — only the outer predicate is re-evaluated under the row lock",
-                            delegate.getClass().getSimpleName())
-                    .contains("state IN");
+                    .as(
+                            "%s lost the OUTER terminal guard — only the outer predicate is re-evaluated under the row lock",
+                            delegate.getClass().getSimpleName()
+                    )
+                    .contains("state IN", "finished_at < :cutoff");
         }
     }
 
@@ -86,9 +92,11 @@ class JdbcDelegateStatementDriftTest {
             for (JdbcDelegate delegate : DELEGATES.subList(1, DELEGATES.size())) {
                 Set<String> actual = parametersOf(statement.textFrom(delegate));
                 if (!actual.equals(expected)) {
-                    drift.add("%s: %s binds %s, %s binds %s".formatted(statement.name(),
+                    drift.add("%s: %s binds %s, %s binds %s".formatted(
+                            statement.name(),
                             reference.getClass().getSimpleName(), expected,
-                            delegate.getClass().getSimpleName(), actual));
+                            delegate.getClass().getSimpleName(), actual
+                    ));
                 }
             }
         }
@@ -114,7 +122,9 @@ class JdbcDelegateStatementDriftTest {
         assertThat(empty).as("a delegate answered a statement with blank SQL").isEmpty();
     }
 
-    /** One statement of the interface, already bound to the arguments that make it callable. */
+    /**
+     * One statement of the interface, already bound to the arguments that make it callable.
+     */
     private record Statement(String name, Object[] arguments, Method method) {
 
         String textFrom(JdbcDelegate delegate) {
@@ -142,10 +152,10 @@ class JdbcDelegateStatementDriftTest {
                 case 1 -> {
                     Class<?> parameter = method.getParameterTypes()[0];
                     if (parameter == String.class) {
-                        statements.add(new Statement(method.getName(), new Object[] { SAMPLE_WHERE }, method));
+                        statements.add(new Statement(method.getName(), new Object[]{SAMPLE_WHERE}, method));
                     } else if (parameter == boolean.class) {
-                        statements.add(new Statement(method.getName() + "(true)", new Object[] { true }, method));
-                        statements.add(new Statement(method.getName() + "(false)", new Object[] { false }, method));
+                        statements.add(new Statement(method.getName() + "(true)", new Object[]{true}, method));
+                        statements.add(new Statement(method.getName() + "(false)", new Object[]{false}, method));
                     } else {
                         throw new IllegalStateException("no representative argument for " + method
                                 + " — add one, or this statement escapes the drift guard");
@@ -171,34 +181,15 @@ class JdbcDelegateStatementDriftTest {
         return parameters;
     }
 
-    /**
-     * The invariant a static initialiser used to hold while the filtered claim was derived from the
-     * unfiltered one by {@code replace}: the filter cannot silently disappear.
-     *
-     * <p>Both variants are written out in full now, so the drift is no longer a broken anchor but an
-     * edit applied to one and not the other — which the cross-delegate check above cannot see, since it
-     * compares a statement against its peers rather than against its own sibling. Postgres runs the
-     * whole claim as one statement, SQL Server the queue half of it, and both reach this through their
-     * two constants instead.
-     */
     @Test
-    void theFilteredClaimNeverLosesItsInadmissiblePredicate() {
-        for (JdbcDelegate delegate : DELEGATES) {
-            assertThat(parametersOf(delegate.readyCandidatesFiltered()))
-                    .as("%s#readyCandidatesFiltered lost the predicate that excludes inadmissible jobs — "
-                            + "the claim would hand back work admission control had already refused",
-                            delegate.getClass().getSimpleName())
-                    .contains("inadmissible");
-            assertThat(parametersOf(delegate.readyCandidates()))
-                    .as("%s#readyCandidates binds :inadmissible, but a NOT IN over an empty list does not "
-                            + "expand — that is the whole reason the two statements are separate",
-                            delegate.getClass().getSimpleName())
-                    .doesNotContain("inadmissible");
+    void acquisitionOnlyVisitsAdmittedIdentitiesAndCandidateFilteringRemainsOptional() {
+        for (var delegate : DELEGATES) {
+            assertThat(parametersOf(delegate.admissionCandidates(true))).contains("candidateJobs");
+            assertThat(parametersOf(delegate.admissionCandidates(false))).doesNotContain("candidateJobs");
+            assertThat(parametersOf(delegate.readyCandidates())).contains("ids");
         }
-        assertThat(parametersOf(PostgresJdbcDelegate.CLAIM_READY_FILTERED)).contains("inadmissible");
-        assertThat(parametersOf(PostgresJdbcDelegate.CLAIM_READY)).doesNotContain("inadmissible");
-        assertThat(parametersOf(SqlServerJdbcDelegate.CLAIM_READY_FILTERED)).contains("inadmissible");
-        assertThat(parametersOf(SqlServerJdbcDelegate.CLAIM_READY)).doesNotContain("inadmissible");
+        assertThat(parametersOf(PostgresJdbcDelegate.CLAIM_READY)).contains("ids");
+        assertThat(parametersOf(SqlServerJdbcDelegate.CLAIM_READY)).contains("ids");
     }
 
     /**
@@ -209,12 +200,14 @@ class JdbcDelegateStatementDriftTest {
     @Test
     void aFoldedClaimBindsWhatThePickItReplacesBinds() {
         SqlServerJdbcDelegate sqlServer = new SqlServerJdbcDelegate();
-        assertThat(parametersOf(SqlServerJdbcDelegate.CLAIM_READY)).isEqualTo(parametersOf(sqlServer.readyCandidates()));
-        assertThat(parametersOf(SqlServerJdbcDelegate.CLAIM_READY_FILTERED)).isEqualTo(parametersOf(sqlServer.readyCandidatesFiltered()));
-        // Postgres folds the lease insert too, so its fold binds the pick's parameters plus the lease's
+        var expected = new LinkedHashSet<>(parametersOf(sqlServer.readyCandidates()));
+        expected.addAll(Set.of("nodeId", "claimToken", "grantedAt"));
+        assertThat(parametersOf(SqlServerJdbcDelegate.CLAIM_READY)).isEqualTo(expected);
+        // Both folds also carry the ownership update's parameters.
         PostgresJdbcDelegate postgres = new PostgresJdbcDelegate();
-        assertThat(parametersOf(PostgresJdbcDelegate.CLAIM_READY)).containsAll(parametersOf(postgres.readyCandidates()));
-        assertThat(parametersOf(PostgresJdbcDelegate.CLAIM_READY_FILTERED)).containsAll(parametersOf(postgres.readyCandidatesFiltered()));
+        var postgresExpected = new LinkedHashSet<>(parametersOf(postgres.readyCandidates()));
+        postgresExpected.addAll(Set.of("nodeId", "claimToken", "grantedAt"));
+        assertThat(parametersOf(PostgresJdbcDelegate.CLAIM_READY)).isEqualTo(postgresExpected);
     }
 
 }

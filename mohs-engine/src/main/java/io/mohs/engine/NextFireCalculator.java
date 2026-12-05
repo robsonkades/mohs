@@ -23,7 +23,6 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.OnDemandSpec;
@@ -66,11 +65,11 @@ public final class NextFireCalculator {
     /**
      * The next firing strictly after {@code reference}. Empty only for an {@link OnDemandSpec}.
      *
-     * @param schedule the firing schedule to evaluate
+     * @param schedule  the firing schedule to evaluate
      * @param reference the exclusive lower bound for the next firing
      * @return the next firing instant, or empty for an on-demand schedule
      * @throws IllegalArgumentException if the cron expression never fires (30 February, say) —
-     *         syntactically valid, but unrealisable
+     *                                  syntactically valid, but unrealisable
      */
     public Optional<Instant> nextFireAfter(Schedule schedule, Instant reference) {
         return switch (schedule) {
@@ -120,7 +119,9 @@ public final class NextFireCalculator {
         return next.toInstant();
     }
 
-    /** The compiled expression, with the cache respecting {@link #MAX_CACHED_EXPRESSIONS}'s ceiling — see its Javadoc. */
+    /**
+     * The compiled expression, with the cache respecting {@link #MAX_CACHED_EXPRESSIONS}'s ceiling — see its Javadoc.
+     */
     private CronExpression parsedCron(String expression) {
         if (cronCache.size() >= MAX_CACHED_EXPRESSIONS) {
             cronCache.clear();

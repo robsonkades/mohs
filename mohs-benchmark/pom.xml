@@ -19,7 +19,29 @@
         <skipPublishing>true</skipPublishing>
     </properties>
 
+    <profiles>
+        <profile>
+            <id>job-metadata-performance</id>
+            <activation><property><name>mohs.metadata.jvmArgs</name></property></activation>
+            <build><plugins><plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration><argLine>${mohs.metadata.jvmArgs}</argLine></configuration>
+            </plugin></plugins></build>
+        </profile>
+    </profiles>
+
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.robsonkades</groupId>
+            <artifactId>mohs-spring-boot-starter</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.github.robsonkades</groupId>
             <artifactId>mohs-store-jdbc</artifactId>

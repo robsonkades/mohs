@@ -18,39 +18,133 @@ package io.mohs.test;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.CronSpec;
+import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.StoredJob;
+import io.mohs.engine.CatalogStore.Conflict;
+import io.mohs.engine.ExecutableCatalog;
+import io.mohs.engine.JobBinding;
+import io.mohs.engine.JobPayload;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InMemoryJobStoreTest {
+
+    @Test
+    void namedScheduleKeepsItsExecutableAndInputTogether() {
+        JobDefinition executable = definition("export");
+        JobDefinition schedule = definition("nightly-export");
+        store.upsert(executable);
+
+        var input = new JobPayload("{}", executable.inputContract());
+        var binding = new JobBinding(schedule.key(), executable.key(), input);
+        StoredJob stored = store.upsertBound(schedule, binding);
+
+        assertThat(stored.definition().executableKey()).isEqualTo(executable.key());
+        assertThat(stored.definition().inputContract()).isEqualTo(input.inputContract());
+        assertThat(store.findBinding(schedule.key())).contains(binding);
+    }
+
+    @Test
+    void cronFailureLeavesExistingDefinitionsAndBindingsIntact() {
+        JobDefinition existing = definition("existing");
+        store.upsert(existing);
+        store.pause(existing.key());
+        var previousJob = store.find(existing.key());
+        var previousBindings = store.bindings();
+
+        JobDefinition changed = definitionWithCap("existing", 2);
+        JobDefinition newJob = definition("new");
+        var impossibleSchedule = new CronSpec("0 0 0 30 2 *", ZoneOffset.UTC);
+        var invalid = JobDefinition.of(
+                "invalid",
+                impossibleSchedule,
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
+        var contracts = Map.of(
+                changed.key(), changed.inputContract(),
+                newJob.key(), newJob.inputContract(),
+                invalid.key(), invalid.inputContract()
+        );
+        var catalog = new ExecutableCatalog(contracts);
+        var definitions = List.of(changed, newJob, invalid);
+
+        assertThatThrownBy(() -> store.reconcile(catalog, definitions, Conflict.OVERRIDE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.find(existing.key())).isEqualTo(previousJob);
+        assertThat(store.find(newJob.key())).isEmpty();
+        assertThat(store.find(invalid.key())).isEmpty();
+        assertThat(store.bindings()).containsExactlyElementsOf(previousBindings);
+    }
+
+    @Test
+    void invalidCatalogPublicationLeavesNoPartialDefinitionsAndRetainedContractsAreImmutable() {
+        var contracts = Map.of(JobKey.of("a"), "a", JobKey.of("b"), "b");
+        var catalog = new ExecutableCatalog(contracts);
+        var a = definition("a");
+        var b = definition("b");
+        assertThatThrownBy(() -> store.reconcile(catalog, List.of(a), Conflict.OVERRIDE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.find(a.key())).isEmpty();
+        assertThatThrownBy(() -> store.reconcile(catalog, List.of(a, a), Conflict.OVERRIDE))
+                .isInstanceOf(IllegalArgumentException.class);
+        store.reconcile(catalog, List.of(a, b), Conflict.OVERRIDE);
+        assertThatThrownBy(() -> store.upsert(a.withInputContract("changed")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.find(a.key()).orElseThrow().definition()).isEqualTo(a);
+    }
+
 
     record Handler() {
     }
 
     private static JobDefinition definition(String id) {
-        return JobDefinition.of(id, Handler.class, spec -> spec.onDemand().runner("io"));
+        var options = JobOptions.defaults().withRunner("io");
+        return JobDefinition.of(id, new OnDemandSpec(), options, Misfire.IGNORE, false);
     }
 
     private static JobDefinition definitionWithCap(String id, int max) {
-        return JobDefinition.of(id, Handler.class, spec -> spec.onDemand().maxConcurrentExecutions(max));
+        var options = JobOptions.defaults().withMaxConcurrentExecutions(max);
+        return JobDefinition.of(id, new OnDemandSpec(), options, Misfire.IGNORE, false);
     }
 
-    /** The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION. */
+    /**
+     * The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION.
+     */
     private static JobDefinition annotationSourcedDefinition(String id) {
-        return new JobDefinition(JobKey.of(id), null, Handler.class, new OnDemandSpec(),
-                null, null, null, Misfire.IGNORE, false, true, 0, 0, null, null, DefinitionSource.ANNOTATION);
+        return new JobDefinition(
+                JobKey.of(id),
+                null,
+                JobKey.of(id),
+                new OnDemandSpec(),
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                0,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of(id).value()
+        );
     }
 
     private final InMemoryJobStore store = new InMemoryJobStore();
@@ -64,7 +158,6 @@ class InMemoryJobStoreTest {
 
         assertThat(stored).isPresent();
         assertThat(stored.get().definition()).isEqualTo(definition);
-        assertThat(stored.get().orphaned()).isFalse();
         assertThat(stored.get().paused()).isFalse();
     }
 
@@ -77,7 +170,13 @@ class InMemoryJobStoreTest {
     void upsertArmsPreservesAndRecomputesTheTrigger() {
         MutableClock clock = MutableClock.startingAt(Instant.parse("2026-08-15T12:00:00Z"));
         InMemoryJobStore clocked = new InMemoryJobStore(clock);
-        JobDefinition every5m = JobDefinition.of("poll", Handler.class, spec -> spec.every(Duration.ofMinutes(5)));
+        JobDefinition every5m = JobDefinition.of(
+                "poll",
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
 
         clocked.upsert(every5m);
         Instant armedAt = clocked.find(JobKey.of("poll")).orElseThrow().nextFireAt();
@@ -87,7 +186,13 @@ class InMemoryJobStoreTest {
         clocked.upsert(every5m);
         assertThat(clocked.find(JobKey.of("poll")).orElseThrow().nextFireAt()).isEqualTo(armedAt);
 
-        clocked.upsert(JobDefinition.of("poll", Handler.class, spec -> spec.every(Duration.ofMinutes(1))));
+        clocked.upsert(JobDefinition.of(
+                "poll",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         assertThat(clocked.find(JobKey.of("poll")).orElseThrow().nextFireAt())
                 .isEqualTo(clock.instant().plus(Duration.ofMinutes(1)));
     }
@@ -99,7 +204,13 @@ class InMemoryJobStoreTest {
      */
     @Test
     void startPausedAppliesOnlyAtBirth() {
-        JobDefinition dormant = JobDefinition.of("dormant", Handler.class, spec -> spec.every(Duration.ofMinutes(1)).startPaused());
+        JobDefinition dormant = JobDefinition.of(
+                "dormant",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                true
+        );
         store.upsert(dormant);
         assertThat(store.find(JobKey.of("dormant")).orElseThrow().paused()).isTrue();
 
@@ -112,19 +223,49 @@ class InMemoryJobStoreTest {
     void findDueRecurringReturnsDueUnpausedJobsOldestFirstWithinTheLimit() {
         MutableClock clock = MutableClock.startingAt(Instant.parse("2026-08-15T12:00:00Z"));
         InMemoryJobStore clocked = new InMemoryJobStore(clock);
-        clocked.upsert(JobDefinition.of("due-late", Handler.class, spec -> spec.every(Duration.ofMinutes(1))));
+        clocked.upsert(JobDefinition.of(
+                "due-late",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         clock.advance(Duration.ofMinutes(2));
-        clocked.upsert(JobDefinition.of("due-recent", Handler.class, spec -> spec.every(Duration.ofMinutes(1))));
-        clocked.upsert(JobDefinition.of("not-due", Handler.class, spec -> spec.every(Duration.ofHours(6))));
-        clocked.upsert(JobDefinition.of("import-file", Handler.class, spec -> spec.onDemand()));
-        clocked.upsert(JobDefinition.of("paused", Handler.class, spec -> spec.every(Duration.ofMinutes(1))));
+        clocked.upsert(JobDefinition.of(
+                "due-recent",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        clocked.upsert(JobDefinition.of(
+                "not-due",
+                new IntervalSpec(Duration.ofHours(6), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        clocked.upsert(JobDefinition.of(
+                "import-file",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        clocked.upsert(JobDefinition.of(
+                "paused",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         clocked.pause(JobKey.of("paused"));
         clock.advance(Duration.ofMinutes(2));
 
-        assertThat(clocked.findDueRecurring(clock.instant(), 10))
+        assertThat(clocked.findDueRecurring(clock.instant(), 10).jobs())
                 .extracting(stored -> stored.definition().key().value())
                 .containsExactly("due-late", "due-recent");
-        assertThat(clocked.findDueRecurring(clock.instant(), 1))
+        assertThat(clocked.findDueRecurring(clock.instant(), 1).jobs())
                 .extracting(stored -> stored.definition().key().value())
                 .containsExactly("due-late");
     }
@@ -137,7 +278,13 @@ class InMemoryJobStoreTest {
     void rescheduleSwapsTheScheduleAndRearmsTheTrigger() {
         MutableClock clock = MutableClock.startingAt(Instant.parse("2026-08-15T12:00:00Z"));
         InMemoryJobStore clocked = new InMemoryJobStore(clock);
-        clocked.upsert(JobDefinition.of("poll", Handler.class, spec -> spec.every(Duration.ofMinutes(5)).retries(3)));
+        clocked.upsert(JobDefinition.of(
+                "poll",
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                JobOptions.defaults().withRetries(3),
+                Misfire.IGNORE,
+                false
+        ));
         clocked.pause(JobKey.of("poll"));
 
         boolean rescheduled = clocked.reschedule(JobKey.of("poll"), new CronSpec("0 0 2 * * *", ZoneId.of("UTC")));
@@ -151,24 +298,18 @@ class InMemoryJobStoreTest {
         assertThat(clocked.reschedule(JobKey.of("ghost"), new OnDemandSpec())).isFalse();
     }
 
-    @Test
-    void armNextFireOnlyArmsAnUnarmedTrigger() {
-        store.upsert(definition("import-file")); // on-demand jobs are born with no trigger armed
-        Instant armAt = Instant.parse("2026-08-15T12:00:00Z");
-
-        store.armNextFire(JobKey.of("import-file"), armAt);
-        assertThat(store.find(JobKey.of("import-file")).orElseThrow().nextFireAt()).isEqualTo(armAt);
-
-        store.armNextFire(JobKey.of("import-file"), armAt.plusSeconds(60));
-        assertThat(store.find(JobKey.of("import-file")).orElseThrow().nextFireAt()).isEqualTo(armAt);
-    }
 
     @Test
     void upsertOnExistingKeyAppliesDefinitionalChanges() {
         store.upsert(definition("welcome-email"));
 
-        JobDefinition changed = JobDefinition.of("welcome-email", Handler.class,
-                spec -> spec.cron("0 0 2 * * *", ZoneId.of("UTC")).retries(5));
+        JobDefinition changed = JobDefinition.of(
+                "welcome-email",
+                new CronSpec("0 0 2 * * *", ZoneId.of("UTC")),
+                JobOptions.defaults().withRetries(5),
+                Misfire.IGNORE,
+                false
+        );
         store.upsert(changed);
 
         StoredJob stored = store.find(JobKey.of("welcome-email")).orElseThrow();
@@ -203,39 +344,6 @@ class InMemoryJobStoreTest {
         }
     }
 
-    /** Same contract as {@code JdbcJobStore#findAllAnnotationSourced}: PROGRAMMATIC never leaves the cursor. */
-    @Test
-    void findAllAnnotationSourcedExcludesProgrammaticJobs() {
-        store.upsert(definition("programmatic-job"));
-        store.upsert(annotationSourcedDefinition("annotation-job"));
-
-        try (Stream<StoredJob> annotationSourced = store.findAllAnnotationSourced()) {
-            List<JobKey> keys = annotationSourced.map(job -> job.definition().key()).toList();
-            assertThat(keys).containsExactly(JobKey.of("annotation-job"));
-        }
-    }
-
-    @Test
-    void markOrphanedSetsTheFlag() {
-        JobKey key = JobKey.of("welcome-email");
-        store.upsert(definition("welcome-email"));
-
-        store.markOrphaned(key);
-
-        assertThat(store.find(key)).map(StoredJob::orphaned).contains(true);
-    }
-
-    /** orphaned is inferred by the system, unlike paused, which an operator chose: a re-upsert means the annotation is back, so it clears. */
-    @Test
-    void upsertClearsOrphanedOnReupsert() {
-        JobKey key = JobKey.of("welcome-email");
-        store.upsert(definition("welcome-email"));
-        store.markOrphaned(key);
-
-        store.upsert(definition("welcome-email"));
-
-        assertThat(store.find(key)).map(StoredJob::orphaned).contains(false);
-    }
 
     @Test
     void pauseAndResumeToggleTheFlag() {
@@ -259,10 +367,4 @@ class InMemoryJobStoreTest {
         assertThat(store.find(key)).isEmpty();
     }
 
-    @Test
-    void markOrphanedOnUnknownKeyIsANoOp() {
-        store.markOrphaned(JobKey.of("ghost"));
-
-        assertThat(store.find(JobKey.of("ghost"))).isEmpty();
-    }
 }

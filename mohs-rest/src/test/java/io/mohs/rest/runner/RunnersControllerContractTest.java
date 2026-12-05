@@ -23,7 +23,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.RunnerSnapshot;
 import io.mohs.core.resource.RunnerMode;
@@ -64,12 +63,15 @@ class RunnersControllerContractTest {
     @Autowired
     private MockMvc mockMvc;
 
-    /** The design document's contract: name, mode, ceiling and occupancy — no cursor, since the list is what the boot declared. */
+    /**
+     * The design document's contract: name, mode, ceiling and occupancy — no cursor, since the list is what the boot declared.
+     */
     @Test
     void listExposesModeMaxAndRunningPerRunner() throws Exception {
         when(MOHS.runners()).thenReturn(List.of(
                 new RunnerSnapshot("cpu-heavy", RunnerMode.CPU, 8, 3),
-                new RunnerSnapshot("io", RunnerMode.IO, 200, 17)));
+                new RunnerSnapshot("io", RunnerMode.IO, 200, 17)
+        ));
 
         mockMvc.perform(get(ApiPaths.V1 + "/runners"))
                 .andExpect(status().isOk())
@@ -82,7 +84,9 @@ class RunnersControllerContractTest {
                 .andExpect(jsonPath("$[1].mode").value("IO"));
     }
 
-    /** A node with no declared runner is impossible (the registry requires the default), but an empty list must not become a 500. */
+    /**
+     * A node with no declared runner is impossible (the registry requires the default), but an empty list must not become a 500.
+     */
     @Test
     void listOfNoRunnersIsAnEmptyArray() throws Exception {
         when(MOHS.runners()).thenReturn(List.of());

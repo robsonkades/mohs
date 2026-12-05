@@ -23,8 +23,8 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -62,7 +62,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ShutdownWithOpenStreamsHarness {
 
-    /** One dashboard is enough to hold the phase; 3 show that the cost does not scale with the number of subscribers. */
+    /**
+     * One dashboard is enough to hold the phase; 3 show that the cost does not scale with the number of subscribers.
+     */
     private static final int OPEN_DASHBOARDS = 3;
 
     /**
@@ -101,7 +103,8 @@ class ShutdownWithOpenStreamsHarness {
                         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/mohs/v1/overview/stream"))
                                 .header("Accept", "text/event-stream")
                                 .build(),
-                        HttpResponse.BodyHandlers.ofInputStream()));
+                        HttpResponse.BodyHandlers.ofInputStream()
+                ));
             }
             assertThat(streams).allSatisfy(response -> assertThat(response.statusCode()).isEqualTo(200));
 
@@ -109,28 +112,34 @@ class ShutdownWithOpenStreamsHarness {
             context.close();
             Duration shutdownTook = Duration.ofNanos(System.nanoTime() - signalAt);
 
-            System.out.printf("""
+            System.out.printf(
+                    """
 
-                    === Shutdown with open dashboards ===
-                    open SSE streams        : %d
-                    phase timeout configured: %s   <- the ceiling when nobody closes the streams
-                    context.close() took    : %.2fs
-                    """, OPEN_DASHBOARDS, PHASE_TIMEOUT, shutdownTook.toNanos() / 1e9);
+                            === Shutdown with open dashboards ===
+                            open SSE streams        : %d
+                            phase timeout configured: %s   <- the ceiling when nobody closes the streams
+                            context.close() took    : %.2fs
+                            """, OPEN_DASHBOARDS, PHASE_TIMEOUT, shutdownTook.toNanos() / 1e9
+            );
 
             assertThat(shutdownTook)
-                    .as("an open dashboard must not hold the shutdown — %s means the graceful phase waited for a "
-                            + "stream that never ends on its own", shutdownTook)
+                    .as(
+                            "an open dashboard must not hold the shutdown — %s means the graceful phase waited for a "
+                                    + "stream that never ends on its own", shutdownTook
+                    )
                     .isLessThan(PHASE_TIMEOUT.dividedBy(2));
         }
     }
 
-    /** Only to keep the {@link SpringApplication} assembly out of the test body — what the test measures is the clock, not the configuration. */
+    /**
+     * Only to keep the {@link SpringApplication} assembly out of the test body — what the test measures is the clock, not the configuration.
+     */
     private static final class SpringApplicationBuilderCompat {
 
         ConfigurableApplicationContext run() {
             SpringApplication application = new SpringApplication(App.class);
             application.setWebApplicationType(WebApplicationType.SERVLET);
-            application.setDefaultProperties(java.util.Map.of(
+            application.setDefaultProperties(Map.of(
                     "server.port", "0",
                     "server.shutdown", "graceful",
                     "spring.lifecycle.timeout-per-shutdown-phase", PHASE_TIMEOUT.toString(),
@@ -138,7 +147,8 @@ class ShutdownWithOpenStreamsHarness {
                     "mohs.jdbc.dialect", "h2",
                     // With no jobs the engine drains instantly: the measured number is the web
                     // server's phase, isolated from the cost of the drain
-                    "mohs.lifecycle.start-mode", "auto"));
+                    "mohs.lifecycle.start-mode", "auto"
+            ));
             return application.run();
         }
     }

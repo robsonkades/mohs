@@ -23,7 +23,6 @@ import java.util.Comparator;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.event.AttemptFailed;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.Cancelled;
@@ -48,13 +47,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class OnExecutionRegistryTest {
 
-    private static final ExecutionId ID = ExecutionId.of("exec-1");
+    private static final ExecutionId ID = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
     private static final JobKey WELCOME = JobKey.of("welcome-email");
     private static final Instant NOW = Instant.parse("2026-08-15T12:00:00Z");
 
     private final OnExecutionRegistry registry = new OnExecutionRegistry();
 
-    /** One method per event type, all unfiltered — the routing table under test. */
+    /**
+     * One method per event type, all unfiltered — the routing table under test.
+     */
     static class EveryEventObserver {
         final List<String> seen = new ArrayList<>();
 
@@ -123,7 +124,9 @@ class OnExecutionRegistryTest {
         }
     }
 
-    /** Both shapes on the same event — the filtered one only {@code registerAll} can build, since {@code validate} rejects it. */
+    /**
+     * Both shapes on the same event — the filtered one only {@code registerAll} can build, since {@code validate} rejects it.
+     */
     static class BatchObserver {
         final List<String> seen = new ArrayList<>();
 
@@ -163,7 +166,12 @@ class OnExecutionRegistryTest {
         for (Method method : methods) {
             OnExecution annotation = method.getAnnotation(OnExecution.class);
             if (annotation != null) {
-                registry.register(annotation, observer, method, observer.getClass().getSimpleName() + "#" + method.getName());
+                registry.register(
+                        annotation,
+                        observer,
+                        method,
+                        observer.getClass().getSimpleName() + "#" + method.getName()
+                );
             }
         }
     }
@@ -184,13 +192,23 @@ class OnExecutionRegistryTest {
         registry.on(new Succeeded(ID, WELCOME, 2));
         registry.on(new Failed(ID, WELCOME, 3, new IllegalStateException("gone"), true));
         registry.on(new Cancelled(ID, WELCOME, 1));
-        registry.on(new BatchCompleted("b1", "nightly", 1, 1, 0));
+        registry.on(new BatchCompleted("01991337-0000-7000-8000-00000000000b", "nightly", 1, 1, 0));
 
-        assertThat(observer.seen).containsExactly("enqueued:exec-1", "started:1", "attemptFailed:boom",
-                "retryScheduled:2", "succeeded:2", "failed:true", "cancelled:1", "batch:b1");
+        assertThat(observer.seen).containsExactly(
+                "enqueued:" + ID.value(),
+                "started:1",
+                "attemptFailed:boom",
+                "retryScheduled:2",
+                "succeeded:2",
+                "failed:true",
+                "cancelled:1",
+                "batch:01991337-0000-7000-8000-00000000000b"
+        );
     }
 
-    /** The job filter, the no-argument shape, and isolation of a throwing method — in one fan-out. */
+    /**
+     * The job filter, the no-argument shape, and isolation of a throwing method — in one fan-out.
+     */
     @Test
     void theJobFilterAndTheParameterShapeAreHonouredAndAThrowingMethodIsIsolated() {
         FilteredObserver observer = new FilteredObserver();
@@ -200,24 +218,30 @@ class OnExecutionRegistryTest {
 
         // Registration order is by name (broken, onOther, onWelcome, withoutArguments), so the
         // delivery order is deterministic too
-        assertThat(observer.seen).containsExactly("welcome:exec-1", "no-args");
+        assertThat(observer.seen).containsExactly("welcome:" + ID.value(), "no-args");
     }
 
-    /** A batch belongs to no job: a subscription filtered by job never matches it, the unfiltered one does. */
+    /**
+     * A batch belongs to no job: a subscription filtered by job never matches it, the unfiltered one does.
+     */
     @Test
     void aBatchEventReachesOnlyTheUnfilteredSubscription() {
         BatchObserver observer = new BatchObserver();
         registerAll(observer);
 
-        registry.on(new BatchCompleted("b1", "nightly", 1, 1, 0));
+        registry.on(new BatchCompleted("01991337-0000-7000-8000-00000000000b", "nightly", 1, 1, 0));
 
-        assertThat(observer.seen).containsExactly("any:b1");
+        assertThat(observer.seen).containsExactly("any:01991337-0000-7000-8000-00000000000b");
     }
 
     @Test
     void validationRejectsTheSubscriptionsThatWouldNeverFireOrCouldNotReceiveTheEvent() throws NoSuchMethodException {
         Method filteredBatch = MisdeclaredObserver.class.getDeclaredMethod("batchFilteredByJob", BatchCompleted.class);
-        Method twoParameters = MisdeclaredObserver.class.getDeclaredMethod("twoParameters", Succeeded.class, String.class);
+        Method twoParameters = MisdeclaredObserver.class.getDeclaredMethod(
+                "twoParameters",
+                Succeeded.class,
+                String.class
+        );
         Method wrongType = MisdeclaredObserver.class.getDeclaredMethod("wrongParameterType", Failed.class);
 
         assertThatThrownBy(() -> validate(filteredBatch))

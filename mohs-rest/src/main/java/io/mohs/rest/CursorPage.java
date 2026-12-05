@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
  * more is not an error, it saturates at the ceiling). Decided at contract time because an unbounded
  * page over an unbounded table is a real denial-of-service surface.
  *
- * @param <T> the type of each page item
- * @param items the items in this page
+ * @param <T>        the type of each page item
+ * @param items      the items in this page
  * @param nextCursor the cursor for the next page, or {@code null} on the last page
  */
 public record CursorPage<T>(List<T> items, @Nullable String nextCursor) {
@@ -44,9 +44,9 @@ public record CursorPage<T>(List<T> items, @Nullable String nextCursor) {
     public static final int MAX_PAGE_SIZE = 200;
 
     /**
-     * Creates a {@code CursorPage} with the supplied values.
+     * Copies the items in page order and retains the continuation cursor.
      *
-     * @param items the items in this page
+     * @param items      the items in this page
      * @param nextCursor the cursor for the next page, or {@code null} on the last page
      */
     public CursorPage {
@@ -59,10 +59,10 @@ public record CursorPage<T>(List<T> items, @Nullable String nextCursor) {
      * convention) — the extra item reveals whether there is a next page without an additional round
      * trip, and is dropped from the returned body.
      *
-     * @param fetched at most {@code size + 1} items
-     * @param size the page size requested by the caller
+     * @param fetched  at most {@code size + 1} items
+     * @param size     the page size requested by the caller
      * @param cursorOf extracts the opaque cursor from the last item of a full page
-     * @param <T> the type of each page item
+     * @param <T>      the type of each page item
      * @return the page with a next cursor only when an extra item was fetched
      */
     public static <T> CursorPage<T> of(List<T> fetched, int size, Function<T, String> cursorOf) {

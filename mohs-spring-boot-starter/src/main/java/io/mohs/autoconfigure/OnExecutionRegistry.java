@@ -25,7 +25,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.event.AttemptFailed;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.Cancelled;
@@ -64,7 +63,9 @@ public final class OnExecutionRegistry implements ExecutionListener {
 
     private static final Logger log = LoggerFactory.getLogger(OnExecutionRegistry.class);
 
-    /** Shared because a no-argument method's argument array is always the same empty one. */
+    /**
+     * Shared because a no-argument method's argument array is always the same empty one.
+     */
     private static final Object[] NO_ARGUMENTS = new Object[0];
 
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
@@ -77,7 +78,7 @@ public final class OnExecutionRegistry implements ExecutionListener {
     }
 
     private record Subscription(ExecutionEventType eventType, String job, Object bean, Method method,
-            boolean takesEvent, String declaringMethod) {
+                                boolean takesEvent, String declaringMethod) {
 
         boolean matches(Routing routing) {
             if (eventType != routing.type()) {
@@ -88,15 +89,17 @@ public final class OnExecutionRegistry implements ExecutionListener {
         }
 
         Object[] arguments(ExecutionEvent event) {
-            return takesEvent ? new Object[] {event} : NO_ARGUMENTS;
+            return takesEvent ? new Object[]{event} : NO_ARGUMENTS;
         }
     }
 
     void register(OnExecution annotation, Object bean, Method method, String declaringMethod) {
         Objects.requireNonNull(annotation, "annotation");
         method.setAccessible(true);
-        subscriptions.add(new Subscription(annotation.event(), annotation.job(), bean, method,
-                method.getParameterCount() == 1, declaringMethod));
+        subscriptions.add(new Subscription(
+                annotation.event(), annotation.job(), bean, method,
+                method.getParameterCount() == 1, declaringMethod
+        ));
     }
 
     /**
@@ -114,8 +117,10 @@ public final class OnExecutionRegistry implements ExecutionListener {
             try {
                 subscription.method().invoke(subscription.bean(), subscription.arguments(event));
             } catch (InvocationTargetException e) {
-                log.warn("@OnExecution method {} threw — the execution is unaffected",
-                        subscription.declaringMethod(), e.getCause());
+                log.warn(
+                        "@OnExecution method {} threw — the execution is unaffected",
+                        subscription.declaringMethod(), e.getCause()
+                );
             } catch (ReflectiveOperationException | RuntimeException e) {
                 log.warn("@OnExecution method {} could not be invoked", subscription.declaringMethod(), e);
             }
@@ -139,7 +144,9 @@ public final class OnExecutionRegistry implements ExecutionListener {
         };
     }
 
-    /** The record a declared {@link ExecutionEventType} arrives as — the type an annotated parameter has to accept. */
+    /**
+     * The record a declared {@link ExecutionEventType} arrives as — the type an annotated parameter has to accept.
+     */
     static Class<? extends ExecutionEvent> eventClass(ExecutionEventType type) {
         return switch (type) {
             case ENQUEUED -> Enqueued.class;

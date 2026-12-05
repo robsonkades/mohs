@@ -32,14 +32,14 @@ function BreakdownBar({ row, max }: { row: BreakdownRow; max: number }) {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="mono-label w-28 shrink-0 truncate text-muted-foreground">{row.label}</span>
+      <span className="w-24 shrink-0 text-xs text-muted-foreground">{row.label}</span>
       <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
         <div
           className="h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
           style={{ width: `${(row.value / max) * 100}%`, backgroundColor: row.color }}
         />
       </div>
-      <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums">{animated}</span>
+      <span className="min-w-8 shrink-0 text-right text-xs tabular-nums">{animated.toLocaleString("pt-BR")}</span>
     </div>
   );
 }

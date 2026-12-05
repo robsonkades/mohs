@@ -23,9 +23,9 @@ import java.util.Objects;
  * PATCH versus boot configuration"), unless {@code mohs.registration.on-conflict: preserve} is
  * configured.
  *
- * @param <T> the resource representation type
+ * @param <T>      the resource representation type
  * @param resource the resource after the runtime change
- * @param notice the explanation accompanying the runtime change
+ * @param notice   the explanation accompanying the runtime change
  */
 public record RuntimePatchResponse<T>(T resource, String notice) {
 
@@ -33,10 +33,10 @@ public record RuntimePatchResponse<T>(T resource, String notice) {
             "Emergency change: it holds until the next boot; encode it in properties to make it permanent.";
 
     /**
-     * Creates a {@code RuntimePatchResponse} with the supplied values.
+     * Requires both the updated resource and the notice returned with it.
      *
      * @param resource the resource after the runtime change
-     * @param notice the explanation accompanying the runtime change
+     * @param notice   the explanation accompanying the runtime change
      */
     public RuntimePatchResponse {
         Objects.requireNonNull(resource, "resource");
@@ -46,7 +46,7 @@ public record RuntimePatchResponse<T>(T resource, String notice) {
     /**
      * Wraps a resource with the notice that its change is runtime-only.
      *
-     * @param <T> the resource representation type
+     * @param <T>      the resource representation type
      * @param resource the resource after the runtime change
      * @return the resource wrapped with a runtime-change notice
      */

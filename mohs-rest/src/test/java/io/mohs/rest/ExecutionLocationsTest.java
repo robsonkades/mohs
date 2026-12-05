@@ -43,7 +43,9 @@ class ExecutionLocationsTest {
                 .hasToString(BASE_PATH + "/executions/" + EXECUTION_ID);
     }
 
-    /** The regression guard: the context path is not in the base path, and without it the receipt points at a 404. */
+    /**
+     * The regression guard: the context path is not in the base path, and without it the receipt points at a 404.
+     */
     @Test
     void executionLocationCarriesTheContextPathOfTheHostApplication() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", BASE_PATH + "/jobs/welcome/schedule");
@@ -55,8 +57,10 @@ class ExecutionLocationsTest {
 
     @Test
     void actionLocationStripsTheSuffixAndKeepsTheContextPath() {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST",
-                "/app" + BASE_PATH + "/executions/" + EXECUTION_ID + "/retry");
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                "POST",
+                "/app" + BASE_PATH + "/executions/" + EXECUTION_ID + "/retry"
+        );
         request.setContextPath("/app");
 
         assertThat(ExecutionLocations.ofAction(request, "/retry"))
@@ -70,18 +74,24 @@ class ExecutionLocationsTest {
      */
     @Test
     void actionSuffixIsMatchedLiterallyNotAsARegex() {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST",
-                BASE_PATH + "/executions/" + EXECUTION_ID + "/a.b");
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                "POST",
+                BASE_PATH + "/executions/" + EXECUTION_ID + "/a.b"
+        );
 
         assertThat(ExecutionLocations.ofAction(request, "/a.b"))
                 .hasToString(BASE_PATH + "/executions/" + EXECUTION_ID);
     }
 
-    /** An absent suffix returns the URI untouched, rather than cutting off something that is not the action. */
+    /**
+     * An absent suffix returns the URI untouched, rather than cutting off something that is not the action.
+     */
     @Test
     void aUriThatDoesNotEndWithTheSuffixIsLeftAlone() {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET",
-                BASE_PATH + "/executions/" + EXECUTION_ID);
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                "GET",
+                BASE_PATH + "/executions/" + EXECUTION_ID
+        );
 
         assertThat(ExecutionLocations.ofAction(request, "/retry"))
                 .hasToString(BASE_PATH + "/executions/" + EXECUTION_ID);

@@ -26,14 +26,16 @@ import com.fasterxml.jackson.annotation.JsonCreator;
  */
 public record OnDemandView(ScheduleType type) implements ScheduleView {
 
-    /** See {@link CronView} — the same reason for the explicit {@code @JsonCreator} on the canonical constructor. */
+    /**
+     * See {@link CronView} — the same reason for the explicit {@code @JsonCreator} on the canonical constructor.
+     */
     @JsonCreator
     public OnDemandView {
         Objects.requireNonNull(type, "type");
     }
 
     /**
-     * Creates a {@code OnDemandView} with the supplied values.
+     * Selects the on-demand schedule type.
      */
     public OnDemandView() {
         this(ScheduleType.ON_DEMAND);

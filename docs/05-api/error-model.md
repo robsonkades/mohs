@@ -38,7 +38,7 @@ Every error the Mohs REST API returns is `application/problem+json`, per RFC 780
 | `ExecutionNotRetryableException` | 409 | Execution not retryable | The current state, or the batch-membership explanation |
 | `PayloadValidationException` | 422 | Request validation failed | The message; plus a `field` extension |
 | `IllegalArgumentException` from a Mohs REST request constructor, identified by Jackson | 422 | Request validation failed | The original message from the record's compact constructor |
-| `QueryTimeoutException`, `PessimisticLockingFailureException` | **503** | Resource busy | "A database row is under contention and nothing changed — retry in a few seconds" |
+| `QueryTimeoutException`, `PessimisticLockingFailureException` | **503** | Resource busy | The database is temporarily busy. A change may already have applied. Read the resource before retrying and reuse the same idempotency key for a submission. |
 | `UnsupportedOperationException` | 501 | Not implemented | "This operation is part of the v1 contract but is not implemented yet" |
 | Anything else | 500 | *(Spring's default)* | "An unexpected error occurred" — **never** the exception's message |
 | Malformed JSON or an unrecognized deserialization failure | 400 | *(Spring's default)* | Spring's default |
@@ -55,7 +55,8 @@ has a 2 s ceiling.
 > "unexpected error" would leave them unsure whether it applied — retrying on top of an already
 > saturated row.
 
-The body states explicitly that **nothing changed**. Both exception types are caught because
+The adjustment can commit before the final read times out. Check the named limit's current
+`max` and `window` with `GET /rate-limits`. Both exception types are caught because
 Spring's translator sends statement timeout and deadlock to *sibling* branches of the hierarchy —
 measured, not guessed: H2 SQLState 50200 at 2,013 ms, PostgreSQL 18 57014 at 2,022 ms.
 
@@ -124,7 +125,7 @@ a 422 with a controlled message, without exposing Jackson internals or Java clas
 | --- | --- | --- |
 | 400, 404, 409, 422 | **No** | Fix the request. 409 on a retry usually means the operation already succeeded |
 | 501 | No | The operation is not implemented in this version |
-| 503 | **Yes** | The request changed nothing. Back off a few seconds |
+| 503 | Depends on the operation | Back off before retrying a read. For a write, check the current resource first. Reuse the original idempotency key when resending a submission. |
 | 500 | Maybe | Check the server log — the real cause is there, never in the body |
 | A network failure on a `POST .../schedule` | **Yes, safely** — if you sent an `Idempotency-Key` | The repeat returns the original receipt with no duplication |
 

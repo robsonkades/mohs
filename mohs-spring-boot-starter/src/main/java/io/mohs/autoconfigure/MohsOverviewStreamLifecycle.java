@@ -18,7 +18,6 @@ package io.mohs.autoconfigure;
 import java.util.Objects;
 
 import org.springframework.context.SmartLifecycle;
-
 import io.mohs.rest.overview.OverviewStreamBroadcaster;
 
 /**
@@ -63,7 +62,9 @@ final class MohsOverviewStreamLifecycle implements SmartLifecycle {
      */
     private static final int WEB_SERVER_GRACEFUL_SHUTDOWN_PHASE = SmartLifecycle.DEFAULT_PHASE - 1024;
 
-    /** A higher phase stops first: one above graceful shutdown is the latest position that still precedes the container's wait for active requests. */
+    /**
+     * A higher phase stops first: one above graceful shutdown is the latest position that still precedes the container's wait for active requests.
+     */
     static final int PHASE = WEB_SERVER_GRACEFUL_SHUTDOWN_PHASE + 1;
 
     private final OverviewStreamBroadcaster broadcaster;

@@ -24,18 +24,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.Batch;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.ExecutionListener;
 import io.mohs.core.event.Failed;
 import io.mohs.core.event.Succeeded;
 import io.mohs.core.job.JobRef;
-import io.mohs.engine.BatchCompletionCallbacks;
 import io.mohs.engine.EngineSettings;
 
 /**
@@ -92,57 +89,67 @@ class BatchCompletionScenario {
                 }
             }
         };
-        BatchCompletionCallbacks callbacks = new BatchCompletionCallbacks();
 
         try (ScenarioCluster cluster = new ScenarioCluster(dataSource, clock, backend.delegate())) {
-            cluster.defineJob("member", spec -> spec.retries(RETRIES));
+            cluster.defineJob("member", spec -> spec.withRetries(RETRIES));
             for (int i = 0; i < NODES; i++) {
-                cluster.addNode(settings(), List.of(collector, callbacks));
+                cluster.addNode(settings(), List.of(collector));
             }
-            cluster.registerEverywhere("member", (payload, _) -> {
-                invocations.incrementAndGet();
-                if (Integer.parseInt(payload.toString()) % 2 == 0) {
-                    failures.incrementAndGet();
-                    throw new IllegalStateException("deliberate member failure");
-                }
-            });
+            cluster.registerEverywhere(
+                    "member", (payload, _) -> {
+                        invocations.incrementAndGet();
+                        if (Integer.parseInt(payload.toString()) % 2 == 0) {
+                            failures.incrementAndGet();
+                            throw new IllegalStateException("deliberate member failure");
+                        }
+                    }
+            );
             cluster.startAll();
 
             JobRef<String> member = JobRef.of("member", String.class);
             long createdAt = System.nanoTime();
-            Batch batch = cluster.facadeFor(cluster.nodes().getFirst(), callbacks)
-                    .batch("release-validation", builder -> {
-                        for (int i = 0; i < MEMBERS; i++) {
-                            builder.add(member, String.valueOf(i));
-                        }
-                    });
+            Batch batch = cluster.facadeFor(cluster.nodes().getFirst())
+                    .batch(
+                            "release-validation", builder -> {
+                                for (int i = 0; i < MEMBERS; i++) {
+                                    builder.add(member, String.valueOf(i));
+                                }
+                            }
+                    );
             long createNanos = System.nanoTime() - createdAt;
 
             boolean closed = ScenarioCluster.awaitUntil(DRAIN_TIMEOUT, () -> !completions.isEmpty());
             long drainNanos = System.nanoTime() - createdAt;
             ScenarioCluster.awaitUntil(SECOND_EVENT_WINDOW, () -> completions.size() > 1);
 
-            report(createNanos, drainNanos, closed, completions, invocations.get(), failures.get(),
-                    cluster.countReady(), cluster.countLease(), terminalEvents.get());
+            report(
+                    createNanos, drainNanos, closed, completions, invocations.get(), failures.get(),
+                    cluster.countReady(), cluster.countLease(), terminalEvents.get()
+            );
 
             // The PRIMARY evidence comes from the table, not from the event: mohs_batches is the
             // source of truth and loses nothing. The event channel is best-effort by contract, so
             // it is verified (below) but is never the only witness.
             Map<String, Object> counters = cluster.jdbc().queryForMap(
                     "SELECT total, succeeded, failed FROM mohs_batches WHERE id = ?", batch.batchId());
-            assertThat(counters.get("total")).isEqualTo(MEMBERS);
+            assertThat(counters.get("total")).isEqualTo((long) MEMBERS);
             assertThat(counters.get("failed"))
-                    .as("the batch counter must count the TERMINAL failure once, not each attempt — with retries=%d "
-                            + "each deliberate failure is invoked twice", RETRIES)
-                    .isEqualTo(MEMBERS / 2);
+                    .as(
+                            "the batch counter must count the TERMINAL failure once, not each attempt — with retries=%d "
+                                    + "each deliberate failure is invoked twice",
+                            RETRIES
+                    )
+                    .isEqualTo((long) MEMBERS / 2);
             assertThat(counters.get("succeeded")).isEqualTo(MEMBERS / 2);
 
             // With one retry, every even member runs twice: STRICT equality is what separates
             // "the counter is terminal" from "the counter is per-attempt", which a loose
             // inequality would let through
             assertThat(invocations.get())
-                    .as("every deliberate failure must be invoked twice with retries=%d — otherwise the counter "
-                            + "assertion above cannot tell terminal counting from per-attempt counting", RETRIES)
+                    .as(
+                            "every deliberate failure must be invoked twice with retries=%d — otherwise the counter "
+                                    + "assertion above cannot tell terminal counting from per-attempt counting", RETRIES
+                    )
                     .isEqualTo(MEMBERS + MEMBERS / 2);
 
             // Only now the channel: if every terminal event arrived, it dropped nothing, and the
@@ -164,23 +171,46 @@ class BatchCompletionScenario {
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25), Duration.ofMillis(200), 256, 128, 3,
-                Duration.ofSeconds(30), Duration.ofSeconds(15), null, Duration.ofSeconds(60));
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                256,
+                128,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(long createNanos, long drainNanos, boolean closed, List<BatchCompleted> completions,
             int invocations, int failures, int ready, int lease, int terminalEvents) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === S10 — batch completion (%d members, %d nodes) ===
-                batch creation       : %.1fs (%.0f members/s)
-                drain to completion  : %s
-                BatchCompleted count : %d %s
-                handler invocations  : %d (%d deliberate failures)
-                left in queue/lease  : %d / %d
-                terminal events seen : %d of %d (a shortfall means the event channel dropped)
-                """, MEMBERS, NODES, createNanos / 1e9, MEMBERS / (createNanos / 1e9),
-                closed ? "%.1fs".formatted(drainNanos / 1e9) : "NOT REACHED", completions.size(),
-                completions.isEmpty() ? "" : completions.getFirst().toString(), invocations, failures, ready, lease, terminalEvents, MEMBERS);
+                        === S10 — batch completion (%d members, %d nodes) ===
+                        batch creation       : %.1fs (%.0f members/s)
+                        drain to completion  : %s
+                        BatchCompleted count : %d %s
+                        handler invocations  : %d (%d deliberate failures)
+                        left in queue/lease  : %d / %d
+                        terminal events seen : %d of %d (a shortfall means the event channel dropped)
+                        """,
+                MEMBERS,
+                NODES,
+                createNanos / 1e9,
+                MEMBERS / (createNanos / 1e9),
+                closed ? "%.1fs".formatted(drainNanos / 1e9) : "NOT REACHED",
+                completions.size(),
+                completions.isEmpty() ? "" : completions.getFirst().toString(),
+                invocations,
+                failures,
+                ready,
+                lease,
+                terminalEvents,
+                MEMBERS
+        );
     }
 }

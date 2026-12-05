@@ -26,7 +26,6 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-
 import io.mohs.core.execution.Attempt;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
@@ -35,9 +34,10 @@ import io.mohs.core.job.JobKey;
  * The engine's {@code mohs.*} metrics — operability is a requirement, not finishing polish (design
  * for 3 a.m.).
  *
- * <p>The cardinality rule is enforced here rather than by convention: the labels are {@code job}
- * (bounded by the number of definitions) and {@code outcome}/{@code reason} (enums) — an execution
- * id NEVER becomes a label.
+ * <p>The {@code job} tag identifies registered executable code, shared by its named recurring
+ * schedules. It retains its tag name for existing dashboards; dynamically generated schedule IDs
+ * are available in execution events/history rather than metric series. Missing retained definitions
+ * use the single {@code _unresolved} label. Outcome and reason labels have fixed vocabularies.
  *
  * <p>Execution duration derives from the {@link Attempt}'s timestamps — the same persisted window
  * the benchmarks and the dashboard read, so there is a single source. Claim latency arrives in nanoseconds
@@ -71,7 +71,7 @@ public final class EngineMetrics {
         // Pre-registering the known reasons: a lazy counter is only born on its first increment, and
         // an alert using increase() cannot distinguish "series missing" from zero — the series
         // existing from boot is the contract
-        for (String reason : new String[] {"concurrency-cap", "rate-limit", "window-closed", "stray-lease"}) {
+        for (String reason : new String[]{"concurrency-cap", "rate-limit", "window-closed", "stray-lease"}) {
             registry.counter("mohs.claim.requeued", "reason", reason);
         }
     }
@@ -81,7 +81,9 @@ public final class EngineMetrics {
         claimBatchSize.record(claimed);
     }
 
-    /** From scheduled to the handler's start — the SLO visible to the user, per job. */
+    /**
+     * From scheduled to the handler's start — the SLO visible to the user, per job.
+     */
     void dispatchLatency(JobKey job, Duration sinceScheduled) {
         registry.timer("mohs.dispatch.latency", "job", job.value()).record(sinceScheduled);
     }
@@ -143,6 +145,14 @@ public final class EngineMetrics {
      */
     void tickStepFailed(String step) {
         registry.counter("mohs.tick.failed", "step", step).increment();
+    }
+
+    void idempotencyPruned(long removed, long elapsedNanos, boolean backlog) {
+        registry.counter("mohs.idempotency.pruned").increment(removed);
+        registry.timer("mohs.idempotency.prune.duration").record(elapsedNanos, TimeUnit.NANOSECONDS);
+        if (backlog) {
+            registry.counter("mohs.idempotency.prune.deferred").increment();
+        }
     }
 
     private static String labelValue(ExecutionState state) {

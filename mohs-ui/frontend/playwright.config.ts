@@ -1,0 +1,40 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests/browser",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  workers: 2,
+  timeout: 30_000,
+  expect: { timeout: 5000, toHaveScreenshot: { animations: "disabled", maxDiffPixels: 0, threshold: 0.15 } },
+  reporter: [["list"], ["html", { open: "never" }], ["json", { outputFile: "test-results/results.json" }]],
+  snapshotPathTemplate: "{testDir}/reference/{platform}/{arg}{ext}",
+  use: {
+    baseURL: "http://127.0.0.1:4179",
+    browserName: "chromium",
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    locale: "pt-BR",
+    timezoneId: "America/Sao_Paulo",
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  webServer: {
+    command: "npm run build && npm run prototype:build && node tests/browser/server.mjs",
+    url: "http://127.0.0.1:4179/health",
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
+  projects: [
+    { name: "reference", testMatch: "reference.spec.ts" },
+    { name: "shell", testMatch: "shell.spec.ts" },
+    { name: "jobs", testMatch: "jobs.spec.ts" },
+    { name: "executions", testMatch: "executions.spec.ts" },
+    { name: "standards", testMatch: "standards.spec.ts" },
+    { name: "overview-loading", testMatch: "overview-loading.spec.ts" },
+  ],
+});
