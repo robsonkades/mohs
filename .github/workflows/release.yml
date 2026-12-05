@@ -1,7 +1,6 @@
 name: Release
 
-# Prepare writes source before dependencies run. Build is read-only. Publish signs
-# prebuilt files using reviewed scripts, without Maven, npm or build caches.
+# Publish signs prebuilt JARs and takes the POMs from the prepared commit.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +15,15 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: ${{ inputs.version }}
+  LIBRARIES: >-
+    mohs-api mohs-cron mohs-engine mohs-store-jdbc mohs-rest mohs-ui mohs-test mohs-spring-boot-starter
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -24,8 +32,6 @@ jobs:
       contents: write
     outputs:
       source-sha: ${{ steps.source.outputs.sha }}
-    env:
-      VERSION: ${{ inputs.version }}
     steps:
       - name: Require the reviewed main branch
         run: test "$GITHUB_REF" = refs/heads/main
@@ -36,11 +42,18 @@ jobs:
           persist-credentials: false
       - name: Prepare version without executing project build code
         run: |
-          python3 -I .github/scripts/release.py prepare-version --root . --version "$VERSION"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]
+          [[ ${#VERSION} -le 80 && ${VERSION^^} != *SNAPSHOT* ]]
           if git show-ref --verify --quiet "refs/tags/v$VERSION"; then
             echo '::error::Release tag already exists; re-run the failed jobs of its original run.'
             exit 1
           fi
+          # Each module inherits the parent version except the standalone BOM.
+          # Other reactor references use project.version.
+          perl -0777 -pi -e '
+            s{(<groupId>io\.github\.robsonkades</groupId>\s*<artifactId>mohs-(?:parent|bom)</artifactId>\s*<version>)[^<]+}
+             {$1$ENV{VERSION}}x or die "Missing release coordinates in $ARGV\n"
+          ' pom.xml mohs-*/pom.xml
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # Only trusted version preparation has run; no build dependencies execute here.
@@ -66,9 +79,6 @@ jobs:
       contents: read
     outputs:
       artifact-id: ${{ steps.artifacts.outputs.artifact-id }}
-    env:
-      VERSION: ${{ inputs.version }}
-      SOURCE_SHA: ${{ needs.prepare.outputs.source-sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -95,11 +105,17 @@ jobs:
             scan source --no-resolve --lockfile=/workspace/target/bom.json \
             --lockfile=/workspace/mohs-ui/frontend/package-lock.json \
             --format=json --output-file=/reports/osv.json
-      - name: Reject tracked build mutations and collect prebuilt artifacts
+      - name: Collect the main, sources and Javadoc JARs
         run: |
           git diff --exit-code HEAD -- .
-          python3 -I .github/scripts/release.py collect --root . --version "$VERSION" \
-            --source-sha "$SOURCE_SHA" --output "$RUNNER_TEMP/mohs-release-input"
+          input="$RUNNER_TEMP/mohs-release-input"
+          mkdir "$input"
+          for module in $LIBRARIES; do
+            for jar in "$module/target/$module-$VERSION"{,-sources,-javadoc}.jar; do
+              [[ -f "$jar" && ! -L "$jar" && "$(realpath "$jar")" == "$GITHUB_WORKSPACE/$jar" ]]
+              cp -- "$jar" "$input/"
+            done
+          done
       - name: Transfer only the release inputs
         id: artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -116,20 +132,42 @@ jobs:
     environment: release
     permissions:
       contents: write
-    env:
-      VERSION: ${{ inputs.version }}
-      SOURCE_SHA: ${{ needs.prepare.outputs.source-sha }}
     steps:
-      # Publisher scripts come from the reviewed dispatch SHA, never build output.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.source-sha }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           merge-multiple: true
+          digest-mismatch: error
           path: ${{ runner.temp }}/mohs-release-input
+      - name: Stage trusted POMs and validate the complete JAR set
+        run: |
+          input="$RUNNER_TEMP/mohs-release-input"
+          stage="$RUNNER_TEMP/central/io/github/robsonkades"
+          read -ra libraries <<< "$LIBRARIES"
+          shopt -s dotglob nullglob
+          entries=("$input"/*)
+          [[ ${#entries[@]} -eq $((3 * ${#libraries[@]})) ]]
+          total=0
+          for module in mohs-parent mohs-bom "${libraries[@]}"; do
+            destination="$stage/$module/$VERSION"
+            mkdir -p "$destination"
+            pom="$module/pom.xml"
+            if [[ "$module" == mohs-parent ]]; then pom=pom.xml; fi
+            git show "HEAD:$pom" > "$destination/$module-$VERSION.pom"
+            if [[ "$module" == mohs-parent || "$module" == mohs-bom ]]; then continue; fi
+            for jar in "$module-$VERSION"{,-sources,-javadoc}.jar; do
+              source="$input/$jar"
+              [[ -f "$source" && ! -L "$source" && $(stat -c %h "$source") -eq 1 ]]
+              size=$(stat -c %s "$source")
+              total=$((total + size))
+              [[ $size -gt 0 && $size -le 104857600 && $total -le 536870912 ]]
+              install -m 644 "$source" "$destination/$jar"
+            done
+          done
       - name: Import signing key into an isolated keyring
         env:
           MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
@@ -138,21 +176,46 @@ jobs:
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$MAVEN_GPG_PRIVATE_KEY" | gpg --batch --import
-      - name: Validate and sign prebuilt artifacts
+      - name: Sign and checksum the Central bundle
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: |
-          python3 -I .github/scripts/release.py bundle --input "$RUNNER_TEMP/mohs-release-input" \
-            --source-root . --version "$VERSION" --source-sha "$SOURCE_SHA" \
-            --output "$RUNNER_TEMP/mohs-central.zip"
+          cd "$RUNNER_TEMP/central"
+          for file in io/github/robsonkades/*/"$VERSION"/*; do
+            gpg --batch --no-options --pinentry-mode loopback --passphrase-fd 0 \
+              --armor --detach-sign "$file" <<< "$MAVEN_GPG_PASSPHRASE"
+            for algorithm in md5 sha1 sha256; do
+              "${algorithm}sum" "$file" | cut -d ' ' -f 1 > "$file.$algorithm"
+            done
+          done
+          zip -q -0 -r -D "$RUNNER_TEMP/mohs-central.zip" io
       - name: Upload for manual Central Portal publication
         id: central
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
         run: |
-          python3 -I .github/scripts/central_upload.py --bundle "$RUNNER_TEMP/mohs-central.zip" \
-            --version "$VERSION"
+          api=https://central.sonatype.com/api/v1/publisher
+          bearer=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)
+          request() {
+            curl --disable --silent --show-error --fail --proto '=https' --connect-timeout 15 \
+              --max-time 180 --max-filesize 1048576 --header @- "$@" <<< "Authorization: Bearer $bearer"
+          }
+          id=$(request --form "bundle=@$RUNNER_TEMP/mohs-central.zip;type=application/octet-stream" \
+            "$api/upload?publishingType=USER_MANAGED&name=mohs-$VERSION")
+          [[ "$id" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]]
+          echo "deployment-id=$id" >> "$GITHUB_OUTPUT"
+          printf 'Central deployment: `%s`\n' "$id" >> "$GITHUB_STEP_SUMMARY"
+          for ((attempt=0; attempt<90; attempt++)); do
+            state=$(request --request POST "$api/status?id=$id" | jq -er '.deploymentState')
+            case "$state" in
+              VALIDATED) exit 0 ;;
+              PENDING|VALIDATING) sleep 10 ;;
+              *) echo "::error::Central rejected deployment $id or returned an unexpected state"; exit 1 ;;
+            esac
+          done
+          echo "::error::Central validation timed out for $id"
+          exit 1
       - name: Create a draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

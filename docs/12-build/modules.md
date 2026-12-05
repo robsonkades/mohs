@@ -141,25 +141,23 @@ time anyone discovers the Javadoc does not compile.
 `.github/workflows/release.yml` is dispatched manually from `main`, with a non-SNAPSHOT version.
 It separates three authorities:
 
-1. **`prepare`** runs only a reviewed Python standard-library helper. It changes the reactor's
-   own version fields, including the parentless BOM, before any build dependency executes.
+1. **`prepare`** validates the release version and updates the parent, each module's parent
+   reference and the standalone BOM before any build dependency executes.
    It atomically pushes the version commit and tag, then passes the immutable commit SHA onward.
    Repository credentials are supplied only to the push step, not persisted by checkout.
 2. **`build`** checks out that exact SHA with `contents: read` and no persisted credentials.
    It runs the full Maven reactor, including tests and the frontend, and the dependency-advisory
-   gate. It rejects tracked source mutations, then uploads a manifest and the fixed release
-   artifact set. No release secrets are available to Maven, npm, tests or build plugins.
-3. **`publish`**, in the `release` environment, loads its helper scripts from the original
-   reviewed dispatch SHA. It downloads the build artifact by ID from the same run and checks
-   its version, independently supplied source SHA, exact file set, sizes and hashes. Each POM
-   must match the trusted version-only transformation byte for byte. It then signs opaque
-   prebuilt files and uploads a repository-layout ZIP through the Central Portal API. It never
-   executes Maven, npm, JARs, downloaded scripts or project build configuration.
+   gate. It rejects tracked source mutations and uploads the 24 main, sources and Javadoc JARs.
+   Maven, npm, tests and build plugins run with read-only repository permissions.
+3. **`publish`** downloads the artifact by ID from the same run. The download action verifies
+   its digest. The job checks the exact JAR names and sizes, then reads the ten POMs directly
+   from the Git commit supplied by `prepare`. In the protected `release` environment it signs
+   these files with GPG and uploads a repository-layout ZIP through the Central Portal API.
 
 The fixed set contains 34 files: parent and BOM POMs, plus a POM and main/sources/Javadoc JARs for
 each of eight library modules. Demo, benchmark, internal tests JARs and repository metadata are
-excluded. Symlinks, hard links, unexpected files, modified POMs and mismatched manifests fail
-before any artifact is signed. The temporary signing keyring is removed even after failure.
+excluded. The publisher rejects missing, unexpected, linked or oversized JARs before signing.
+The temporary signing keyring is removed even after failure.
 
 Upload uses `USER_MANAGED`, preserving the former `autoPublish=false` behavior. The workflow
 waits for Central validation and creates a **draft** GitHub release. Publish the validated
@@ -177,17 +175,12 @@ new release decision; the publisher never silently rebuilds with secrets present
 Four secrets, exposed only to the relevant `publish` step: `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`,
 `MAVEN_GPG_PRIVATE_KEY`, `MAVEN_GPG_PASSPHRASE`. Keep them in the protected `release` environment.
 Configure required reviewers and restrict that environment to `main`. Protect `main`, version tags,
-workflow files and `.github/scripts/`; grant the preparation job only the narrowly required push
+workflow files; grant the preparation job only the narrowly required push
 authority. A YAML environment name alone does not establish those hosted protections.
 
 The isolation prevents build code from executing with publishing credentials. It does not prove
 that a compromised compiler or dependency produced trustworthy JAR contents: dependency review,
 advisory scanning and release approval remain necessary.
-
-The publisher's local regression suite uses only disposable files and fake signers/network
-responses: `python3 -I .github/scripts/test_release.py` and
-`python3 -I .github/scripts/test_central_upload.py`. It checks tampered POMs even when their manifest
-hash is recomputed, rejected links/extra files, safe archive layout and manual-publication semantics.
 
 ### What is still missing, and is not in this repository
 

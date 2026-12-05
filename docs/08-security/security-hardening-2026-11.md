@@ -10,7 +10,9 @@ novamente para confirmar sua configuração.
 A auditoria inicial analisou o commit `05d748814ab0e6831f6576eaa5a45d74c87a0128` e registrou uma
 hipótese no fluxo de publicação, sem comprovar exploração. Este documento registra a implementação
 posterior e seus testes; não transforma aquela hipótese em um incidente confirmado. As mudanças
-de código permanecem na cópia local, sem commit, push ou execução de uma release.
+de código ainda estavam na cópia local na data da auditoria. A publicação atual usa as etapas
+do workflow e obtém os POMs do commit preparado. O procedimento vigente está no
+[guia de publicação](../12-build/modules.md#releasing).
 
 ## Correções realizadas
 
