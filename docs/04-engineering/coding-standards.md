@@ -1,6 +1,6 @@
 # Coding standards
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
 
 This document separates **current practice** (what the code does, observably) from **recommended
 practice** (what a contributor should do going forward). Where they coincide, that is said.
@@ -10,11 +10,36 @@ practice** (what a contributor should do going forward). Where they coincide, th
 | Item | Value |
 | --- | --- |
 | Java release | **25** (`maven.compiler.release=25`) |
-| Spring Boot | 4.1.1, imported as a BOM — **not** inherited via `spring-boot-starter-parent` |
+| Spring Boot | 4.1.2, imported as a BOM — **not** inherited via `spring-boot-starter-parent` |
 | Preview features | **None.** `--enable-preview` would lock the host application to one exact JDK |
 | Compiler flags | `-parameters` (Spring MVC resolves `@RequestParam`/`@PathVariable` names reflectively) |
-| Formatter / linter | **Not present.** No Checkstyle, Spotless, PMD, SpotBugs or ErrorProne in the build |
+| Formatter / linter | IntelliJ IDEA uses the shared EditorConfig. Maven checks Java type references with Error Prone during compilation. |
 | Static analysis | Module-local source scans plus the configured GitHub CodeQL workflow |
+
+## Formatting Java in IntelliJ IDEA
+
+The project [.editorconfig](../../.editorconfig) defines the Java style for production code, tests and
+examples. Enable EditorConfig in IntelliJ IDEA and use **Code → Reformat Code** on edited Java code.
+Use four spaces per block, eight for continuations and a target width of 120 columns. When a call or
+declaration needs wrapping, give each argument or parameter its own line. Give control flow braces
+and put each statement in its own block line, including in short examples and exception handlers.
+
+Import types and use their simple names in declarations, annotations, constructors and static calls.
+For example, import `java.util.Optional` and declare the return type as `Optional<StoredNode>`.
+Use the package name at a usage site only when the simple name is ambiguous. Maven runs the check
+when compiling production and test sources, including demos and benchmarks. Run `./mvnw test-compile`
+to check both. [Error Prone import rule](https://errorprone.info/bugpattern/UnnecessarilyFullyQualified)
+
+Introduce a local variable when it gives a nested operation a meaningful name. For example, build
+the clock, job definitions and catalog before invoking reconciliation. Format Java snippets in
+Markdown to the same standard during review. [IntelliJ EditorConfig support](https://www.jetbrains.com/help/idea/editorconfig.html)
+
+To check the demo examples from the repository root on Windows, run the IntelliJ formatter in dry-run mode.
+The following command assumes its `bin` directory is on `PATH`.
+
+```powershell
+format.bat -r -d -m '*.java' -allowDefaults mohs-demo/src/main/java/io/mohs/demo/examples
+```
 
 ## Naming
 
@@ -25,7 +50,7 @@ Current practice, consistently applied:
 | Identifiers | **English**, domain vocabulary | `JobKey`, `Schedule`, `MohsRunner`, `ExecutionState` |
 | Interfaces | The role, no `I` prefix, no `Impl` suffix on the interface | `JobStore`, `WorkQueue`, `LeaseStore` |
 | Adapters | `Jdbc` + the port's name | `JdbcJobStore` implements `JobStore` |
-| The one `Impl` | `MohsImpl`, `JobSpecImpl` | Used only where the interface name is the domain noun and no better adapter name exists |
+| The one `Impl` | `MohsImpl` | Used only where the interface name is the domain noun and no better adapter name exists |
 | Read models | `*Snapshot` | `JobSnapshot`, `RunnerSnapshot`, `OverviewSnapshot` |
 | Wire DTOs | `*Response` by default; `*View` for a sealed-type mirror or a computed projection | `JobResponse`, `ScheduleView`, `ThroughputView` |
 | Requests | `*Request` | `ScheduleJobRequest`, `RateLimitPatchRequest` |
@@ -37,7 +62,9 @@ Current practice, consistently applied:
 
 ## Prose language
 
-Write identifiers, documentation, commit messages, Java comments and frontend prose in English.
+Use English for identifiers, Java comments, REST messages, commit messages and engineering documentation.
+Use Brazilian Portuguese for visible dashboard text and accessible names. The
+[frontend component standard](../14-development/frontend-component-standard-2026-11.md) defines the UI wording.
 Historical SQL comments remain in some scripts; preserve their meaning when maintaining them.
 Use the [glossary](../01-overview/glossary.md) for domain terms.
 
@@ -60,7 +87,7 @@ comment that says "counting a retry would close the batch early" must exist.
 
 | Rule | Current practice |
 | --- | --- |
-| Records for value objects and DTOs | Universal. Every public API type is a record, a sealed interface, an enum or a plain interface |
+| Public API types | Prefer records for immutable data, enums for closed choices and interfaces for contracts. Utility classes such as `GeneratedId` expose operations. |
 | No setters | Universal in the domain |
 | Defensive copies of exposed mutable fields | `Execution.attempts` (`List.copyOf`), `ExecutionWindow.exclusions`, `FiringPlanner.Plan.occurrences`, `HistoryStore.PayloadBatch` |
 | Documented exception to `copyOf` | `ScheduleJobRequest.payload` uses `new LinkedHashMap<>(...)` wrapped in `unmodifiableMap`, because `Map.copyOf` rejects null values and JSON legitimately has them |
@@ -115,12 +142,12 @@ Items cited by name in the source, with real call sites:
 | Item | Where |
 | --- | --- |
 | **1** — static factory over constructor when the name helps | `JobKey.of`, `ExecutionId.of`, `JobDefinition.of`, `Execution.enqueued`, `OverviewStreamBroadcaster.start`, `CursorPage.of` |
-| **2** — builder for many/optional parameters | `MohsRunner.IoBuilder`/`CpuBuilder`, `ExecutionWindow.Builder`, the staged `JobSpec`/`PolicySpec` |
-| **15** — minimise accessibility | `MohsJobs`, `MohsRunners`, `MohsRateLimits`, `JobSpecImpl`, `ExecutionEventPublisher`, `CancellationSignal` are all package-private |
+| **2** — builder for many/optional parameters | `MohsRunner.IoBuilder`/`CpuBuilder`, `ExecutionWindow.Builder` |
+| **15** — minimise accessibility | `MohsJobs`, `MohsRunners`, `MohsRateLimits`, `ExecutionEventPublisher`, `CancellationSignal` are all package-private |
 | **17** — immutability | Records everywhere; the exceptions are named and justified |
 | **34** — enum with an instance field, never `ordinal()` | `Priority.value()` |
 | **49** — validate parameters | Compact constructors throughout |
-| **50** — defensive copies | `Execution.attempts`, `ExecutionWindow.exclusions` |
+| **50** — defensive copies | `ExecutionWindow.exclusions` |
 | **64** — refer to objects by their interface | Applied; the documented exception is `RunnerRegistry.LiveRunner`, which holds the concrete `CountingExecutor` precisely for the decorator's extra capability |
 
 `Execution.enqueued(...)` is worth calling out as a concrete Item 1 application: it **replaced two
@@ -133,7 +160,7 @@ itself a member of a batch that does not exist, with nothing to flag it.
 | Feature | Usage |
 | --- | --- |
 | Records | The default for every value object and DTO |
-| Sealed interfaces | `Schedule`, `ExecutionEvent`, `ScheduleView`, `JobSpec`, `PolicySpec` — so a new variant is a compilation error at every use site |
+| Sealed interfaces | `Schedule`, `ExecutionEvent`, `ScheduleView` — so a new variant is a compilation error at every use site |
 | Pattern matching in `switch` | `FiringPlanner#plan`, `NextFireCalculator#nextFireAfter`, `ScheduleView#from`/`toSchedule`, `RunnerRegistry#build` |
 | Record deconstruction patterns | `MohsImpl#rearmAfterFinishChain`: `instanceof IntervalSpec(Duration interval, boolean afterFinish)` |
 | Unnamed variables (`_`) | Used consistently in lambdas and switch arms that ignore their binding |

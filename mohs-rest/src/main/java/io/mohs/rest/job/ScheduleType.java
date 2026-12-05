@@ -15,7 +15,9 @@
  */
 package io.mohs.rest.job;
 
-/** The discriminator of {@link ScheduleView} at the JSON boundary. */
+/**
+ * The discriminator of {@link ScheduleView} at the JSON boundary.
+ */
 public enum ScheduleType {
     /**
      * A cron schedule evaluated in a named time zone.

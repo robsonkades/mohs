@@ -20,13 +20,11 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
@@ -49,7 +47,9 @@ final class JdbcSupport {
      */
     static final int STREAM_FETCH_SIZE = 200;
 
-    /** Well below SQL Server's 2100-parameter ceiling for {@code IN (:ids)} — one node's in-flight work easily exceeds 1k ids. */
+    /**
+     * Well below SQL Server's 2100-parameter ceiling for {@code IN (:ids)} — one node's in-flight work easily exceeds 1k ids.
+     */
     static final int MAX_IDS_PER_QUERY = 1000;
 
     /**
@@ -79,21 +79,27 @@ final class JdbcSupport {
     private JdbcSupport() {
     }
 
-    /** A {@code NamedParameterJdbcTemplate} with {@link #STREAM_FETCH_SIZE} — every store with a {@code queryForStream} method uses this constructor, not {@code new NamedParameterJdbcTemplate(dataSource)} directly. */
+    /**
+     * A {@code NamedParameterJdbcTemplate} with {@link #STREAM_FETCH_SIZE} — every store with a {@code queryForStream} method uses this constructor, not {@code new NamedParameterJdbcTemplate(dataSource)} directly.
+     */
     static NamedParameterJdbcTemplate namedTemplateWithStreamFetchSize(DataSource dataSource) {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.setFetchSize(STREAM_FETCH_SIZE);
         return new NamedParameterJdbcTemplate(jdbcTemplate);
     }
 
-    /** The template for statements issued on the engine's loop thread — see {@link #TICK_STATEMENT_TIMEOUT_SECONDS}. */
+    /**
+     * The template for statements issued on the engine's loop thread — see {@link #TICK_STATEMENT_TIMEOUT_SECONDS}.
+     */
     static NamedParameterJdbcTemplate tickTemplate(DataSource dataSource) {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.setQueryTimeout(TICK_STATEMENT_TIMEOUT_SECONDS);
         return new NamedParameterJdbcTemplate(jdbcTemplate);
     }
 
-    /** Chunks of at most {@link #MAX_IDS_PER_QUERY} ids for {@code IN (:ids)} — {@code subList} views, with no copying. */
+    /**
+     * Chunks of at most {@link #MAX_IDS_PER_QUERY} ids for {@code IN (:ids)} — {@code subList} views, with no copying.
+     */
     static List<List<String>> chunksOf(List<String> ids) {
         List<List<String>> chunks = new ArrayList<>();
         for (int start = 0; start < ids.size(); start += MAX_IDS_PER_QUERY) {
@@ -102,7 +108,9 @@ final class JdbcSupport {
         return chunks;
     }
 
-    /** {@link JdbcDelegate#readyInsert()}'s parameters — {@code visibleAt}'s temporal crossing belongs to the delegate ({@code splitTimestamp}). */
+    /**
+     * {@link JdbcDelegate#readyInsert()}'s parameters — {@code visibleAt}'s temporal crossing belongs to the delegate ({@code splitTimestamp}).
+     */
     static MapSqlParameterSource readyEntryParams(WorkQueue.ReadyEntry entry, JdbcDelegate delegate) {
         return new MapSqlParameterSource()
                 .addValue("executionId", entry.executionId().value())
@@ -113,12 +121,17 @@ final class JdbcSupport {
                 .addValue("visibleAt", delegate.splitTimestamp(entry.visibleAt()));
     }
 
-    /** {@link JdbcDelegate#fencedLeaseDelete()}'s parameters — the whole fencing token, attempt included. */
-    static MapSqlParameterSource fencedLeaseDeleteParams(String executionId, String nodeId, long epoch, int attemptNumber) {
+    /**
+     * {@link JdbcDelegate#fencedLeaseDelete()}'s parameters — the whole fencing token, attempt included.
+     */
+    static MapSqlParameterSource fencedLeaseDeleteParams(String executionId,
+            String nodeId,
+            String claimToken,
+            int attemptNumber) {
         return new MapSqlParameterSource()
                 .addValue("executionId", executionId)
                 .addValue("nodeId", nodeId)
-                .addValue("epoch", epoch)
+                .addValue("claimToken", claimToken)
                 .addValue("attemptNumber", attemptNumber);
     }
 
@@ -134,7 +147,10 @@ final class JdbcSupport {
      * hazard (which throws {@code EmptyResultDataAccessException} instead of returning empty when there
      * is no row at all).
      */
-    static <T> Optional<T> findOne(NamedParameterJdbcTemplate jdbcTemplate, String sql, MapSqlParameterSource params, SingleRowMapper<T> mapper) {
+    static <T> Optional<T> findOne(NamedParameterJdbcTemplate jdbcTemplate,
+            String sql,
+            MapSqlParameterSource params,
+            SingleRowMapper<T> mapper) {
         T result = jdbcTemplate.query(sql, params, rs -> rs.next() ? mapper.map(rs) : null);
         return Optional.ofNullable(result);
     }

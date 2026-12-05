@@ -1,5 +1,8 @@
 node_modules
 node
 dist
+dist-prototype
 *.local
 *.tsbuildinfo
+playwright-report
+test-results

@@ -19,7 +19,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.definition.RecurringJob;
 import io.mohs.core.resource.MohsRunner;
@@ -60,8 +59,8 @@ import io.mohs.core.resource.RunnerMode;
  * <h2>Two ways to declare one, and the rule between them</h2>
  *
  * <p>A {@code @Bean MohsRunner} (below) or a property:
- *
- * {@snippet lang="yaml" :
+ * <p>
+ * {@snippet lang = "yaml":
  * mohs:
  *   runners:
  *     example-io:
@@ -117,7 +116,9 @@ public class RunnerExample {
                 .build();
     }
 
-    /** Names the runner it belongs on. An unknown name fails the boot — running elsewhere is not a safe default. */
+    /**
+     * Names the runner it belongs on. An unknown name fails the boot — running elsewhere is not a safe default.
+     */
     @OnDemandJob(id = "example-partner-call", runner = "example-io", retries = 3, timeout = "PT1M")
     void callPartner() {
         log.info("one of at most sixteen concurrent calls on this node");

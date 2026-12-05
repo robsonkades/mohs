@@ -18,10 +18,8 @@ package io.mohs.store.jdbc;
 import java.sql.SQLException;
 
 import com.microsoft.sqlserver.jdbc.SQLServerDataSource;
-
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-
 import io.mohs.store.jdbc.delegate.SqlServerRcsiRequirement;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -52,7 +50,9 @@ class SqlServerRcsiRequirementTest {
                 .doesNotThrowAnyException();
     }
 
-    /** The cause chain survives the wrapping — a boot that stops on an unreachable database must name the SQLException, not swallow it. */
+    /**
+     * The cause chain survives the wrapping — a boot that stops on an unreachable database must name the SQLException, not swallow it.
+     */
     @Test
     void aFailedInspectionNamesItsCause() {
         SQLServerDataSource unreachable = new SQLServerDataSource();

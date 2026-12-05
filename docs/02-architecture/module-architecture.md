@@ -70,7 +70,7 @@ flowchart TB
 | --- | --- |
 | **Purpose** | The execution engine: poll loop, trigger firing, claim, admission, dispatch, retry, reaper, metrics — plus the persistence ports it runs over. |
 | **Key types** | `Engine` (implements `MohsLifecycle`), `Dispatcher`, `MohsImpl` (implements `Mohs`), `CompletionBatcher`, `RunnerRegistry`, `MohsExecutors`, `FiringPlanner`, `NextFireCalculator`, `RetrySchedule`, `Shards`, `CancellationSignal`, `EngineMetrics`, `EngineSettings` |
-| **Ports (interfaces this module defines and does not implement)** | `JobStore`, `WorkQueue`, `LeaseStore`, `HistoryStore`, `NodeStore`, `BatchStore`, `RateLimitStore`, `TriggerFirer`, `StoreTransactions`, `SyncableClock`, `JobHandler` |
+| **Ports (interfaces this module defines and does not implement)** | `JobStore`, `WorkQueue`, `LeaseStore`, `HistoryStore`, `NodeStore`, `BatchStore`, `RateLimitStore`, `TriggerFirer`, `SubmissionStore`, `SyncableClock`, `JobHandler` |
 | **Dependencies** | `mohs-api`, `mohs-cron`, `uuidv7`, `slf4j-api`, `micrometer-core`, `spring-context`, `spring-tx` |
 | **Consumers** | `mohs-store-jdbc`, `mohs-test`, `mohs-spring-boot-starter` |
 | **Extension points** | None public. `HandlerRegistry#register` is the manual seam used by the scanner and by tests. |
@@ -81,12 +81,12 @@ flowchart TB
 | | |
 | --- | --- |
 | **Purpose** | JDBC implementation of every engine port, plus schema ownership. |
-| **Key types** | `JdbcJobStore`, `JdbcWorkQueue`, `JdbcLeaseStore`, `JdbcHistoryStore`, `JdbcNodeStore`, `JdbcBatchStore`, `JdbcRateLimitStore`, `JdbcTriggerFirer`, `JdbcStoreTransactions`, `DatabaseClock`, `JdbcTimestamps`, `JdbcSupport` |
+| **Key types** | `JdbcJobStore`, `JdbcWorkQueue`, `JdbcLeaseStore`, `JdbcHistoryStore`, `JdbcNodeStore`, `JdbcBatchStore`, `JdbcRateLimitStore`, `JdbcSubmissionStore`, `JdbcExecutionTransitions`, `DatabaseClock`, `JdbcTimestamps`, `JdbcSupport` |
 | **Delegate subpackage** | `JdbcDelegate` plus `H2JdbcDelegate`, `PostgresJdbcDelegate`, `MySqlJdbcDelegate`, `SqlServerJdbcDelegate`, and the `ClaimedReady` row record |
 | **Dependencies** | `mohs-engine`, `spring-boot-starter-jdbc`, `spring-boot-starter-jackson`, `uuidv7`, `slf4j-api`. **No migration engine** — the module executes no DDL |
-| **Resources** | Four `schema-*.sql` installers at the classpath root, plus the per-database delta chain under `io/mohs/store/jdbc/migration/{h2,mysql,postgresql,sqlserver}/`. Both ship in the jar for the operator to apply; nothing runs them |
+| **Resources** | Four canonical `schema-*.sql` installers at the classpath root. The operator installs the schema; no delta chain or automatic DDL execution is shipped |
 | **Tests** | 27 classes. Testcontainers for PostgreSQL, MySQL and SQL Server; H2 in-process. **Requires Docker**; without it the container-backed tests fail on `Could not initialize class *TestSupport`, which is an environment failure, not a regression. |
-| **Notable guards** | `TerminalStateWriteScanTest` scans this module's own source; `SchemaPostgresChainMatchesInstallerTest` compares the installer against the delta chain; `SqlServerUnicodeScanTest` guards `NVARCHAR` usage; `KeyGenerationScanTest` guards the UUIDv7 invariant in source and schema. |
+| **Notable guards** | `TerminalStateWriteScanTest` scans this module's own source; `SchemaInstallerTest` verifies installers and reapplication; `SqlServerUnicodeScanTest` guards `NVARCHAR` usage; `KeyGenerationScanTest` guards the UUIDv7 invariant in source and schema. |
 
 ### `mohs-rest`
 
@@ -106,7 +106,7 @@ flowchart TB
 | --- | --- |
 | **Purpose** | The operational dashboard. |
 | **Contents** | **No Java source at all.** A jar carrying only the built React/TypeScript bundle at `classpath:/mohs-ui-webapp`. |
-| **Build** | `frontend-maven-plugin` installs Node v22.12.0, runs `npm ci` and `npm run build`; `maven-resources-plugin` copies `frontend/dist` into `target/classes/mohs-ui-webapp`. |
+| **Build** | `frontend-maven-plugin` installs Node v22.23.5 under a version-specific `target/frontend/` directory, runs `npm ci`, `npm test` and `npm run build`; `maven-resources-plugin` copies `frontend/dist` into `target/classes/mohs-ui-webapp`. |
 | **Escape hatch** | `-Dskip.frontend=true` skips Node entirely. **A published jar must never be built with it** — `mohs-ui` would ship empty. |
 | **Served by** | `MohsUiAutoConfiguration` in the starter, gated by `@ConditionalOnResource` on `index.html` rather than by a marker class — which is why the starter does not depend on this module. |
 | **Caching** | `assets/**` (content-hashed by Vite) is `Cache-Control: max-age=31536000, immutable` — deliberately without `public`, which would let a shared cache store a response the host serves behind authentication; a missing asset is a 404. `index.html`, the icons and the client routes are `no-cache`, so a deploy is picked up on the next load. |
@@ -138,7 +138,7 @@ flowchart TB
 | | |
 | --- | --- |
 | **Purpose** | A development application. **Never published.** |
-| **Contents** | `MohsApplication` (Spring Boot bootstrap) and `Demo` (three sample jobs and one `RateLimit` bean). |
+| **Contents** | `MohsApplication` bootstraps Spring Boot. `Demo` supplies three sample jobs and a rate limit. The `io.mohs.demo.examples` package adds typed jobs, schedules, retries and runners used in the operational dashboard. |
 | **Special role** | The only module that sees every other module on one classpath. It carries no tests: it is an example application, not a verification point. |
 | **Notes** | Deliberately has **no `src/main/resources/application.yaml`**: an `application.yaml` at a library jar's classpath root competes with the host's own. Local defaults are set via `SpringApplication#setDefaultProperties`, which loses to any external source. Its `@ComponentScan` excludes `io.mohs.rest` so the ordinary scan does not collide with the explicit controller beans. |
 

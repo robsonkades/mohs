@@ -32,18 +32,18 @@ import io.mohs.core.execution.ExecutionState;
  * {@link ThroughputView}.
  *
  * @param executionCountsByStatus the live execution counts by state
- * @param throughput the terminal counts over the requested window
- * @param recent an independent short-window reading for the recent completion rate
+ * @param throughput              the terminal counts over the requested window
+ * @param recent                  an independent short-window reading for the recent completion rate
  */
 public record OverviewResponse(Map<ExecutionState, Long> executionCountsByStatus, ThroughputView throughput,
-        ThroughputView recent) {
+                               ThroughputView recent) {
 
     /**
-     * Creates a {@code OverviewResponse} with the supplied values.
+     * Copies status counts in execution-state declaration order for stable JSON output.
      *
      * @param executionCountsByStatus the live execution counts by state
-     * @param throughput the terminal counts over the requested window
-     * @param recent an independent short-window reading for the recent completion rate
+     * @param throughput              the terminal counts over the requested window
+     * @param recent                  an independent short-window reading for the recent completion rate
      */
     public OverviewResponse {
         Objects.requireNonNull(executionCountsByStatus, "executionCountsByStatus");
@@ -57,7 +57,9 @@ public record OverviewResponse(Map<ExecutionState, Long> executionCountsByStatus
     }
 
     static OverviewResponse from(OverviewSnapshot snapshot) {
-        return new OverviewResponse(snapshot.executionCountsByState(),
-                ThroughputView.from(snapshot.throughput()), ThroughputView.from(snapshot.recent()));
+        return new OverviewResponse(
+                snapshot.executionCountsByState(),
+                ThroughputView.from(snapshot.throughput()), ThroughputView.from(snapshot.recent())
+        );
     }
 }

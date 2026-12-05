@@ -23,8 +23,10 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
 import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,18 +49,36 @@ class JdbcJobStoreMySqlTest {
 
     @BeforeEach
     void setUp() {
-        jobStore = new JdbcJobStore(MySqlTestSupport.freshSchema(), Clock.fixed(NOW, ZoneOffset.UTC), new MySqlJdbcDelegate());
+        jobStore = new JdbcJobStore(
+                MySqlTestSupport.freshSchema(),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new MySqlJdbcDelegate()
+        );
     }
 
-    /** {@code findDueRecurringJobs}: the ceiling is a bound {@code LIMIT}, and the order is still {@code next_fire_at}. */
+    /**
+     * {@code findDueRecurringJobs}: the ceiling is a bound {@code LIMIT}, and the order is still {@code next_fire_at}.
+     */
     @Test
     void findDueRecurringBoundsWithLimitAndFiresOldestFirst() {
-        jobStore.upsert(JobDefinition.of("job-b-due-later", Handler.class, spec -> spec.every(Duration.ofMinutes(5))));
-        jobStore.upsert(JobDefinition.of("job-a-due-first", Handler.class, spec -> spec.every(Duration.ofMinutes(1))));
+        jobStore.upsert(JobDefinition.of(
+                "job-b-due-later",
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        jobStore.upsert(JobDefinition.of(
+                "job-a-due-first",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
 
-        assertThat(jobStore.findDueRecurring(NOW.plus(Duration.ofMinutes(10)), 1))
+        assertThat(jobStore.findDueRecurring(NOW.plus(Duration.ofMinutes(10)), 1).jobs())
                 .extracting(job -> job.definition().key().value())
                 .containsExactly("job-a-due-first");
-        assertThat(jobStore.findDueRecurring(NOW.plus(Duration.ofMinutes(10)), 10)).hasSize(2);
+        assertThat(jobStore.findDueRecurring(NOW.plus(Duration.ofMinutes(10)), 10).jobs()).hasSize(2);
     }
 }

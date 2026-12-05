@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,23 +17,33 @@ export function Panel({
   title,
   description,
   action,
+  toolbar,
+  showTitleWithToolbar = false,
   flush = false,
+  variant = "default",
+  className,
   children,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  toolbar?: ReactNode;
+  showTitleWithToolbar?: boolean;
   flush?: boolean;
+  /** Sections sharing an outer surface should not acquire a second frame. */
+  variant?: "default" | "plain";
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <Card className="gap-0 py-0">
-      <CardHeader className="border-b py-3">
-        <CardTitle className="text-headline">{title}</CardTitle>
-        {description && <CardDescription className="text-xs">{description}</CardDescription>}
-        {action && <CardAction>{action}</CardAction>}
-      </CardHeader>
-      <CardContent className={cn(flush ? "p-0" : "py-3")}>{children}</CardContent>
+    <Card className={cn("workspace-panel min-w-0 gap-0 py-0 shadow-none ring-0 [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]", variant === "plain" ? "rounded-none border-0 bg-transparent" : "rounded-[var(--panel-radius)] border", className)}>
+      {toolbar && !showTitleWithToolbar ? <h2 className="sr-only">{title}</h2> : <CardHeader className={cn("items-center gap-2 py-5 max-sm:has-data-[slot=card-action]:grid-cols-1", variant === "default" && !toolbar && "border-b")}>
+        <h2 className="min-w-0 text-[14px] font-semibold leading-5 tracking-tight [overflow-wrap:anywhere]">{title}</h2>
+        {description && <CardDescription className="text-xs leading-5">{description}</CardDescription>}
+        {action && <CardAction className="max-w-full self-center max-sm:col-start-1 max-sm:row-start-auto max-sm:row-span-1 max-sm:justify-self-start">{action}</CardAction>}
+      </CardHeader>}
+      {toolbar}
+      <CardContent className={cn("min-w-0", flush ? "p-0" : variant === "plain" ? "pb-5 pt-0" : "py-5")}>{children}</CardContent>
     </Card>
   );
 }
@@ -44,5 +54,5 @@ export function Panel({
  * size instead of the footer floating off the bottom edge.
  */
 export function PanelFooter({ children }: { children: ReactNode }) {
-  return <div className="flex items-center justify-end gap-2 border-t px-4 py-2.5">{children}</div>;
+  return <div className="workspace-panel-footer flex min-w-0 flex-wrap items-center justify-end gap-3 border-t px-5 py-3">{children}</div>;
 }

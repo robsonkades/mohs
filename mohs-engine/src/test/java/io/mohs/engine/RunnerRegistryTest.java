@@ -30,7 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
-
 import io.mohs.core.RunnerSnapshot;
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.resource.RunnerMode;
@@ -50,7 +49,9 @@ class RunnerRegistryTest {
         return MohsRunner.cpu(name).coreSize(1).maxSize(1).build();
     }
 
-    /** A placeholder executor for the lifecycle tests: what matters there is the {@code shutdown}, never the counting. */
+    /**
+     * A placeholder executor for the lifecycle tests: what matters there is the {@code shutdown}, never the counting.
+     */
     private static RunnerRegistry.CountingExecutor countingExecutor() {
         return new RunnerRegistry.CountingExecutor(new SimpleAsyncTaskExecutor());
     }
@@ -90,7 +91,9 @@ class RunnerRegistryTest {
         }
     }
 
-    /** Spring's binder lower-cases a non-bracketed map key — a name differing only in case gets a diagnostic that teaches the cause, not just "not found". */
+    /**
+     * Spring's binder lower-cases a non-bracketed map key — a name differing only in case gets a diagnostic that teaches the cause, not just "not found".
+     */
     @Test
     void resolveNameDifferingOnlyInCaseTeachesTheCause() throws Exception {
         try (RunnerRegistry registry = new RunnerRegistry(List.of(io("io"), io("myupload")))) {
@@ -129,7 +132,9 @@ class RunnerRegistryTest {
         }
     }
 
-    /** close() uses the right protocol per type (close() for IO, destroy() for CPU) — once closed, both reject new work. */
+    /**
+     * close() uses the right protocol per type (close() for IO, destroy() for CPU) — once closed, both reject new work.
+     */
     @Test
     void closeShutsDownBothIoAndCpuExecutors() {
         RunnerRegistry registry = new RunnerRegistry(List.of(io("io"), cpu("cpu")));
@@ -138,11 +143,15 @@ class RunnerRegistryTest {
 
         registry.close();
 
-        assertThatThrownBy(() -> ioExecutor.execute(() -> { })).isInstanceOf(TaskRejectedException.class);
-        assertThatThrownBy(() -> cpuExecutor.execute(() -> { })).isInstanceOf(TaskRejectedException.class);
+        assertThatThrownBy(() -> ioExecutor.execute(() -> {
+        })).isInstanceOf(TaskRejectedException.class);
+        assertThatThrownBy(() -> cpuExecutor.execute(() -> {
+        })).isInstanceOf(TaskRejectedException.class);
     }
 
-    /** The constructor's promise ("no orphan pool") holds for a failure MIDWAY through construction, not only for pre-validation — unreachable with the real builders, hence the injected factory. */
+    /**
+     * The constructor's promise ("no orphan pool") holds for a failure MIDWAY through construction, not only for pre-validation — unreachable with the real builders, hence the injected factory.
+     */
     @Test
     void buildFailureMidConstructionClosesTheAlreadyBuiltRunners() {
         AtomicBoolean ioShutDown = new AtomicBoolean();
@@ -158,15 +167,25 @@ class RunnerRegistryTest {
         assertThat(ioShutDown).isTrue();
     }
 
-    /** Without best-effort, a neighbour that failed to die would leave a CPU pool of non-daemon platform threads alive — which holds up the whole JVM's shutdown. */
+    /**
+     * Without best-effort, a neighbour that failed to die would leave a CPU pool of non-daemon platform threads alive — which holds up the whole JVM's shutdown.
+     */
     @Test
     void closeIsBestEffortAndRethrowsTheFirstFailureWithTheRestSuppressed() {
         AtomicBoolean s3ShutDown = new AtomicBoolean();
         RuntimeException ioFailure = new IllegalStateException("io refused to die");
         RuntimeException cpuFailure = new IllegalStateException("cpu refused to die");
         Function<MohsRunner, RunnerRegistry.LiveRunner> factory = spec -> switch (spec.name()) {
-            case "io" -> new RunnerRegistry.LiveRunner(spec, countingExecutor(), () -> { throw ioFailure; });
-            case "cpu" -> new RunnerRegistry.LiveRunner(spec, countingExecutor(), () -> { throw cpuFailure; });
+            case "io" -> new RunnerRegistry.LiveRunner(
+                    spec, countingExecutor(), () -> {
+                throw ioFailure;
+            }
+            );
+            case "cpu" -> new RunnerRegistry.LiveRunner(
+                    spec, countingExecutor(), () -> {
+                throw cpuFailure;
+            }
+            );
             default -> new RunnerRegistry.LiveRunner(spec, countingExecutor(), () -> s3ShutDown.set(true));
         };
         RunnerRegistry registry = new RunnerRegistry(List.of(io("io"), cpu("cpu"), io("s3")), factory);
@@ -178,17 +197,28 @@ class RunnerRegistryTest {
         assertThat(s3ShutDown).isTrue();
     }
 
-    /** What {@code GET /runners} promises: name, mode and declared ceiling, per runner, in a stable order. */
+    /**
+     * What {@code GET /runners} promises: name, mode and declared ceiling, per runner, in a stable order.
+     */
     @Test
     void snapshotsReportTheDeclaredModeAndCeiling() {
         try (RunnerRegistry registry = new RunnerRegistry(
-                List.of(MohsRunner.io("io").maxConcurrent(200).build(), MohsRunner.cpu("crunch").coreSize(2).maxSize(8).build()))) {
+                List.of(
+                        MohsRunner.io("io").maxConcurrent(200).build(),
+                        MohsRunner.cpu("crunch").coreSize(2).maxSize(8).build()
+                ))) {
 
             assertThat(registry.snapshots())
-                    .extracting(RunnerSnapshot::name, RunnerSnapshot::mode, RunnerSnapshot::max, RunnerSnapshot::running)
+                    .extracting(
+                            RunnerSnapshot::name,
+                            RunnerSnapshot::mode,
+                            RunnerSnapshot::max,
+                            RunnerSnapshot::running
+                    )
                     .containsExactly(
                             tuple("crunch", RunnerMode.CPU, 8, 0),
-                            tuple("io", RunnerMode.IO, 200, 0));
+                            tuple("io", RunnerMode.IO, 200, 0)
+                    );
         }
     }
 
@@ -214,7 +244,9 @@ class RunnerRegistryTest {
         }
     }
 
-    /** A handler that blows up has to give the slot back: without that the counter only rises and the number becomes fiction. */
+    /**
+     * A handler that blows up has to give the slot back: without that the counter only rises and the number becomes fiction.
+     */
     @Test
     void runningIsReleasedWhenTheTaskThrows() throws Exception {
         CountDownLatch ran = new CountDownLatch(1);
@@ -251,6 +283,9 @@ class RunnerRegistryTest {
             crunch.execute(() -> await(release));
             crunch.execute(() -> await(release));
 
+            var capacity = registry.capacity().stream().filter(r -> r.name().equals("crunch")).findFirst().orElseThrow();
+            assertThat(capacity.active()).isOne();
+            assertThat(capacity.queued()).isEqualTo(2);
             // One on a thread, two in the queue
             assertThat(runningOf(registry, "crunch")).isEqualTo(3);
 
@@ -259,7 +294,9 @@ class RunnerRegistryTest {
         }
     }
 
-    /** A refused submission occupied nothing: without giving the slot back, a full queue would push the counter up for good. */
+    /**
+     * A refused submission occupied nothing: without giving the slot back, a full queue would push the counter up for good.
+     */
     @Test
     void aRejectedSubmissionDoesNotCount() throws InterruptedException {
         CountDownLatch started = new CountDownLatch(1);
@@ -275,7 +312,8 @@ class RunnerRegistryTest {
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
             crunch.execute(() -> await(release));
 
-            assertThatThrownBy(() -> crunch.execute(() -> { })).isInstanceOf(TaskRejectedException.class);
+            assertThatThrownBy(() -> crunch.execute(() -> {
+            })).isInstanceOf(TaskRejectedException.class);
 
             assertThat(runningOf(registry, "crunch")).isEqualTo(2);
             release.countDown();

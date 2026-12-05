@@ -21,22 +21,29 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.Mockito;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.core.exc.JacksonIOException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.OverviewSnapshot;
 import io.mohs.core.ThroughputReading;
@@ -52,10 +59,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** The stream's cost contract: zero reads with no subscriber; one set of reads per tick, shared — never per client. */
+/**
+ * The stream's cost contract: zero reads with no subscriber; one set of reads per tick, shared — never per client.
+ */
 class OverviewStreamBroadcasterTest {
 
-    /** The overview's short reading — fixed; these tests verify the long one. */
+    /**
+     * The overview's short reading — fixed; these tests verify the long one.
+     */
     private static final ThroughputReading RECENT = new ThroughputReading(Duration.ofSeconds(10), 0L, 0L);
 
     private static final Instant NOW = Instant.parse("2026-08-17T12:00:00Z");
@@ -94,6 +105,160 @@ class OverviewStreamBroadcasterTest {
         verify(mohs).jobs();
         verify(mohs).nodes();
         verify(mohs).executions(any());
+    }
+
+    @Test
+    void dashboardInvalidationsNeverReadAnExecutionPage() {
+        stubSnapshotReads();
+        broadcaster.subscribe(false);
+        broadcaster.tick();
+
+        verify(mohs, never()).executions(any());
+        verify(mohs, Mockito.times(2)).overview(any());
+    }
+
+    @Test
+    void simultaneousDashboardJoinsReuseTheRecentSnapshot() {
+        stubSnapshotReads();
+        broadcaster.subscribe(false);
+        broadcaster.subscribe(false);
+        broadcaster.subscribe(false);
+
+        verify(mohs).overview(any());
+        verify(mohs).jobs();
+        verify(mohs, never()).executions(any());
+    }
+
+    @Test
+    void aLegacySubscriberStillReceivesExecutionSnapshotsAfterAnInvalidationClient() {
+        stubSnapshotReads();
+        broadcaster.subscribe(false);
+        broadcaster.subscribe();
+
+        verify(mohs).executions(any());
+        clearInvocations(mohs);
+        broadcaster.tick();
+        verify(mohs).executions(any());
+    }
+
+    @Test
+    @Timeout(10)
+    void aLegacySubscriberJoiningDuringAnInvalidationTickReceivesOnlyItsOwnInitialSnapshot() throws Exception {
+        stubSnapshotReads();
+        var stream = new AtomicReference<@Nullable OverviewStreamBroadcaster>();
+        var joinDuringTick = new AtomicBoolean();
+        var createdEmitters = new AtomicInteger();
+        var legacyFrames = new AtomicInteger();
+        Clock joiningClock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                // The tick already chose its frame shape, but has not captured its recipients in
+                // the broken implementation. A reentrant join places the new client exactly there.
+                if (joinDuringTick.compareAndSet(true, false)) {
+                    stream.get().subscribe(true);
+                }
+                return NOW;
+            }
+        };
+        var concurrent = new OverviewStreamBroadcaster(
+                mohs, joiningClock, () -> {
+            if (createdEmitters.getAndIncrement() == 0) {
+                return new SseEmitter(0L);
+            }
+            return new SseEmitter(0L) {
+                @Override
+                public void send(SseEventBuilder builder) {
+                    legacyFrames.incrementAndGet();
+                }
+            };
+        }
+        );
+        stream.set(concurrent);
+        var senders = (ExecutorService) ReflectionTestUtils.getField(concurrent, "senders");
+        try {
+            concurrent.subscribe(false);
+            joinDuringTick.set(true);
+            concurrent.tick();
+        } finally {
+            concurrent.close();
+        }
+        // Drain asynchronous sends before asserting absence of an incompatible older frame.
+        assertThat(senders.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(createdEmitters).hasValue(2);
+        assertThat(legacyFrames).hasValue(5);
+        verify(mohs).executions(any());
+    }
+
+    @Test
+    @Timeout(12)
+    void readersIgnoringCancellationKeepTheirPermitsAcrossLaterSnapshots() throws Exception {
+        CountDownLatch started = new CountDownLatch(5);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(5);
+        Runnable blockedRead = () -> {
+            started.countDown();
+            try {
+                boolean done = false;
+                while (!done) {
+                    try {
+                        release.await();
+                        done = true;
+                    } catch (InterruptedException ignored) {
+                        // A driver that cannot cancel the running statement.
+                    }
+                }
+            } finally {
+                finished.countDown();
+            }
+        };
+        when(mohs.overview(any())).thenAnswer(_ -> {
+            blockedRead.run();
+            return new OverviewSnapshot(Map.of(), new ThroughputReading(Duration.ofSeconds(60), 0L, 0L), RECENT);
+        });
+        when(mohs.jobs()).thenAnswer(_ -> {
+            blockedRead.run();
+            return List.of();
+        });
+        when(mohs.nodes()).thenAnswer(_ -> {
+            blockedRead.run();
+            return List.of();
+        });
+        when(mohs.runners()).thenAnswer(_ -> {
+            blockedRead.run();
+            return List.of();
+        });
+        when(mohs.executions(any())).thenAnswer(_ -> {
+            blockedRead.run();
+            return List.of();
+        });
+        try (var caller = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = caller.submit(() -> {
+                return broadcaster.subscribe();
+            });
+            try {
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> first.get(6, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCauseInstanceOf(IllegalStateException.class);
+                clearInvocations(mohs);
+                assertThatThrownBy(broadcaster::subscribe).isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("read capacity");
+                verifyNoInteractions(mohs);
+            } finally {
+                release.countDown();
+                assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+            }
+        }
     }
 
     /**
@@ -159,7 +324,7 @@ class OverviewStreamBroadcasterTest {
             }
         };
         try (OverviewStreamBroadcaster conflating =
-                new OverviewStreamBroadcaster(mohs, Clock.fixed(NOW, ZoneOffset.UTC), () -> slowClient)) {
+                     new OverviewStreamBroadcaster(mohs, Clock.fixed(NOW, ZoneOffset.UTC), () -> slowClient)) {
             conflating.subscribe();
             assertThat(sentFrames).hasValue(5);
 
@@ -200,7 +365,9 @@ class OverviewStreamBroadcasterTest {
         verifyNoInteractions(mohs);
     }
 
-    /** A join that failed in its reads gives its seat back — otherwise a degraded database would eat the ceiling one failed subscribe at a time. */
+    /**
+     * A join that failed in its reads gives its seat back — otherwise a degraded database would eat the ceiling one failed subscribe at a time.
+     */
     @Test
     void aFailedInitialSnapshotGivesItsSeatBack() {
         when(mohs.overview(any())).thenThrow(new IllegalStateException("database unavailable"));
@@ -255,7 +422,9 @@ class OverviewStreamBroadcasterTest {
         assertEndedStream(broadcaster.subscribe());
     }
 
-    /** The bean's destroy method calls {@code close()} again after the {@code SmartLifecycle}: the second close neither throws nor reopens the door. */
+    /**
+     * The bean's destroy method calls {@code close()} again after the {@code SmartLifecycle}: the second close neither throws nor reopens the door.
+     */
     @Test
     void closingAgainKeepsTheDoorShut() {
         stubSnapshotReads();
@@ -280,10 +449,14 @@ class OverviewStreamBroadcasterTest {
      */
     @Test
     void aDisconnectionWrappedByTheMessageConverterIsStillTheClientGoing() {
-        Throwable asSpringWrapsIt = new IllegalStateException("Failed to send [DataWithMediaType@425cbff]",
-                new HttpMessageNotWritableException("Could not write JSON",
+        Throwable asSpringWrapsIt = new IllegalStateException(
+                "Failed to send [DataWithMediaType@425cbff]",
+                new HttpMessageNotWritableException(
+                        "Could not write JSON",
                         JacksonIOException.construct(
-                                new AsyncRequestNotUsableException("ServletOutputStream failed to write"))));
+                                new AsyncRequestNotUsableException("ServletOutputStream failed to write"))
+                )
+        );
 
         assertThat(OverviewStreamBroadcaster.endOfStream(asSpringWrapsIt)).isTrue();
     }
@@ -306,7 +479,9 @@ class OverviewStreamBroadcasterTest {
         assertThat(OverviewStreamBroadcaster.endOfStream(asAssertStateThrowsIt)).isTrue();
     }
 
-    /** The unwrapped form still counts — a write that fails before the converter never reaches Jackson. */
+    /**
+     * The unwrapped form still counts — a write that fails before the converter never reaches Jackson.
+     */
     @Test
     void aBareIoExceptionIsTheClientGoing() {
         assertThat(OverviewStreamBroadcaster.endOfStream(new IOException("broken pipe"))).isTrue();
@@ -345,8 +520,10 @@ class OverviewStreamBroadcasterTest {
      */
     @Test
     void aServerSideFailureIsNotTheClientGoing() {
-        Throwable ourBug = new IllegalStateException("frame serialisation failed",
-                new IllegalArgumentException("no serializer for FrameDto"));
+        Throwable ourBug = new IllegalStateException(
+                "frame serialisation failed",
+                new IllegalArgumentException("no serializer for FrameDto")
+        );
 
         assertThat(OverviewStreamBroadcaster.endOfStream(ourBug)).isFalse();
     }

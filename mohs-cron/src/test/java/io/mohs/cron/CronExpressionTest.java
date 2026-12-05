@@ -20,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.DayOfWeek;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
@@ -32,6 +33,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * adaptation gets wrong by accident.
  */
 class CronExpressionTest {
+
+    @Test
+    void incrementLargerThanIntegerRangeRemainderDoesNotWrap() {
+        CronExpression cron = CronExpression.parse("1/2147483647 * * * * *");
+        ZonedDateTime seed = ZonedDateTime.of(2026, 8, 13, 10, 0, 1, 0, ZoneOffset.UTC);
+
+        assertThat(cron.next(seed)).isEqualTo(seed.plusMinutes(1));
+    }
 
     @Test
     void everyTenSeconds() {
@@ -150,12 +159,21 @@ class CronExpressionTest {
     @Test
     void preservesTheZoneOfTheSeed() {
         CronExpression cron = CronExpression.parse("0 30 14 * * *");
-        ZonedDateTime seed = ZonedDateTime.of(2026, 8, 13, 10, 0, 0, 0, java.time.ZoneId.of("America/Sao_Paulo"));
+        ZonedDateTime seed = ZonedDateTime.of(2026, 8, 13, 10, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
 
         ZonedDateTime next = cron.next(seed);
 
-        assertThat(next.getZone()).isEqualTo(java.time.ZoneId.of("America/Sao_Paulo"));
-        assertThat(next).isEqualTo(ZonedDateTime.of(2026, 8, 13, 14, 30, 0, 0, java.time.ZoneId.of("America/Sao_Paulo")));
+        assertThat(next.getZone()).isEqualTo(ZoneId.of("America/Sao_Paulo"));
+        assertThat(next).isEqualTo(ZonedDateTime.of(
+                2026,
+                8,
+                13,
+                14,
+                30,
+                0,
+                0,
+                ZoneId.of("America/Sao_Paulo")
+        ));
     }
 
     @Test
@@ -196,7 +214,9 @@ class CronExpressionTest {
         assertThat(cron.next(first)).isEqualTo(first.plusDays(7));
     }
 
-    /** The counterpart the fix must preserve: a wrapping range that starts on Sunday still means Sunday and Monday. */
+    /**
+     * The counterpart the fix must preserve: a wrapping range that starts on Sunday still means Sunday and Monday.
+     */
     @Test
     void aWrappingSundayRangeStillMeansSundayAndMonday() {
         CronExpression cron = CronExpression.parse("0 0 3 * * 7-1");

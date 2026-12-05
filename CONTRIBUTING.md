@@ -14,6 +14,11 @@ absorb on its own. Bug fixes and documentation need no preamble.
 
 ## The build
 
+Use the repository's IntelliJ settings for Java and import types such as `Optional` before
+using their simple names. Maven checks type references in production and tests. Keep local
+agent skills under `.agents/` and local review material under `docs/reviews/`. See the
+[coding standards](docs/04-engineering/coding-standards.md).
+
 ```bash
 ./mvnw clean verify                  # everything, the dashboard bundle included
 ./mvnw verify -Dskip.frontend=true   # backend only — never for a published jar

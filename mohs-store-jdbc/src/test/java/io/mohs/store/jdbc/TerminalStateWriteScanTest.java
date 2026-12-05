@@ -38,14 +38,20 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TerminalStateWriteScanTest {
 
-    /** The states that end an execution — writing one is the trigger for the batch count. The target is the {@code mohs_execution} advisory. */
+    /**
+     * The states that end an execution — writing one is the trigger for the batch count. The target is the {@code mohs_execution} advisory.
+     */
     private static final Pattern TERMINAL_STATE_WRITE = Pattern.compile(
             "UPDATE\\s+mohs_execution\\s+SET\\s+state\\s*=\\s*(:state|'SUCCEEDED'|'FAILED'|'CANCELLED')");
 
-    /** The marker every terminal write site must carry, with the reason beside it. */
+    /**
+     * The marker every terminal write site must carry, with the reason beside it.
+     */
     private static final String BATCH_COUNTED_MARKER = "batch-counted:";
 
-    /** How far above a write the marker may sit: close enough to be read along with it, and no further. */
+    /**
+     * How far above a write the marker may sit: close enough to be read along with it, and no further.
+     */
     private static final int MARKER_LOOKBEHIND = 6;
 
     /**

@@ -22,7 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.execution.JobContext;
 import io.mohs.core.execution.RetryPolicy;

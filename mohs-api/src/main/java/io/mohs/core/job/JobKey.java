@@ -15,8 +15,7 @@
  */
 package io.mohs.core.job;
 
-import java.util.Objects;
-
+import io.mohs.core.TechnicalKey;
 import io.mohs.core.definition.JobDefinition;
 
 /**
@@ -38,19 +37,12 @@ public record JobKey(String value) {
     public static final int MAX_LENGTH = 255;
 
     /**
-     * Creates a {@code JobKey} with the supplied values.
+     * Requires 1 to 255 characters from the technical-key alphabet.
      *
      * @param value the serialized identity value
      */
     public JobKey {
-        Objects.requireNonNull(value, "value");
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("JobKey value must not be blank");
-        }
-        if (value.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException(
-                    "JobKey value must be at most " + MAX_LENGTH + " characters, got " + value.length());
-        }
+        TechnicalKey.require(value, "JobKey value");
     }
 
     /**
