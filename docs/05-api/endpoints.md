@@ -22,6 +22,7 @@ the host's `server.servlet.context-path`.
 | `PATCH` | `/jobs/{jobKey}/schedule` | Change the schedule at runtime | 200 |
 | `GET` | `/jobs/{jobKey}/executions` | That job's executions, paginated | 200 |
 | `GET` | `/executions` | Global execution search, paginated | 200 |
+| `GET` | `/executions/browse` | Cursor-based execution history used by the dashboard | 200 |
 | `GET` | `/executions/{id}` | One execution, with its latest completed attempt | 200 |
 | `POST` | `/executions/{id}/cancel` | Cooperative cancellation | **202** |
 | `POST` | `/executions/{id}/retry` | Manual retry of a `FAILED` execution | **202** |

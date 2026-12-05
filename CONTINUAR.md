@@ -1,5 +1,14 @@
 # Retomada — Mohs
 
+## Painel e documentação — 04/12/2026
+
+O README e o guia de operação mostram a interface do JAR da demonstração com dados de H2.
+As quatro capturas cobrem o histórico de uma hora, o gráfico ao vivo do Diagnóstico operacional,
+a lista de jobs filtrada e a linha do tempo de uma execução. A revisão do PR #44 passou por
+1.458 testes Java, 41 testes unitários da interface, 15 do coletor e 172 testes no Chromium.
+As anotações abaixo registram medições e prévias anteriores.
+[Guia do painel](docs/13-operations/dashboard.md) · [Execução local](docs/14-development/local-development.md)
+
 ## Entrega local validada — 04/12/2026
 
 O Maven concluiu os 12 módulos e os 1.418 testes Java passaram. O frontend foi compilado separadamente. Passaram 38 testes unitários da interface, 13 do coletor e 171 no Chromium. Nenhum teste foi pulado. Os 124 arquivos do frontend conferem com os do JAR e o SHA-256 do JAR gerado é idêntico ao da prévia na porta 8085. Resultados por módulo e pacote (arquivo local `docs/reviews/performance/trace-factorial/release-verification.json`) · [Prévia local](http://127.0.0.1:8085/mohs-ui/).

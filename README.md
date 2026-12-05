@@ -60,16 +60,17 @@ for complete examples and optional execution policy.
 
 ## Operational dashboard
 
-The optional dashboard turns the operational API into a focused workspace for understanding the
-cluster and acting on it. It follows live throughput and queue state, highlights jobs that need
-attention, preserves filters in shareable URLs and asks for confirmation before mutations.
+Open **Visão geral** to see completed executions over the last hour, six hours or day. The page
+flags gaps in historical coverage and links paused jobs and failed executions to their details.
+**Capacidade** shows how much work the responding node can run and the limits shared by the cluster.
 
-![Mohs dashboard overview showing cluster health, activity, throughput, nodes and upcoming jobs](docs/assets/dashboard/overview.png)
+![Visão geral in the H2 demo, showing one hour of execution history, paused jobs and runner occupancy](docs/assets/dashboard/overview.png)
 
-The activity chart combines execution rate with queued, running and retrying work. Hovering reveals
-the values at a point in time, and each series can be shown or hidden independently.
+Expand **Diagnóstico operacional** below the recent executions to see live samples from the last
+five minutes of your browser session. Hover over the chart to read executions per second on the
+left axis and queue, running and retry counts on the right.
 
-![Interactive execution activity chart with four selectable series and a detailed tooltip](docs/assets/dashboard/activity-chart.png)
+![Live diagnostic chart showing execution rate and a burst of running demo jobs, with a sample tooltip](docs/assets/dashboard/activity-chart.png)
 
 <table>
   <tr>
@@ -77,16 +78,16 @@ the values at a point in time, and each series can be shown or hidden independen
       <img src="docs/assets/dashboard/jobs.png" alt="Jobs page filtered by name and active state">
     </td>
     <td width="50%">
-      <img src="docs/assets/dashboard/execution-details.png" alt="Execution detail drawer with retry action and attempt timeline">
+      <img src="docs/assets/dashboard/execution-details.png" alt="Completed invoice demo execution with its runner, attempt number and timeline">
     </td>
   </tr>
   <tr>
-    <td align="center"><sub>Searchable jobs, active filters and configurable columns</sub></td>
-    <td align="center"><sub>Execution metadata, latest-attempt diagnostics and operational actions</sub></td>
+    <td align="center"><sub>Active jobs matching the search term “example”</sub></td>
+    <td align="center"><sub>Scheduled, admitted and completed times for one attempt</sub></td>
   </tr>
 </table>
 
-The UI is served at `/mohs-ui` by the host application. It has no authentication layer of its own;
+The UI is served at `/mohs-ui/` by the host application. It has no authentication layer of its own;
 protect it and `/api/mohs/**` with the host security configuration. See the
 [dashboard guide](docs/13-operations/dashboard.md) for navigation, live updates and action semantics.
 
@@ -202,8 +203,9 @@ docs/                        the documentation
 ./mvnw verify -Dskip.frontend=true      # backend only — never for a published jar
 ./mvnw test -pl mohs-engine -Dtest=ShardsTest
 
-./mvnw -pl mohs-demo -am spring-boot:run \
-  -Dspring-boot.run.arguments="--mohs.api.enabled=true --spring.datasource.hikari.connection-timeout=3000"
+./mvnw -pl mohs-demo -am install -DskipTests
+./mvnw -pl mohs-demo spring-boot:run \
+  -Dspring-boot.run.arguments="--server.address=127.0.0.1 --mohs.api.enabled=true"
 ```
 
 **Docker is required** for `mohs-store-jdbc` and `mohs-benchmark` (Testcontainers). Without it,

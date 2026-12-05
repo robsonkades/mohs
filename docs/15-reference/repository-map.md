@@ -152,7 +152,7 @@ Built output goes to `target/classes/mohs-ui-webapp`, served under `/mohs-ui` �
 mohs-benchmark/
 ├── src/test/java/io/mohs/store/jdbc/
 │   ├── ScenarioCluster.java              N engines in one JVM, real PostgreSQL
-│   └── *Scenario.java                    ten scenarios, run BY NAME only
+│   └── *Scenario.java                    load, query and diagnostic scenarios selected by name
 └── scripts/
     ├── chaos-recovery.ps1                S6 (kill -9) · S8 (db pause) · SUSPEND (freeze)
     ├── cluster-scale.ps1                 Idle · Drain · Latency, N node-processes

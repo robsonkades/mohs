@@ -32,7 +32,7 @@ event executor at the same ceiling of 16, the same shutdown order. That is not f
 about lost work drawn from a wiring nobody runs in production is not admissible as release
 evidence.*
 
-### The ten scenarios
+### Cluster scenarios
 
 | Scenario | Question it answers |
 | --- | --- |

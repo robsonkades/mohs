@@ -1,6 +1,6 @@
 # Coding standards
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
 
 This document separates **current practice** (what the code does, observably) from **recommended
 practice** (what a contributor should do going forward). Where they coincide, that is said.
