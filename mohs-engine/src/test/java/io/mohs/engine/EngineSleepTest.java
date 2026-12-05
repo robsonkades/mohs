@@ -21,7 +21,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.definition.JobDefinition;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,7 +60,9 @@ class EngineSleepTest {
             assertThat(Engine.cappedByNextFire(BACKOFF, NOW.plusSeconds(30), NOW, FLOOR)).isEqualTo(BACKOFF);
         }
 
-        /** The original defect: an occurrence due in 1s waiting out the 2s backoff. */
+        /**
+         * The original defect: an occurrence due in 1s waiting out the 2s backoff.
+         */
         @Test
         void triggerBeforeTheBackoffShortensTheSleepToIt() {
             assertThat(Engine.cappedByNextFire(BACKOFF, NOW.plusSeconds(1), NOW, FLOOR))
@@ -81,7 +82,9 @@ class EngineSleepTest {
             assertThat(Engine.cappedByNextFire(BACKOFF, NOW.plusMillis(10), NOW, FLOOR)).isEqualTo(FLOOR);
         }
 
-        /** Floor equal to ceiling (backoff off, the classic shape) is not shortenable by any trigger. */
+        /**
+         * Floor equal to ceiling (backoff off, the classic shape) is not shortenable by any trigger.
+         */
         @Test
         void aFixedCadenceIsNotShortenedByATrigger() {
             Duration fixed = Duration.ofSeconds(3);

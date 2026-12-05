@@ -18,6 +18,8 @@ package io.mohs.rest.ratelimit;
 import java.time.Duration;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
 import io.mohs.core.RateLimitSnapshot;
 
 /**
@@ -27,20 +29,32 @@ import io.mohs.core.RateLimitSnapshot;
  * know how much still fits NOW, and "used" is not even a quantity a bucket has (refill is
  * continuous, with no window boundary at which to reset a counter).
  *
- * @param name the human-readable name
- * @param max the maximum permitted count
- * @param window the positive window over which the rate is limited
- * @param available the available capacity
+ * @param name        the human-readable name
+ * @param max         the maximum permitted count
+ * @param window      the positive window over which the rate is limited
+ * @param available   the available capacity
+ * @param description optional operator-facing description
  */
-public record RateLimitResponse(String name, int max, Duration window, int available, @org.jspecify.annotations.Nullable String description) {
-    public RateLimitResponse(String name, int max, Duration window, int available) { this(name, max, window, available, null); }
+public record RateLimitResponse(String name, int max, Duration window, int available,
+                                @Nullable String description) {
+    /**
+     * Builds a rate-limit reading without a configured description.
+     *
+     * @param name      the human-readable name
+     * @param max       the maximum permitted count
+     * @param window    the positive window over which the rate is limited
+     * @param available the available capacity
+     */
+    public RateLimitResponse(String name, int max, Duration window, int available) {
+        this(name, max, window, available, null);
+    }
 
     /**
-     * Creates a {@code RateLimitResponse} with the supplied values.
+     * Reports the available tokens alongside the configured capacity and refill window.
      *
-     * @param name the human-readable name
-     * @param max the maximum permitted count
-     * @param window the positive window over which the rate is limited
+     * @param name      the human-readable name
+     * @param max       the maximum permitted count
+     * @param window    the positive window over which the rate is limited
      * @param available the available capacity
      */
     public RateLimitResponse {
@@ -48,8 +62,10 @@ public record RateLimitResponse(String name, int max, Duration window, int avail
         Objects.requireNonNull(window, "window");
     }
 
-    static RateLimitResponse from(RateLimitSnapshot snapshot, @org.jspecify.annotations.Nullable String description) {
-        return new RateLimitResponse(snapshot.rateLimit().name(), snapshot.rateLimit().max(),
-                snapshot.rateLimit().window(), snapshot.available(), description);
+    static RateLimitResponse from(RateLimitSnapshot snapshot, @Nullable String description) {
+        return new RateLimitResponse(
+                snapshot.rateLimit().name(), snapshot.rateLimit().max(),
+                snapshot.rateLimit().window(), snapshot.available(), description
+        );
     }
 }

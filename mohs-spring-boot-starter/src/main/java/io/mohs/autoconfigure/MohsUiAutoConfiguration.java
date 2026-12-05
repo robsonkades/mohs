@@ -20,10 +20,10 @@ import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -49,7 +49,6 @@ import org.springframework.web.servlet.resource.TransformedResource;
 import org.springframework.web.util.HtmlUtils;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
-
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -80,7 +79,9 @@ public class MohsUiAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(MohsUiAutoConfiguration.class);
 
-    /** Where the dashboard is mounted. It matches Vite's {@code base} and the router's basepath. */
+    /**
+     * Where the dashboard is mounted. It matches Vite's {@code base} and the router's basepath.
+     */
     static final String UI_PATH = "/mohs-ui";
 
     private static final String WEBAPP_LOCATION = "classpath:/mohs-ui-webapp/";
@@ -180,7 +181,9 @@ public class MohsUiAutoConfiguration {
         }
     }
 
-    /** Per-request bootstrap data: the host's context, API path and optional Spring Security CSRF token. */
+    /**
+     * Per-request bootstrap data: the host's context, API path and optional Spring Security CSRF token.
+     */
     private static final class DashboardConfigurationTransformer implements ResourceTransformer {
         private final MohsProperties properties;
         private final String executionsPreload;
@@ -230,13 +233,23 @@ public class MohsUiAutoConfiguration {
             }
             // Spring Security is owned by the host and remains an optional dependency. Invoking
             // its public interface also supports the deferred token wrappers installed by its filter.
-            Class<?> contract = ClassUtils.resolveClassName("org.springframework.security.web.csrf.CsrfToken",
-                    csrf.getClass().getClassLoader());
+            Class<?> contract = ClassUtils.resolveClassName(
+                    "org.springframework.security.web.csrf.CsrfToken",
+                    csrf.getClass().getClassLoader()
+            );
             if (contract.isInstance(csrf)) {
-                config.put("csrfHeaderName", ReflectionUtils.invokeMethod(
-                        java.util.Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getHeaderName")), csrf));
-                config.put("csrfToken", ReflectionUtils.invokeMethod(
-                        java.util.Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getToken")), csrf));
+                config.put(
+                        "csrfHeaderName", ReflectionUtils.invokeMethod(
+                                Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getHeaderName")),
+                                csrf
+                        )
+                );
+                config.put(
+                        "csrfToken", ReflectionUtils.invokeMethod(
+                                Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getToken")),
+                                csrf
+                        )
+                );
             }
         }
     }

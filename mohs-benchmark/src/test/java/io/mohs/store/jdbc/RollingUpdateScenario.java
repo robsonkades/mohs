@@ -22,11 +22,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.EngineSettings;
 import io.mohs.engine.JobHandler;
@@ -82,8 +80,10 @@ class RollingUpdateScenario {
             int succeeded = cluster.countTerminal("SUCCEEDED");
             int failed = cluster.countTerminal("FAILED");
 
-            report("rollout completes", settled, executed.get(), succeeded, failed, cluster.countAttempts(),
-                    cluster.failureKinds());
+            report(
+                    "rollout completes", settled, executed.get(), succeeded, failed, cluster.countAttempts(),
+                    cluster.failureKinds()
+            );
 
             assertThat(settled)
                     .as("the queue must drain — a stalled queue is a different bug from a lost execution, "
@@ -119,8 +119,10 @@ class RollingUpdateScenario {
             int succeeded = cluster.countTerminal("SUCCEEDED");
             int failed = cluster.countTerminal("FAILED");
 
-            report("node stays blind", settled, executed.get(), succeeded, failed, cluster.countAttempts(),
-                    cluster.failureKinds());
+            report(
+                    "node stays blind", settled, executed.get(), succeeded, failed, cluster.countAttempts(),
+                    cluster.failureKinds()
+            );
 
             assertThat(settled).as("the queue must drain even when half of it fails").isTrue();
             assertThat(succeeded + failed).as("every seeded execution must reach a terminal state").isEqualTo(SEED);
@@ -139,21 +141,42 @@ class RollingUpdateScenario {
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25),Duration.ofMillis(200),64,32,3,Duration.ofSeconds(15),null,Duration.ofSeconds(60),Duration.ZERO,Duration.ZERO);
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                64,
+                32,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(String arm, boolean settled, int executed, int succeeded, int failed, int attempts,
             Map<String, Integer> failureKinds) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === S9 — rolling update, 2 nodes, 1 without the handler [%s] ===
-                queue settled        : %s
-                handler invocations  : %d of %d seeded
-                terminal SUCCEEDED   : %d
-                terminal FAILED      : %d
-                attempts written     : %d (%.2f per execution)
-                failure kinds        : %s
-                """, arm, settled ? "yes" : "NO — still draining at the timeout", executed, SEED, succeeded, failed,
-                attempts, attempts / (double) SEED, failureKinds);
+                        === S9 — rolling update, 2 nodes, 1 without the handler [%s] ===
+                        queue settled        : %s
+                        handler invocations  : %d of %d seeded
+                        terminal SUCCEEDED   : %d
+                        terminal FAILED      : %d
+                        attempts written     : %d (%.2f per execution)
+                        failure kinds        : %s
+                        """,
+                arm,
+                settled ? "yes" : "NO — still draining at the timeout",
+                executed,
+                SEED,
+                succeeded,
+                failed,
+                attempts,
+                attempts / (double) SEED,
+                failureKinds
+        );
     }
 }

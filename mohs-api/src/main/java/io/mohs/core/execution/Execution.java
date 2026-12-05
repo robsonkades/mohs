@@ -38,19 +38,20 @@ import java.util.Optional;
  * <p>{@code owner} answers "WHO is running this right now": the {@code node_id} holding ownership
  * while {@link ExecutionState#RUNNING}, and {@code null} otherwise.
  *
- * @param id             the identity of the execution
- * @param jobKey         the stable identity of the job
- * @param state          the current derived execution state
- * @param scheduledAt    the intended firing instant
- * @param firedAt        the current claim acquisition instant, not handler start
- * @param lastAttempt    the latest completed attempt; empty before completion or in a summary
- * @param actor          the identity attributed to the operation
- * @param priority       the ordering priority used when claiming work
- * @param idempotencyKey the optional key used to deduplicate scheduling requests
- * @param batchId        the identity of the batch
- * @param owner          the node currently owning the execution
+ * @param id                 the identity of the execution
+ * @param jobKey             the stable identity of the job
+ * @param state              the current derived execution state
+ * @param scheduledAt        the intended firing instant
+ * @param firedAt            the current claim acquisition instant, not handler start
+ * @param lastAttempt        the latest completed attempt; empty before completion or in a summary
+ * @param actor              the identity attributed to the operation
+ * @param priority           the ordering priority used when claiming work
+ * @param idempotencyKey     the optional key used to deduplicate scheduling requests
+ * @param batchId            the identity of the batch
+ * @param owner              the node currently owning the execution
  * @param lastStartedAttempt the latest admitted attempt, retained through retry queueing and completion;
  *                           null when no start was recorded (also for older data)
+ * @param context            execution context, or null when unavailable
  */
 public record Execution(
         ExecutionId id,
@@ -67,20 +68,64 @@ public record Execution(
         @Nullable AttemptStart lastStartedAttempt,
         @Nullable ExecutionContext context) {
 
-    /** Source-compatible construction for stores without the richer read context. */
+    /**
+     * Source-compatible construction for stores without the richer read context.
+     *
+     * @param id                 the identity of the execution
+     * @param jobKey             the stable identity of the job
+     * @param state              the current derived execution state
+     * @param scheduledAt        the intended firing instant
+     * @param firedAt            the current claim acquisition instant, not handler start
+     * @param lastAttempt        the latest completed attempt; empty before completion or in a summary
+     * @param actor              the identity attributed to the operation
+     * @param priority           the ordering priority used when claiming work
+     * @param idempotencyKey     the optional key used to deduplicate scheduling requests
+     * @param batchId            the identity of the batch
+     * @param owner              the node currently owning the execution
+     * @param lastStartedAttempt most recent recorded admission, or null if unavailable
+     */
     public Execution(ExecutionId id, JobKey jobKey, ExecutionState state, Instant scheduledAt,
             @Nullable Instant firedAt, Optional<Attempt> lastAttempt, String actor, Priority priority,
             @Nullable String idempotencyKey, @Nullable String batchId, @Nullable String owner,
             @Nullable AttemptStart lastStartedAttempt) {
-        this(id, jobKey, state, scheduledAt, firedAt, lastAttempt, actor, priority, idempotencyKey,
-                batchId, owner, lastStartedAttempt, null);
+        this(
+                id, jobKey, state, scheduledAt, firedAt, lastAttempt, actor, priority, idempotencyKey,
+                batchId, owner, lastStartedAttempt, null
+        );
     }
 
-    /** Source-compatible construction; legacy timing does not establish a durable start. */
+    /**
+     * Source-compatible construction; legacy timing does not establish a durable start.
+     *
+     * @param id             the identity of the execution
+     * @param jobKey         the stable identity of the job
+     * @param state          the current derived execution state
+     * @param scheduledAt    the intended firing instant
+     * @param firedAt        the current claim acquisition instant, not handler start
+     * @param lastAttempt    the latest completed attempt; empty before completion or in a summary
+     * @param actor          the identity attributed to the operation
+     * @param priority       the ordering priority used when claiming work
+     * @param idempotencyKey the optional key used to deduplicate scheduling requests
+     * @param batchId        the identity of the batch
+     * @param owner          the node currently owning the execution
+     */
     public Execution(ExecutionId id, JobKey jobKey, ExecutionState state, Instant scheduledAt,
             @Nullable Instant firedAt, Optional<Attempt> lastAttempt, String actor, Priority priority,
             @Nullable String idempotencyKey, @Nullable String batchId, @Nullable String owner) {
-        this(id, jobKey, state, scheduledAt, firedAt, lastAttempt, actor, priority, idempotencyKey, batchId, owner, null);
+        this(
+                id,
+                jobKey,
+                state,
+                scheduledAt,
+                firedAt,
+                lastAttempt,
+                actor,
+                priority,
+                idempotencyKey,
+                batchId,
+                owner,
+                null
+        );
     }
 
     /**
@@ -92,7 +137,7 @@ public record Execution(
     public static final String SCHEDULER_ACTOR = "scheduler";
 
     /**
-     * Creates a {@code Execution} with the supplied values.
+     * Normalizes the scheduled instant to queue eligibility precision.
      *
      * @param id             the identity of the execution
      * @param jobKey         the stable identity of the job
@@ -143,7 +188,13 @@ public record Execution(
      * @param lastAttempt the latest completed attempt; empty before completion or in a summary
      * @param actor       the identity attributed to the operation
      */
-    public Execution(ExecutionId id, JobKey jobKey, ExecutionState state, Instant scheduledAt, @Nullable Instant firedAt, Optional<Attempt> lastAttempt, String actor) {
+    public Execution(ExecutionId id,
+            JobKey jobKey,
+            ExecutionState state,
+            Instant scheduledAt,
+            @Nullable Instant firedAt,
+            Optional<Attempt> lastAttempt,
+            String actor) {
         this(id, jobKey, state, scheduledAt, firedAt, lastAttempt, actor, Priority.NORMAL, null, null, null);
     }
 
@@ -166,7 +217,23 @@ public record Execution(
      * @param priority    the ordering priority used when claiming work
      * @return the new execution with no attempts or owner
      */
-    public static Execution enqueued(ExecutionId id, JobKey jobKey, Instant scheduledAt, String actor, Priority priority) {
-        return new Execution(id, jobKey, ExecutionState.ENQUEUED, scheduledAt, null, Optional.empty(), actor, priority, null, null, null);
+    public static Execution enqueued(ExecutionId id,
+            JobKey jobKey,
+            Instant scheduledAt,
+            String actor,
+            Priority priority) {
+        return new Execution(
+                id,
+                jobKey,
+                ExecutionState.ENQUEUED,
+                scheduledAt,
+                null,
+                Optional.empty(),
+                actor,
+                priority,
+                null,
+                null,
+                null
+        );
     }
 }

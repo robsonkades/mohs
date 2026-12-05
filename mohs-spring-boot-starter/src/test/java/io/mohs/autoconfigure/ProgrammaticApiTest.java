@@ -19,7 +19,12 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
 import javax.tools.ToolProvider;
+
 import io.mohs.core.SubmissionOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,7 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProgrammaticApiTest {
-    @TempDir Path directory;
+    @TempDir
+    Path directory;
 
     @Test
     void typedEntryPointsRejectIncompatibleInputsAtCompilation() throws Exception {
@@ -62,15 +68,25 @@ class ProgrammaticApiTest {
         var compiler = ToolProvider.getSystemJavaCompiler();
         var diagnostics = new StringWriter();
         try (var files = compiler.getStandardFileManager(null, null, null)) {
-            var options = java.util.List.of("-classpath", System.getProperty("java.class.path"), "-d", directory.toString(), "-proc:none");
-            assertThat(compiler.getTask(diagnostics, files, null, options, null,
-                    files.getJavaFileObjects(file)).call()).as(diagnostics.toString()).isTrue();
+            var options = List.of(
+                    "-classpath",
+                    System.getProperty("java.class.path"),
+                    "-d",
+                    directory.toString(),
+                    "-proc:none"
+            );
+            assertThat(compiler.getTask(
+                    diagnostics, files, null, options, null,
+                    files.getJavaFileObjects(file)
+            ).call()).as(diagnostics.toString()).isTrue();
             Files.writeString(file, source.formatted("\"wrong\"", "\"wrong\"", "\"wrong\"", "\"wrong\""));
-            var errors = new javax.tools.DiagnosticCollector<javax.tools.JavaFileObject>();
-            assertThat(compiler.getTask(diagnostics, files, errors, options, null,
-                    files.getJavaFileObjects(file)).call()).isFalse();
+            var errors = new DiagnosticCollector<JavaFileObject>();
+            assertThat(compiler.getTask(
+                    diagnostics, files, errors, options, null,
+                    files.getJavaFileObjects(file)
+            ).call()).isFalse();
             assertThat(errors.getDiagnostics().stream()
-                    .filter(d -> d.getKind() == javax.tools.Diagnostic.Kind.ERROR)).hasSize(4);
+                    .filter(d -> d.getKind() == Diagnostic.Kind.ERROR)).hasSize(4);
         }
     }
 

@@ -18,7 +18,6 @@ package io.mohs.demo.examples;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.definition.RecurringJob;
 

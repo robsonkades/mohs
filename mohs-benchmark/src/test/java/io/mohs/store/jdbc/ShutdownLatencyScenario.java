@@ -21,11 +21,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.engine.EngineSettings;
 import io.mohs.engine.JobHandler;
 
@@ -49,7 +47,9 @@ class ShutdownLatencyScenario {
 
     private static final int SEED = 20_000;
     private static final int DISPATCH_CONCURRENCY = 256;
-    /** Deliberately slow handler: it is what keeps the node FULL at the instant of the signal. */
+    /**
+     * Deliberately slow handler: it is what keeps the node FULL at the instant of the signal.
+     */
     private static final Duration HANDLER_WORK = Duration.ofMillis(250);
     private static final Duration GRACE = Duration.ofSeconds(30);
 
@@ -82,28 +82,34 @@ class ShutdownLatencyScenario {
 
             // The node has to be FULL: waiting for cluster ownership to approach both nodes'
             // ceiling is what makes the signal land at the worst instant
-            ScenarioCluster.awaitUntil(Duration.ofSeconds(60),
-                    () -> cluster.countLease() >= DISPATCH_CONCURRENCY);
+            ScenarioCluster.awaitUntil(
+                    Duration.ofSeconds(60),
+                    () -> cluster.countLease() >= DISPATCH_CONCURRENCY
+            );
             int inFlightAtSignal = cluster.countLease();
 
             long signalAt = System.nanoTime();
             cluster.nodes().getFirst().engine().stop(GRACE);
             Duration stopTook = Duration.ofNanos(System.nanoTime() - signalAt);
 
-            System.out.printf("""
+            System.out.printf(
+                    """
 
-                    === Shutdown latency — one node of two, dispatch saturated ===
-                    in flight at signal  : %d (cluster), dispatch cap %d per node
-                    stop(grace=%s) took  : %.2fs
-                    handler duration     : %s  <- the floor a graceful drain cannot beat
-                    handlers interrupted : %d  <- non-zero means the grace was exhausted
-                    invocations          : %d
-                    """, inFlightAtSignal, DISPATCH_CONCURRENCY, GRACE, stopTook.toNanos() / 1e9, HANDLER_WORK,
-                    interrupted.get(), invocations.get());
+                            === Shutdown latency — one node of two, dispatch saturated ===
+                            in flight at signal  : %d (cluster), dispatch cap %d per node
+                            stop(grace=%s) took  : %.2fs
+                            handler duration     : %s  <- the floor a graceful drain cannot beat
+                            handlers interrupted : %d  <- non-zero means the grace was exhausted
+                            invocations          : %d
+                            """, inFlightAtSignal, DISPATCH_CONCURRENCY, GRACE, stopTook.toNanos() / 1e9, HANDLER_WORK,
+                    interrupted.get(), invocations.get()
+            );
 
             assertThat(stopTook)
-                    .as("a graceful stop must finish in handler time, not in grace time — %s means it waited for "
-                            + "something nobody was waiting for", stopTook)
+                    .as(
+                            "a graceful stop must finish in handler time, not in grace time — %s means it waited for "
+                                    + "something nobody was waiting for", stopTook
+                    )
                     .isLessThan(GRACE.dividedBy(3));
             assertThat(interrupted.get())
                     .as("no handler may be interrupted: the grace was far longer than the work in flight")
@@ -112,6 +118,17 @@ class ShutdownLatencyScenario {
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25),Duration.ofMillis(200),256,DISPATCH_CONCURRENCY,3,Duration.ofSeconds(15),null,Duration.ofSeconds(60),Duration.ZERO,Duration.ZERO);
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                256,
+                DISPATCH_CONCURRENCY,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 }

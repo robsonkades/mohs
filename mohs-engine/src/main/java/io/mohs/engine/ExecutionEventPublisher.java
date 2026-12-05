@@ -20,10 +20,8 @@ import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
 
 import org.springframework.core.task.AsyncTaskExecutor;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.event.ExecutionEvent;
 import io.mohs.core.event.ExecutionListener;
 
@@ -68,12 +66,19 @@ final class ExecutionEventPublisher {
                     try {
                         listener.on(event);
                     } catch (RuntimeException e) {
-                        log.warn("execution listener {} threw for event {} — ignored, listener exceptions never affect the job", listener.getClass().getName(), event, e);
+                        log.warn(
+                                "execution listener {} threw for event {} — ignored, listener exceptions never affect the job",
+                                listener.getClass().getName(),
+                                event,
+                                e
+                        );
                     }
                 });
             } catch (RejectedExecutionException e) {
-                log.warn("event executor saturated — dropping {} for listener {} (delivery is best-effort by contract)",
-                        event.getClass().getSimpleName(), listener.getClass().getName());
+                log.warn(
+                        "event executor saturated — dropping {} for listener {} (delivery is best-effort by contract)",
+                        event.getClass().getSimpleName(), listener.getClass().getName()
+                );
             }
         }
     }

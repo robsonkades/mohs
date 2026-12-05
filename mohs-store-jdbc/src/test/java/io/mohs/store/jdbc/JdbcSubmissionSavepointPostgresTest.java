@@ -15,10 +15,10 @@
  */
 package io.mohs.store.jdbc;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -27,14 +27,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
 import tools.jackson.databind.json.JsonMapper;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.MohsLifecycle;
+import io.mohs.core.SubmissionOptions;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.event.Enqueued;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.job.JobRef;
 import io.mohs.core.resource.MohsRunner;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.HandlerRegistry;
 import io.mohs.engine.MohsImpl;
 import io.mohs.engine.RateLimitStore;
@@ -75,23 +79,56 @@ class JdbcSubmissionSavepointPostgresTest {
         JdbcWorkQueue workQueue = new JdbcWorkQueue(dataSource, new PostgresJdbcDelegate());
         JdbcLeaseStore leaseStore = new JdbcLeaseStore(dataSource, new PostgresJdbcDelegate());
         var handlers = new HandlerRegistry();
-        handlers.register(io.mohs.core.job.JobKey.of("welcome-email"), (_, _) -> {}, String.class);
-        mohs = new MohsImpl(jobStore, workQueue, historyStore, leaseStore, new JdbcSubmissionStore(dataSource, new PostgresJdbcDelegate(), java.time.Duration.ofDays(7)),
-                new JdbcNodeStore(dataSource, new PostgresJdbcDelegate()), mock(RateLimitStore.class), handlers, clock,
-                mock(MohsLifecycle.class), batchStore,
-                new RunnerRegistry(List.of(MohsRunner.io("io").build())), () -> { }, List.of(), Runnable::run);
-        jobStore.upsert(JobDefinition.of("welcome-email", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        handlers.register(
+                JobKey.of("welcome-email"), (_, _) -> {
+                }, String.class
+        );
+        mohs = new MohsImpl(
+                jobStore,
+                workQueue,
+                historyStore,
+                leaseStore,
+                new JdbcSubmissionStore(dataSource, new PostgresJdbcDelegate(), Duration.ofDays(7)),
+                new JdbcNodeStore(dataSource, new PostgresJdbcDelegate()),
+                mock(RateLimitStore.class),
+                handlers,
+                clock,
+                mock(MohsLifecycle.class),
+                batchStore,
+                new RunnerRegistry(List.of(MohsRunner.io("io").build())),
+                () -> {
+                },
+                List.of(),
+                Runnable::run
+        );
+        jobStore.upsert(JobDefinition.of(
+                "welcome-email",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
     }
 
-    /** The proof only the 25P02 delegate can give: a primary-key conflict, the savepoint undone, and the SAME connection reads the winner while the host commits. */
+    /**
+     * The proof only the 25P02 delegate can give: a primary-key conflict, the savepoint undone, and the SAME connection reads the winner while the host commits.
+     */
     @Test
     void duplicateIdempotencyKeyInsideAHostTransactionLeavesTheConnectionUsable() {
         TransactionTemplate host = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         Enqueued[] receipts = new Enqueued[2];
 
         host.executeWithoutResult(_ -> {
-            receipts[0] = mohs.enqueue(io.mohs.core.job.JobRef.of("welcome-email", String.class), "hello", io.mohs.core.SubmissionOptions.defaults().withIdempotencyKey("req-1"));
-            receipts[1] = mohs.enqueue(io.mohs.core.job.JobRef.of("welcome-email", String.class), "hello", io.mohs.core.SubmissionOptions.defaults().withIdempotencyKey("req-1"));
+            receipts[0] = mohs.enqueue(
+                    JobRef.of("welcome-email", String.class),
+                    "hello",
+                    SubmissionOptions.defaults().withIdempotencyKey("req-1")
+            );
+            receipts[1] = mohs.enqueue(
+                    JobRef.of("welcome-email", String.class),
+                    "hello",
+                    SubmissionOptions.defaults().withIdempotencyKey("req-1")
+            );
         });
 
         assertThat(receipts[1].executionId()).isEqualTo(receipts[0].executionId());

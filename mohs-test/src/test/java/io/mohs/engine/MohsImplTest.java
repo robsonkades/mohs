@@ -26,7 +26,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import io.mohs.core.Batch;
 import io.mohs.core.EngineState;
 import io.mohs.core.ExecutionQuery;
@@ -37,6 +38,7 @@ import io.mohs.core.NodeSnapshot;
 import io.mohs.core.OverviewSnapshot;
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
@@ -102,18 +104,57 @@ class MohsImplTest {
         handlerRegistry = new HandlerRegistry();
         batchStore = mock(BatchStore.class);
         submissions = mock(SubmissionStore.class);
-        org.mockito.Mockito.doAnswer(call -> { ((Runnable) call.getArgument(2)).run(); return null; })
-                .when(submissions).accept(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        mohs = new MohsImpl(jobStore, workQueue, historyStore, leaseStore, submissions, nodeStore, rateLimitStore, handlerRegistry, clock, mock(MohsLifecycle.class), batchStore, new RunnerRegistry(List.of(MohsRunner.io("io").build())), () -> { }, List.of(), Runnable::run);
+        Mockito.doAnswer(call -> {
+                    ((Runnable) call.getArgument(2)).run();
+                    return null;
+                })
+                .when(submissions).accept(
+                        ArgumentMatchers.anyList(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any()
+                );
+        mohs = new MohsImpl(
+                jobStore,
+                workQueue,
+                historyStore,
+                leaseStore,
+                submissions,
+                nodeStore,
+                rateLimitStore,
+                handlerRegistry,
+                clock,
+                mock(MohsLifecycle.class),
+                batchStore,
+                new RunnerRegistry(List.of(MohsRunner.io("io").build())),
+                () -> {
+                },
+                List.of(),
+                Runnable::run
+        );
     }
 
     private JobDefinition onDemand(String key) {
-        handlerRegistry.register(JobKey.of(key), (_, _) -> {}, String.class);
-        return JobDefinition.of(key, new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false);
+        handlerRegistry.register(
+                JobKey.of(key), (_, _) -> {
+                }, String.class
+        );
+        return JobDefinition.of(
+                key,
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
     }
 
     private static JobDefinition everyMinute(String key) {
-        return JobDefinition.of(key, new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false);
+        return JobDefinition.of(
+                key,
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
     }
 
     @Test
@@ -121,16 +162,26 @@ class MohsImplTest {
         assertThat(mohs.findJob(JobKey.of("01991337-0000-7000-8000-000000000050"))).isEmpty();
     }
 
-    /** A pending execution is cancelled by a direct CAS; the cooperative-flag path is not even attempted. */
+    /**
+     * A pending execution is cancelled by a direct CAS; the cooperative-flag path is not even attempted.
+     */
     @Test
     void cancelOfAPendingExecutionCancelsDirectly() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution cancelled = new Execution(id, JobKey.of("welcome-email"), ExecutionState.CANCELLED, NOW, null, Optional.empty(), "test");
+        Execution cancelled = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.CANCELLED,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.cancel(eq(id), any())).thenReturn(true);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(cancelled));
 
         assertThat(mohs.cancel(id)).contains(cancelled);
-        org.mockito.Mockito.verifyNoInteractions(leaseStore);
+        Mockito.verifyNoInteractions(leaseStore);
     }
 
     /**
@@ -141,7 +192,15 @@ class MohsImplTest {
     @Test
     void cancelOfARunningExecutionFallsThroughToTheFlag() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution running = new Execution(id, JobKey.of("welcome-email"), ExecutionState.RUNNING, NOW, null, Optional.empty(), "test");
+        Execution running = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.RUNNING,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.cancel(eq(id), any())).thenReturn(false);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(running));
 
@@ -157,7 +216,15 @@ class MohsImplTest {
     @Test
     void cancelIssuesOneAtomicTransition() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution cancelled = new Execution(id, JobKey.of("welcome-email"), ExecutionState.CANCELLED, NOW, null, Optional.empty(), "test");
+        Execution cancelled = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.CANCELLED,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.cancel(eq(id), any())).thenReturn(true);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(cancelled));
 
@@ -182,14 +249,44 @@ class MohsImplTest {
     @Test
     void nodesAreListedMostRecentHeartbeatFirstWithAStableTiebreak() {
         when(nodeStore.findAll()).thenReturn(List.of(
-                new StoredNode("01991337-0000-7000-8000-00000000006e", EngineState.RUNNING, NOW.minusSeconds(120), NOW.minusSeconds(105), true),
-                new StoredNode("01991337-0000-7000-8000-000000000072", EngineState.RUNNING, NOW.minusSeconds(30), NOW.minusSeconds(15), true),
-                new StoredNode("01991337-0000-7000-8000-00000000006a", EngineState.RUNNING, NOW, NOW.plusSeconds(15), false),
-                new StoredNode("01991337-0000-7000-8000-000000000071", EngineState.STOPPED, NOW.minusSeconds(30), NOW.minusSeconds(30), true)));
+                new StoredNode(
+                        "01991337-0000-7000-8000-00000000006e",
+                        EngineState.RUNNING,
+                        NOW.minusSeconds(120),
+                        NOW.minusSeconds(105),
+                        true
+                ),
+                new StoredNode(
+                        "01991337-0000-7000-8000-000000000072",
+                        EngineState.RUNNING,
+                        NOW.minusSeconds(30),
+                        NOW.minusSeconds(15),
+                        true
+                ),
+                new StoredNode(
+                        "01991337-0000-7000-8000-00000000006a",
+                        EngineState.RUNNING,
+                        NOW,
+                        NOW.plusSeconds(15),
+                        false
+                ),
+                new StoredNode(
+                        "01991337-0000-7000-8000-000000000071",
+                        EngineState.STOPPED,
+                        NOW.minusSeconds(30),
+                        NOW.minusSeconds(30),
+                        true
+                )
+        ));
 
         assertThat(mohs.nodes())
                 .extracting(NodeSnapshot::nodeId)
-                .containsExactly("01991337-0000-7000-8000-00000000006a", "01991337-0000-7000-8000-000000000071", "01991337-0000-7000-8000-000000000072", "01991337-0000-7000-8000-00000000006e");
+                .containsExactly(
+                        "01991337-0000-7000-8000-00000000006a",
+                        "01991337-0000-7000-8000-000000000071",
+                        "01991337-0000-7000-8000-000000000072",
+                        "01991337-0000-7000-8000-00000000006e"
+                );
     }
 
     /**
@@ -199,7 +296,15 @@ class MohsImplTest {
     @Test
     void retryOfAFailedExecutionRearmsThroughTheStore() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution rearmed = new Execution(id, JobKey.of("welcome-email"), ExecutionState.RETRY_WAITING, NOW, null, Optional.empty(), "test");
+        Execution rearmed = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.RETRY_WAITING,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.rearmForManualRetry(id, NOW)).thenReturn(true);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(rearmed));
 
@@ -222,7 +327,15 @@ class MohsImplTest {
     @Test
     void retryOfAnIneligibleFailedExecutionExplainsTheRequiredContract() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution failed = new Execution(id, JobKey.of("welcome-email"), ExecutionState.FAILED, NOW, null, Optional.empty(), "test");
+        Execution failed = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.FAILED,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.rearmForManualRetry(id, NOW)).thenReturn(false);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(failed));
 
@@ -238,7 +351,15 @@ class MohsImplTest {
     @Test
     void retryOfAnAlreadyRearmedExecutionThrowsNamingTheDuplicate() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution rearmed = new Execution(id, JobKey.of("welcome-email"), ExecutionState.RETRY_WAITING, NOW, null, Optional.empty(), "test");
+        Execution rearmed = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.RETRY_WAITING,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.rearmForManualRetry(id, NOW)).thenReturn(false);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(rearmed));
 
@@ -247,11 +368,21 @@ class MohsImplTest {
                 .hasMessageContaining("already queued to run again");
     }
 
-    /** State other than FAILED: the exception names the current state, so nobody has to guess at 3 a.m. why the retry "did not take". */
+    /**
+     * State other than FAILED: the exception names the current state, so nobody has to guess at 3 a.m. why the retry "did not take".
+     */
     @Test
     void retryOfANonFailedExecutionThrowsNamingTheState() {
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
-        Execution running = new Execution(id, JobKey.of("welcome-email"), ExecutionState.RUNNING, NOW, null, Optional.empty(), "test");
+        Execution running = new Execution(
+                id,
+                JobKey.of("welcome-email"),
+                ExecutionState.RUNNING,
+                NOW,
+                null,
+                Optional.empty(),
+                "test"
+        );
         when(workQueue.rearmForManualRetry(id, NOW)).thenReturn(false);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(running));
 
@@ -268,29 +399,79 @@ class MohsImplTest {
     @Test
     void cancelDelegatesTheWholePendingTransitionToTheStore() {
         JobStore jobStoreMock = mock(JobStore.class);
-        MohsImpl mohsWithMockedJobStore = new MohsImpl(jobStoreMock, workQueue, historyStore, leaseStore, submissions, nodeStore, rateLimitStore, handlerRegistry,
-                new MutableClock(NOW, ZoneId.of("UTC")), mock(MohsLifecycle.class), mock(BatchStore.class), new RunnerRegistry(List.of(MohsRunner.io("io").build())), () -> { }, List.of(), Runnable::run);
+        MohsImpl mohsWithMockedJobStore = new MohsImpl(
+                jobStoreMock,
+                workQueue,
+                historyStore,
+                leaseStore,
+                submissions,
+                nodeStore,
+                rateLimitStore,
+                handlerRegistry,
+                new MutableClock(NOW, ZoneId.of("UTC")),
+                mock(MohsLifecycle.class),
+                mock(BatchStore.class),
+                new RunnerRegistry(List.of(MohsRunner.io("io").build())),
+                () -> {
+                },
+                List.of(),
+                Runnable::run
+        );
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
         when(workQueue.cancel(eq(id), any())).thenReturn(true);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(
-                new Execution(id, JobKey.of("poll"), ExecutionState.CANCELLED, NOW, null, Optional.empty(), "scheduler")));
+                new Execution(
+                        id,
+                        JobKey.of("poll"),
+                        ExecutionState.CANCELLED,
+                        NOW,
+                        null,
+                        Optional.empty(),
+                        "scheduler"
+                )));
 
         mohsWithMockedJobStore.cancel(id);
 
         verify(workQueue).cancel(id, NOW);
-        org.mockito.Mockito.verifyNoInteractions(jobStoreMock);
+        Mockito.verifyNoInteractions(jobStoreMock);
     }
 
-    /** A cancelled manual execution is not part of the recurring chain, so there is nothing to rearm. */
+    /**
+     * A cancelled manual execution is not part of the recurring chain, so there is nothing to rearm.
+     */
     @Test
     void cancelOfAPendingManualExecutionDoesNotTouchTheChain() {
         JobStore jobStoreMock = mock(JobStore.class);
-        MohsImpl mohsWithMockedJobStore = new MohsImpl(jobStoreMock, workQueue, historyStore, leaseStore, submissions, nodeStore, rateLimitStore, handlerRegistry,
-                new MutableClock(NOW, ZoneId.of("UTC")), mock(MohsLifecycle.class), mock(BatchStore.class), new RunnerRegistry(List.of(MohsRunner.io("io").build())), () -> { }, List.of(), Runnable::run);
+        MohsImpl mohsWithMockedJobStore = new MohsImpl(
+                jobStoreMock,
+                workQueue,
+                historyStore,
+                leaseStore,
+                submissions,
+                nodeStore,
+                rateLimitStore,
+                handlerRegistry,
+                new MutableClock(NOW, ZoneId.of("UTC")),
+                mock(MohsLifecycle.class),
+                mock(BatchStore.class),
+                new RunnerRegistry(List.of(MohsRunner.io("io").build())),
+                () -> {
+                },
+                List.of(),
+                Runnable::run
+        );
         ExecutionId id = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
         when(workQueue.cancel(eq(id), any())).thenReturn(true);
         when(historyStore.find(eq(id), any())).thenReturn(Optional.of(
-                new Execution(id, JobKey.of("poll"), ExecutionState.CANCELLED, NOW, null, Optional.empty(), "api:user")));
+                new Execution(
+                        id,
+                        JobKey.of("poll"),
+                        ExecutionState.CANCELLED,
+                        NOW,
+                        null,
+                        Optional.empty(),
+                        "api:user"
+                )));
 
         mohsWithMockedJobStore.cancel(id);
 
@@ -314,7 +495,9 @@ class MohsImplTest {
         assertThat(mohs.findJob(JobKey.of("welcome-email")).orElseThrow().nextFireAt()).isNull();
     }
 
-    /** The snapshot reads the trigger's REAL stored state, armed at upsert — not a fresh recomputation against the clock on every read. */
+    /**
+     * The snapshot reads the trigger's REAL stored state, armed at upsert — not a fresh recomputation against the clock on every read.
+     */
     @Test
     void intervalJobsExposeTheStoredNextFireAt() {
         jobStore.upsert(everyMinute("digest"));
@@ -341,12 +524,17 @@ class MohsImplTest {
                 .containsExactlyInAnyOrder("welcome-email", "digest");
     }
 
-    /** Reschedule delegates to the port and returns the snapshot already carrying the new schedule and the recomputed trigger. */
+    /**
+     * Reschedule delegates to the port and returns the snapshot already carrying the new schedule and the recomputed trigger.
+     */
     @Test
     void rescheduleReturnsTheFreshSnapshot() {
         jobStore.upsert(everyMinute("digest"));
 
-        Optional<JobSnapshot> snapshot = mohs.reschedule(JobKey.of("digest"), new IntervalSpec(Duration.ofMinutes(5), false));
+        Optional<JobSnapshot> snapshot = mohs.reschedule(
+                JobKey.of("digest"),
+                new IntervalSpec(Duration.ofMinutes(5), false)
+        );
 
         assertThat(snapshot).isPresent();
         assertThat(snapshot.get().definition().schedule()).isEqualTo(new IntervalSpec(Duration.ofMinutes(5), false));
@@ -393,14 +581,31 @@ class MohsImplTest {
     @Test
     void removeRetiresAnAnnotatedDefinition() {
         // The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION
-        jobStore.upsert(new JobDefinition(JobKey.of("annotated"), null,JobKey.of("annotated"), new OnDemandSpec(),
-                null, null, null, Misfire.IGNORE, false, 0, 0, null, null, DefinitionSource.ANNOTATION, JobKey.of("annotated").value()));
+        jobStore.upsert(new JobDefinition(
+                JobKey.of("annotated"),
+                null,
+                JobKey.of("annotated"),
+                new OnDemandSpec(),
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                0,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of("annotated").value()
+        ));
 
         mohs.remove(JobKey.of("annotated"));
         assertThat(mohs.findJob(JobKey.of("annotated"))).isEmpty();
     }
 
-    /** Same stance as {@code pause}: an unknown job is a no-op, not an error. */
+    /**
+     * Same stance as {@code pause}: an unknown job is a no-op, not an error.
+     */
     @Test
     void removeOfAnUnknownJobIsANoOp() {
         assertThatCode(() -> mohs.remove(JobKey.of("01991337-0000-7000-8000-000000000050"))).doesNotThrowAnyException();
@@ -414,15 +619,32 @@ class MohsImplTest {
     @Test
     void jobReferenceIncludesTheRegisteredTypeAndContract() {
         jobStore.upsert(onDemand("welcome-email"));
-        handlerRegistry.register(JobKey.of("welcome-email"), (payload, ctx) -> { }, String.class);
+        handlerRegistry.register(
+                JobKey.of("welcome-email"), (payload, ctx) -> {
+                }, String.class
+        );
 
-        assertThat(mohs.jobRef(JobKey.of("welcome-email"))).contains(io.mohs.core.job.JobRef.of("welcome-email", String.class));
+        assertThat(mohs.jobRef(JobKey.of("welcome-email"))).contains(JobRef.of(
+                "welcome-email",
+                String.class
+        ));
     }
 
     @Test
     void findExecutionDelegatesToTheExecutionStore() {
-        Execution execution = new Execution(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("welcome-email"), ExecutionState.ENQUEUED, NOW, null, Optional.empty(), "tester");
-        when(historyStore.find(eq(ExecutionId.of("01991337-0000-7000-8000-00000000001c")), any())).thenReturn(Optional.of(execution));
+        Execution execution = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                JobKey.of("welcome-email"),
+                ExecutionState.ENQUEUED,
+                NOW,
+                null,
+                Optional.empty(),
+                "tester"
+        );
+        when(historyStore.find(
+                eq(ExecutionId.of("01991337-0000-7000-8000-00000000001c")),
+                any()
+        )).thenReturn(Optional.of(execution));
 
         assertThat(mohs.findExecution(ExecutionId.of("01991337-0000-7000-8000-00000000001c"))).contains(execution);
     }
@@ -431,9 +653,24 @@ class MohsImplTest {
     void executionsResolvesTheCursorStringIntoAnExecutionId() {
         when(historyStore.findPage(any(), any(), any(), any(), any(), eq(21), any())).thenReturn(List.of());
 
-        mohs.executions(new ExecutionQuery(JobKey.of("welcome-email"), ExecutionState.ENQUEUED, null, null, "01991337-0000-7000-8000-000000000021", 21));
+        mohs.executions(new ExecutionQuery(
+                JobKey.of("welcome-email"),
+                ExecutionState.ENQUEUED,
+                null,
+                null,
+                "01991337-0000-7000-8000-000000000021",
+                21
+        ));
 
-        verify(historyStore).findPage(eq(JobKey.of("welcome-email")), eq(ExecutionState.ENQUEUED), eq(null), eq(null), eq(ExecutionId.of("01991337-0000-7000-8000-000000000021")), eq(21), any());
+        verify(historyStore).findPage(
+                eq(JobKey.of("welcome-email")),
+                eq(ExecutionState.ENQUEUED),
+                eq(null),
+                eq(null),
+                eq(ExecutionId.of("01991337-0000-7000-8000-000000000021")),
+                eq(21),
+                any()
+        );
     }
 
     @Test
@@ -458,7 +695,9 @@ class MohsImplTest {
         verify(historyStore).findPage(eq(null), eq(null), eq(null), eq(null), eq(null), eq(10), any());
     }
 
-    /** An invalid window fails BEFORE either query runs — the behaviour that justifies repeating the record's predicate in the facade. */
+    /**
+     * An invalid window fails BEFORE either query runs — the behaviour that justifies repeating the record's predicate in the facade.
+     */
     @Test
     void aNonPositiveWindowFailsBeforeTouchingTheStore() {
         assertThatThrownBy(() -> mohs.overview(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
@@ -483,7 +722,8 @@ class MohsImplTest {
         assertThat(overview.executionCountsByState()).containsOnly(
                 entry(ExecutionState.ENQUEUED, 7L),
                 entry(ExecutionState.RUNNING, 0L),
-                entry(ExecutionState.RETRY_WAITING, 0L));
+                entry(ExecutionState.RETRY_WAITING, 0L)
+        );
         assertThat(overview.throughput().window()).isEqualTo(Duration.ofSeconds(60));
         assertThat(overview.throughput().succeeded()).isEqualTo(41L);
         assertThat(overview.throughput().failed()).isZero();
@@ -502,10 +742,13 @@ class MohsImplTest {
     void allThreeCountsDeriveFromASingleClockRead() {
         Clock advancing = mock(Clock.class);
         when(advancing.instant()).thenReturn(NOW, NOW.plusSeconds(5), NOW.plusSeconds(10));
-        MohsImpl mohsWithAdvancingClock = new MohsImpl(jobStore, workQueue, historyStore, leaseStore,
+        MohsImpl mohsWithAdvancingClock = new MohsImpl(
+                jobStore, workQueue, historyStore, leaseStore,
                 submissions, nodeStore, rateLimitStore, handlerRegistry, advancing,
                 mock(MohsLifecycle.class), mock(BatchStore.class),
-                new RunnerRegistry(List.of(MohsRunner.io("io").build())), () -> { }, List.of(), Runnable::run);
+                new RunnerRegistry(List.of(MohsRunner.io("io").build())), () -> {
+        }, List.of(), Runnable::run
+        );
         when(historyStore.countActiveByState(NOW)).thenReturn(Map.of());
         when(historyStore.countTerminalOutcomesSince(NOW.minusSeconds(60)))
                 .thenReturn(Map.of(ExecutionState.SUCCEEDED, 600L));
@@ -555,22 +798,33 @@ class MohsImplTest {
         jobStore.upsert(onDemand("welcome-email"));
         JobRef<String> ref = JobRef.of("welcome-email", String.class);
 
-        Batch batch = mohs.batch("nightly", members -> {
-            members.add(ref, "ana");
-            members.add(ref, "bob");
-        });
+        Batch batch = mohs.batch(
+                "nightly", members -> {
+                    members.add(ref, "ana");
+                    members.add(ref, "bob");
+                }
+        );
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SubmissionStore.NewExecution>> recorded = ArgumentCaptor.forClass(List.class);
-        verify(submissions).accept(recorded.capture(), org.mockito.ArgumentMatchers.eq(new SubmissionStore.NewBatch(batch.batchId(), "nightly")), org.mockito.ArgumentMatchers.any());
+        verify(submissions).accept(
+                recorded.capture(),
+                ArgumentMatchers.eq(new SubmissionStore.NewBatch(batch.batchId(), "nightly")),
+                ArgumentMatchers.any()
+        );
         assertThat(recorded.getValue()).hasSize(2).allSatisfy(item ->
                 assertThat(item.batchId()).isEqualTo(batch.batchId()));
     }
 
-    /** An empty batch could never complete, so it is refused at the door and nothing is persisted. */
+    /**
+     * An empty batch could never complete, so it is refused at the door and nothing is persisted.
+     */
     @Test
     void anEmptyBatchIsRefusedBeforeAnythingIsWritten() {
-        assertThatThrownBy(() -> mohs.batch("nightly", members -> { }))
+        assertThatThrownBy(() -> mohs.batch(
+                "nightly", members -> {
+                }
+        ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one member");
 
@@ -593,32 +847,42 @@ class MohsImplTest {
         JobRef<String> known = JobRef.of("welcome-email", String.class);
         JobRef<String> unknown = JobRef.of("01991337-0000-7000-8000-000000000050", String.class);
 
-        assertThatThrownBy(() -> mohs.batch("nightly", members -> {
-            members.add(known, "ana");
-            members.add(unknown, "bob");
-        }))
+        assertThatThrownBy(() -> mohs.batch(
+                "nightly", members -> {
+                    members.add(known, "ana");
+                    members.add(unknown, "bob");
+                }
+        ))
                 .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("no active job '01991337-0000-7000-8000-000000000050'");
+                .hasMessageContaining("no active job '01991337-0000-7000-8000-000000000050'");
 
         verifyNoInteractions(batchStore);
         verifyNoInteractions(historyStore);
         verifyNoInteractions(workQueue);
     }
 
-    /** The refusal has to say what to do instead, not merely say no. */
+    /**
+     * The refusal has to say what to do instead, not merely say no.
+     */
     @Test
     void retryingABatchMemberExplainsWhyAndWhatToDoInstead() {
         jobStore.upsert(onDemand("welcome-email"));
-        Execution member = new Execution(ExecutionId.of("01991337-0000-7000-8000-000000000004"), JobKey.of("welcome-email"),
-                ExecutionState.FAILED, NOW, null, Optional.empty(), "application", Priority.NORMAL, null, "b9", null);
+        Execution member = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-000000000004"), JobKey.of("welcome-email"),
+                ExecutionState.FAILED, NOW, null, Optional.empty(), "application", Priority.NORMAL, null, "b9", null
+        );
         when(workQueue.rearmForManualRetry(any(), any())).thenReturn(false);
-        when(historyStore.find(eq(ExecutionId.of("01991337-0000-7000-8000-000000000004")), any())).thenReturn(Optional.of(member));
+        when(historyStore.find(
+                eq(ExecutionId.of("01991337-0000-7000-8000-000000000004")),
+                any()
+        )).thenReturn(Optional.of(member));
 
         assertThatThrownBy(() -> mohs.retry(ExecutionId.of("01991337-0000-7000-8000-000000000004")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("member of batch b9")
                 .hasMessageContaining("Schedule the job standalone");
     }
+
     /**
      * A blank name used to cross the write barrier, become durable, and only blow up on READ.
      *

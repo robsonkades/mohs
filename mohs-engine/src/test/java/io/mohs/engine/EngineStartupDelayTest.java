@@ -17,12 +17,12 @@ package io.mohs.engine;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.EngineState;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,13 +46,26 @@ class EngineStartupDelayTest {
     private final RateLimitStore limits = mock(RateLimitStore.class);
 
     private EngineSettings settings(Duration delay) {
-        return new EngineSettings(Duration.ofMillis(25),Duration.ofSeconds(2),50,64,1,Duration.ofSeconds(15),null,Duration.ofSeconds(60),Duration.ZERO,delay);
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofSeconds(2),
+                50,
+                64,
+                1,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                delay
+        );
     }
 
     private Engine engine(Duration delay) {
-        return new Engine(queue, dispatcher, history, leases, jobs, nodes, firer,
+        return new Engine(
+                queue, dispatcher, history, leases, jobs, nodes, firer,
                 mock(ExecutionWindowRegistry.class), limits, Clock.systemUTC(), settings(delay),
-                mock(RunnerRegistry.class), mock(EngineMetrics.class));
+                mock(RunnerRegistry.class), mock(EngineMetrics.class)
+        );
     }
 
     @Test
@@ -79,8 +92,14 @@ class EngineStartupDelayTest {
         doAnswer(invocation -> {
             firstTick.compareAndSet(0, System.nanoTime());
             firstHeartbeat.countDown();
-            var now = java.time.Instant.now();
-            return new StoredNode(invocation.getArgument(0), invocation.getArgument(1), now, now.plusSeconds(15), false);
+            var now = Instant.now();
+            return new StoredNode(
+                    invocation.getArgument(0),
+                    invocation.getArgument(1),
+                    now,
+                    now.plusSeconds(15),
+                    false
+            );
         }).when(nodes).register(anyString(), any(), any(), any());
         long began = System.nanoTime();
         engine.start();

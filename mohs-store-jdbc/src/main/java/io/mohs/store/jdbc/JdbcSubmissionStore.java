@@ -15,32 +15,39 @@
  */
 package io.mohs.store.jdbc;
 
+import java.sql.Types;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.List;
 import java.time.Duration;
 import java.time.Instant;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import io.mohs.core.TimePrecision;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.HistoryStore;
+import io.mohs.engine.JobPayload;
 import io.mohs.engine.SubmissionStore.NewExecution;
 import io.mohs.engine.Shards;
 import io.mohs.engine.TriggerFirer;
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
+import java.util.TreeMap;
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
 import io.mohs.engine.SubmissionStore;
 
-/** Atomic creation of executions, shared by application submission and recurring firing. */
+/**
+ * Atomic creation of executions, shared by application submission and recurring firing.
+ */
 public final class JdbcSubmissionStore implements SubmissionStore, TriggerFirer {
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate firingTransaction;
@@ -49,16 +56,20 @@ public final class JdbcSubmissionStore implements SubmissionStore, TriggerFirer 
     private final Duration idempotencyRetention;
 
     /**
-     * @param dataSource the single database used by every write in this operation
-     * @param dialect the database-specific statements and JDBC types
+     * Stores accepted work and its idempotency receipt within the submission transaction.
+     *
+     * @param dataSource           the single database used by every write in this operation
+     * @param dialect              the database-specific statements and JDBC types
      * @param idempotencyRetention the receipt lifetime; zero retains receipts indefinitely
      */
     public JdbcSubmissionStore(DataSource dataSource, JdbcDelegate dialect, Duration idempotencyRetention) {
         Objects.requireNonNull(dataSource, "dataSource");
         this.dialect = Objects.requireNonNull(dialect, "dialect");
         this.idempotencyRetention = Objects.requireNonNull(idempotencyRetention, "idempotencyRetention");
-        if (idempotencyRetention.isNegative()) throw new IllegalArgumentException("idempotencyRetention must be nonnegative");
-        io.mohs.core.TimePrecision.micros(idempotencyRetention);
+        if (idempotencyRetention.isNegative()) {
+            throw new IllegalArgumentException("idempotencyRetention must be nonnegative");
+        }
+        TimePrecision.micros(idempotencyRetention);
         jdbc = JdbcSupport.tickTemplate(dataSource);
         var manager = new DataSourceTransactionManager(dataSource);
         transactionTemplate = new TransactionTemplate(manager);
@@ -79,12 +90,14 @@ public final class JdbcSubmissionStore implements SubmissionStore, TriggerFirer 
     @Override
     public void accept(List<NewExecution> executions, @Nullable NewBatch batch,
             Runnable onDurable) {
-        var prepared = java.util.List.copyOf(executions);
-        if (prepared.isEmpty()) throw new IllegalArgumentException("submission requires at least one execution");
+        var prepared = List.copyOf(executions);
+        if (prepared.isEmpty()) {
+            throw new IllegalArgumentException("submission requires at least one execution");
+        }
         if (prepared.stream().map(p -> p.executionId()).distinct().count() != prepared.size()) {
             throw new IllegalArgumentException("duplicate execution identity in submission");
         }
-        var contracts = new java.util.TreeMap<String, String>();
+        var contracts = new TreeMap<String, String>();
         for (var execution : prepared) {
             String previous = contracts.putIfAbsent(execution.jobKey().value(), execution.payload().inputContract());
             if (previous != null && !previous.equals(execution.payload().inputContract())) {
@@ -110,10 +123,12 @@ public final class JdbcSubmissionStore implements SubmissionStore, TriggerFirer 
             // SELECT could see a stale pre-retirement snapshot on MySQL.
             for (var contractEntry : contracts.entrySet()) {
                 String key = contractEntry.getKey();
-                var active = jdbc.query(dialect.lockBindingOwner(),
+                var active = jdbc.query(
+                        dialect.lockBindingOwner(),
                         new MapSqlParameterSource("jobKey", key),
                         (rs, _) -> rs.getBoolean("retired")
-                                ? null : rs.getString("input_contract"));
+                                ? null : rs.getString("input_contract")
+                );
                 if (active.isEmpty() || active.getFirst() == null) {
                     throw new IllegalArgumentException("no active job '" + key + "' at acceptance");
                 }
@@ -148,63 +163,101 @@ public final class JdbcSubmissionStore implements SubmissionStore, TriggerFirer 
         Objects.requireNonNull(now, "now");
         return Boolean.TRUE.equals(firingTransaction.execute(_ -> {
             Instant databaseNow = JdbcDatabaseTime.now(jdbc, dialect);
-            if (observedNextFireAt.isAfter(now) || now.isAfter(databaseNow)) return false;
+            if (observedNextFireAt.isAfter(now) || now.isAfter(databaseNow)) {
+                return false;
+            }
             if (prepared.stream().anyMatch(e -> e.scheduledAt().isAfter(now))) {
                 throw new IllegalArgumentException("a firing cannot materialize occurrences beyond its observed cutoff");
             }
-            int advanced = jdbc.update(dialect.advanceTriggerByCas(),
+            int advanced = jdbc.update(
+                    dialect.advanceTriggerByCas(),
                     new MapSqlParameterSource()
                             .addValue("jobKey", key.value())
                             .addValue("observedNextFireAt", JdbcTimestamps.toUtcLocalDateTime(observedNextFireAt))
-                            .addValue("newNextFireAt", JdbcTimestamps.toUtcLocalDateTimeOrNull(newNextFireAt == null
-                                    ? null : io.mohs.core.TimePrecision.eligible(newNextFireAt)))
+                            .addValue(
+                                    "newNextFireAt", JdbcTimestamps.toUtcLocalDateTimeOrNull(newNextFireAt == null
+                                            ? null : TimePrecision.eligible(newNextFireAt))
+                            )
                             .addValue("retired", false).addValue("paused", false)
-                            .addValue("observedRevision", observedRevision));
+                            .addValue("observedRevision", observedRevision)
+            );
             if (advanced == 0) {
                 return false;
             }
             // The definition lock is also held by bound upserts: input-only updates cannot
             // race a stale snapshot into history after the update has committed.
-            var storedInput = jdbc.queryForObject(dialect.findJobBinding(),
+            var storedInput = jdbc.queryForObject(
+                    dialect.findJobBinding(),
                     new MapSqlParameterSource("jobKey", key.value()), (rs, _) ->
-                        new io.mohs.engine.JobPayload(rs.getString("recurring_payload") == null
-                                ? "{}" : rs.getString("recurring_payload"), rs.getString("input_contract")));
+                            new JobPayload(
+                                    rs.getString("recurring_payload") == null
+                                            ? "{}" : rs.getString("recurring_payload"), rs.getString("input_contract")
+                            )
+            );
             // The occurrence retains its scheduled instant; createdAt records this firing decision.
             var executions = prepared.stream()
-                    .map(occurrence -> new SubmissionStore.NewExecution(occurrence.id(), occurrence.jobKey(),
-                            Shards.of(occurrence.id()), occurrence.priority().value(), occurrence.scheduledAt(), now,
-                            occurrence.actor(), occurrence.batchId(), occurrence.idempotencyKey(), storedInput, SubmissionStore.Origin.SCHEDULED, observedRevision))
+                    .map(occurrence -> new SubmissionStore.NewExecution(
+                            occurrence.id(),
+                            occurrence.jobKey(),
+                            Shards.of(occurrence.id()),
+                            occurrence.priority().value(),
+                            occurrence.scheduledAt(),
+                            now,
+                            occurrence.actor(),
+                            occurrence.batchId(),
+                            occurrence.idempotencyKey(),
+                            storedInput,
+                            SubmissionStore.Origin.SCHEDULED,
+                            observedRevision
+                    ))
                     .toList();
             persist(executions, null);
             return true;
         }));
     }
+
     private void persist(List<NewExecution> executions, @Nullable NewBatch batch) {
-        if (executions.isEmpty()) return;
+        if (executions.isEmpty()) {
+            return;
+        }
         Instant acceptedAt = batch != null || executions.stream().anyMatch(e -> e.idempotencyKey() != null)
                 ? JdbcDatabaseTime.now(jdbc, dialect) : executions.getFirst().createdAt();
         if (batch != null) {
-            jdbc.update(dialect.insertBatch(), new MapSqlParameterSource("id", batch.id())
-                    .addValue("name", batch.name()).addValue("total", (long) executions.size())
-                    .addValue("createdAt", dialect.splitTimestamp(acceptedAt)));
+            jdbc.update(
+                    dialect.insertBatch(), new MapSqlParameterSource("id", batch.id())
+                            .addValue("name", batch.name()).addValue("total", (long) executions.size())
+                            .addValue("createdAt", dialect.splitTimestamp(acceptedAt))
+            );
         }
         // Idempotency goes in BEFORE history: the primary-key conflict IS the deduplication check
         // (Idempotent Receiver, EIP) and has to abort the whole unit before any history row is born
         MapSqlParameterSource[] keys = executions.stream()
                 .filter(e -> e.idempotencyKey() != null)
-                .sorted(java.util.Comparator.comparing((NewExecution e) -> e.jobKey().value()).thenComparing(NewExecution::idempotencyKey))
+                .sorted(Comparator.comparing((NewExecution e) -> e.jobKey().value()).thenComparing(
+                        NewExecution::idempotencyKey))
                 .map(e -> idempotencyParams(e, acceptedAt))
                 .toArray(MapSqlParameterSource[]::new);
         if (keys.length > 0) {
-            jdbc.batchUpdate("DELETE FROM mohs_idempotency WHERE job_key = :jobKey AND idempotency_key = :idempotencyKey AND expires_at <= :createdAt", keys);
+            jdbc.batchUpdate(
+                    "DELETE FROM mohs_idempotency WHERE job_key = :jobKey AND idempotency_key = :idempotencyKey AND expires_at <= :createdAt",
+                    keys
+            );
             jdbc.batchUpdate(dialect.insertIdempotency(), keys);
         }
-        jdbc.batchUpdate(dialect.recordExecution(), executions.stream()
-                .map(this::recordParams)
-                .toArray(MapSqlParameterSource[]::new));
-        jdbc.batchUpdate(dialect.readyInsert(), executions.stream().map(e ->
-                JdbcSupport.readyEntryParams(new WorkQueue.ReadyEntry(e.executionId(), e.jobKey(), e.shard(),
-                        e.priority(), 1, e.scheduledAt()), dialect)).toArray(MapSqlParameterSource[]::new));
+        jdbc.batchUpdate(
+                dialect.recordExecution(), executions.stream()
+                        .map(this::recordParams)
+                        .toArray(MapSqlParameterSource[]::new)
+        );
+        jdbc.batchUpdate(
+                dialect.readyInsert(), executions.stream().map(e ->
+                        JdbcSupport.readyEntryParams(
+                                new WorkQueue.ReadyEntry(
+                                        e.executionId(), e.jobKey(), e.shard(),
+                                        e.priority(), 1, e.scheduledAt()
+                                ), dialect
+                        )).toArray(MapSqlParameterSource[]::new)
+        );
     }
 
     private MapSqlParameterSource idempotencyParams(NewExecution execution, Instant acceptedAt) {
@@ -214,7 +267,12 @@ public final class JdbcSubmissionStore implements SubmissionStore, TriggerFirer 
                 .addValue("executionId", execution.executionId().value())
                 .addValue("scheduledAt", dialect.splitTimestamp(execution.scheduledAt()))
                 .addValue("actor", execution.actor())
-                .addValue("expiresAt", idempotencyRetention.isZero() ? null : dialect.splitTimestamp(io.mohs.core.TimePrecision.eligible(acceptedAt.plus(idempotencyRetention))), java.sql.Types.TIMESTAMP)
+                .addValue(
+                        "expiresAt",
+                        idempotencyRetention.isZero() ? null : dialect.splitTimestamp(TimePrecision.eligible(
+                                acceptedAt.plus(idempotencyRetention))),
+                        Types.TIMESTAMP
+                )
                 .addValue("createdAt", dialect.splitTimestamp(acceptedAt));
     }
 

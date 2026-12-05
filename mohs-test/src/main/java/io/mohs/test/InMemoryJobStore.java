@@ -18,6 +18,8 @@ package io.mohs.test;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,11 +27,13 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-import io.mohs.core.definition.DefinitionSource;
+import io.mohs.core.TimePrecision;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.Schedule;
 import io.mohs.engine.JobStore;
+import io.mohs.engine.CatalogStore;
+import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.JobBinding;
 import io.mohs.engine.NextFireCalculator;
 import io.mohs.engine.StoredJob;
@@ -38,18 +42,25 @@ import io.mohs.engine.StoredJob;
  * Deterministic definition and catalog fixture. Retains retired identities, pause decisions and schedule revisions.
  * It has no distributed sessions, queue, history or transaction manager; JDBC protocol tests cover those guarantees.
  */
-public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogStore {
+public final class InMemoryJobStore implements JobStore, CatalogStore {
 
     private final Map<JobKey, StoredJob> jobs = new ConcurrentHashMap<>();
     private final Map<JobKey, JobBinding> bindings = new ConcurrentHashMap<>();
     private final Map<JobKey, StoredJob> retired = new ConcurrentHashMap<>();
+    private final Clock clock;
+    private final NextFireCalculator nextFireCalculator = new NextFireCalculator();
 
     @Override
-    public synchronized void reconcile(io.mohs.engine.ExecutableCatalog catalog, List<JobDefinition> definitions, Conflict conflict) {
+    public synchronized void reconcile(
+            ExecutableCatalog catalog,
+            List<JobDefinition> definitions,
+            Conflict conflict
+    ) {
         definitions = List.copyOf(definitions);
         Objects.requireNonNull(conflict, "conflict");
         catalog.requireDefinitions(definitions);
-        var staged = new java.util.LinkedHashMap<JobKey, JobDefinition>();
+        var stagedJobs = new LinkedHashMap<JobKey, StoredJob>();
+        var newBindings = new LinkedHashMap<JobKey, JobBinding>();
         for (var incoming : definitions) {
             catalog.require(incoming.key(), incoming.inputContract());
             var previous = bindings.get(incoming.key());
@@ -59,27 +70,39 @@ public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogS
             var existing = jobs.get(incoming.key());
             if (existing == null && previous != null) {
                 var retained = retired.get(incoming.key());
-                if (retained != null) catalog.require(incoming.key(), retained.definition().inputContract());
+                if (retained != null) {
+                    catalog.require(incoming.key(), retained.definition().inputContract());
+                }
                 continue;
             }
             if (existing != null) {
                 catalog.require(incoming.key(), existing.definition().inputContract());
                 if (!existing.definition().equals(incoming)) {
-                    if (conflict == Conflict.FAIL) throw new IllegalStateException("definition diverged from the stored one");
-                    if (conflict == Conflict.PRESERVE) continue;
+                    if (conflict == Conflict.FAIL) {
+                        throw new IllegalStateException("definition diverged from the stored one");
+                    }
+                    if (conflict == Conflict.PRESERVE) {
+                        continue;
+                    }
                 }
             }
-            staged.put(incoming.key(), incoming);
+            stagedJobs.put(incoming.key(), prepareUpsert(incoming));
+            if (previous == null) {
+                newBindings.put(incoming.key(), new JobBinding(incoming.key(), incoming.executableKey(), null));
+            }
         }
         for (var existing : jobs.values()) {
             catalog.require(existing.definition().executableKey(), existing.definition().inputContract());
         }
-        staged.values().forEach(this::upsert);
+        jobs.putAll(stagedJobs);
+        bindings.putAll(newBindings);
     }
 
     @Override
     public synchronized StoredJob upsertBound(JobDefinition definition, JobBinding binding) {
-        if (!definition.key().equals(binding.key())) throw new IllegalArgumentException("binding key differs from definition");
+        if (!definition.key().equals(binding.key())) {
+            throw new IllegalArgumentException("binding key differs from definition");
+        }
         if (!binding.key().equals(binding.executableKey())) {
             if (find(binding.executableKey()).isEmpty()) {
                 throw new IllegalArgumentException("no active executable '" + binding.executableKey().value() + "'");
@@ -93,13 +116,18 @@ public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogS
         StoredJob existing = jobs.get(binding.key());
         if (previous != null && !previous.executableKey().equals(binding.executableKey())
                 || existing != null && (previous == null && !binding.key().equals(binding.executableKey()))) {
-            throw new IllegalArgumentException("job '" + binding.key().value() + "' belongs to another definition or executable");
+            throw new IllegalArgumentException(
+                    "job '" + binding.key().value() + "' belongs to another definition or executable"
+            );
         }
         definition = definition.withExecutableKey(binding.executableKey());
-        if (binding.input() != null) definition = definition.withInputContract(binding.input().inputContract());
-        upsert(definition);
+        if (binding.input() != null) {
+            definition = definition.withInputContract(binding.input().inputContract());
+        }
+        StoredJob stored = prepareUpsert(definition);
+        jobs.put(definition.key(), stored);
         bindings.put(binding.key(), binding);
-        return jobs.get(definition.key());
+        return stored;
     }
 
     @Override
@@ -111,8 +139,6 @@ public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogS
     public synchronized List<JobBinding> bindings() {
         return bindings.values().stream().filter(binding -> jobs.containsKey(binding.key())).toList();
     }
-    private final Clock clock;
-    private final NextFireCalculator nextFireCalculator = new NextFireCalculator();
 
     /**
      * Creates a {@code InMemoryJobStore} with the supplied values.
@@ -130,25 +156,42 @@ public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogS
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /** Updates an active definition, preserving operator pause and unchanged trigger state. */
+    /**
+     * Updates an active definition, preserving operator pause and unchanged trigger state.
+     */
     @Override
     public synchronized JobDefinition upsert(JobDefinition definition) {
         Objects.requireNonNull(definition, "definition");
-        if (retired.containsKey(definition.key())) throw new IllegalStateException("job is retired; use reactivate before updating it");
-        jobs.compute(definition.key(), (_, existing) -> {
-            if (existing != null && !existing.definition().inputContract().equals(definition.inputContract())) {
+        StoredJob stored = prepareUpsert(definition);
+        var binding = new JobBinding(definition.key(), definition.executableKey(), null);
+        jobs.put(definition.key(), stored);
+        bindings.putIfAbsent(definition.key(), binding);
+        return definition;
+    }
+
+    private StoredJob prepareUpsert(JobDefinition definition) {
+        if (retired.containsKey(definition.key())) {
+            throw new IllegalStateException("job is retired; use reactivate before updating it");
+        }
+        StoredJob existing = jobs.get(definition.key());
+        if (existing != null) {
+            JobDefinition previous = existing.definition();
+            if (!previous.inputContract().equals(definition.inputContract())) {
                 throw new IllegalArgumentException("input contract is immutable for a retained job identity");
             }
-            // startPaused only applies at birth: a re-upsert must not undo a resume the operator did
-            boolean paused = existing != null ? existing.paused() : definition.startPaused();
-            Instant nextFireAt = existing != null && existing.definition().schedule().equals(definition.schedule())
-                    ? existing.nextFireAt()
-                    : nextFireCalculator.nextFireAfter(definition.schedule(), clock.instant()).orElse(null);
-            return new StoredJob(definition, paused, nextFireAt, existing == null ? 1L : existing.definition().schedule().equals(definition.schedule())
-                    ? existing.scheduleRevision() : existing.scheduleRevision() + 1);
-        });
-        bindings.putIfAbsent(definition.key(), new JobBinding(definition.key(), definition.executableKey(), null));
-        return definition;
+            if (previous.schedule().equals(definition.schedule())) {
+                return new StoredJob(
+                        definition,
+                        existing.paused(),
+                        existing.nextFireAt(),
+                        existing.scheduleRevision()
+                );
+            }
+        }
+        Instant nextFireAt = nextFireCalculator.nextFireAfter(definition.schedule(), clock.instant()).orElse(null);
+        boolean paused = existing == null ? definition.startPaused() : existing.paused();
+        long revision = existing == null ? 1 : existing.scheduleRevision() + 1;
+        return new StoredJob(definition, paused, nextFireAt, revision);
     }
 
     @Override
@@ -158,78 +201,96 @@ public final class InMemoryJobStore implements JobStore, io.mohs.engine.CatalogS
     }
 
     @Override
-    public List<StoredJob> findByKeys(java.util.Collection<JobKey> keys) {
+    public synchronized List<StoredJob> findByKeys(Collection<JobKey> keys) {
         return keys.stream().distinct().map(jobs::get).filter(Objects::nonNull).toList();
     }
 
     @Override
-    public Optional<Instant> nextFireAfter(Instant now) {
+    public synchronized Optional<Instant> nextFireAfter(Instant now) {
         return jobs.values().stream().filter(job -> !job.paused()).map(StoredJob::nextFireAt)
                 .filter(Objects::nonNull).filter(instant -> instant.isAfter(now)).min(Instant::compareTo);
     }
 
     @Override
-    public Stream<StoredJob> findAll() {
-        return jobs.values().stream();
+    public synchronized Stream<StoredJob> findAll() {
+        return List.copyOf(jobs.values()).stream();
     }
 
 
     @Override
-    public DueJobs findDueRecurring(Instant horizon, int limit) {
+    public synchronized DueJobs findDueRecurring(Instant horizon, int limit) {
         Objects.requireNonNull(horizon, "horizon");
-        if (limit < 1 || limit > 1000) throw new IllegalArgumentException("due page limit must be in [1, 1000]");
+        if (limit < 1 || limit > 1000) {
+            throw new IllegalArgumentException("due page limit must be in [1, 1000]");
+        }
         Instant sample = clock.instant();
-        Instant now = io.mohs.core.TimePrecision.observed(horizon.isBefore(sample) ? horizon : sample);
-        return new DueJobs(now, jobs.values().stream()
+        Instant now = TimePrecision.observed(horizon.isBefore(sample) ? horizon : sample);
+        return new DueJobs(
+                now, jobs.values().stream()
                 .filter(stored -> !stored.paused())
                 .filter(stored -> stored.nextFireAt() != null && !stored.nextFireAt().isAfter(now))
                 .sorted(Comparator.comparing(StoredJob::nextFireAt))
-                .limit(limit).toList());
+                .limit(limit).toList()
+        );
     }
 
 
     @Override
-    public boolean reschedule(JobKey key, Schedule schedule) {
+    public synchronized boolean reschedule(JobKey key, Schedule schedule) {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(schedule, "schedule");
         // The remapping never returns null, so a non-null computeIfPresent result means the job existed
-        return jobs.computeIfPresent(key, (_, stored) -> {
-            JobDefinition current = stored.definition();
-            JobDefinition redefined = new JobDefinition(current.key(), current.name(), current.executableKey(), schedule,
-                    current.runner(), current.window(), current.rateLimit(), current.misfire(), current.startPaused(), current.maxConcurrentExecutions(), current.retries(),
-                    current.timeout(), current.retryPolicy(), current.source(), current.inputContract(), current.description(), current.owner());
-            Instant nextFireAt = nextFireCalculator.nextFireAfter(schedule, clock.instant()).orElse(null);
-            return new StoredJob(redefined, stored.paused(), nextFireAt, stored.scheduleRevision() + 1);
-        }) != null;
+        return jobs.computeIfPresent(
+                key, (_, stored) -> {
+                    JobDefinition redefined = stored.definition().withSchedule(schedule);
+                    Instant nextFireAt = nextFireCalculator.nextFireAfter(schedule, clock.instant()).orElse(null);
+                    return new StoredJob(redefined, stored.paused(), nextFireAt, stored.scheduleRevision() + 1);
+                }
+        ) != null;
     }
 
 
     @Override
-    public void pause(JobKey key) {
-        jobs.computeIfPresent(key, (_, stored) ->
-                new StoredJob(stored.definition(), true, stored.nextFireAt(), stored.scheduleRevision()));
+    public synchronized void pause(JobKey key) {
+        jobs.computeIfPresent(
+                key, (_, stored) ->
+                        new StoredJob(stored.definition(), true, stored.nextFireAt(), stored.scheduleRevision())
+        );
     }
 
     @Override
-    public void resume(JobKey key) {
-        jobs.computeIfPresent(key, (_, stored) ->
-                new StoredJob(stored.definition(), false, stored.nextFireAt(), stored.scheduleRevision()));
+    public synchronized void resume(JobKey key) {
+        jobs.computeIfPresent(
+                key, (_, stored) ->
+                        new StoredJob(stored.definition(), false, stored.nextFireAt(), stored.scheduleRevision())
+        );
     }
 
     @Override
     public synchronized void remove(JobKey key) {
-        if (bindings().stream().anyMatch(binding -> binding.executableKey().equals(key) && !binding.key().equals(key))) {
+        boolean hasRecurrences = bindings().stream()
+                .anyMatch(binding -> binding.executableKey().equals(key) && !binding.key().equals(key));
+        if (hasRecurrences) {
             throw new IllegalArgumentException("remove the executable's recurring schedules first");
         }
         var previous = jobs.remove(key);
-        if (previous != null) retired.put(key, new StoredJob(previous.definition(), previous.paused(),
-                null, previous.scheduleRevision() + 1));
+        if (previous != null) {
+            var inactive = new StoredJob(
+                    previous.definition(),
+                    previous.paused(),
+                    null,
+                    previous.scheduleRevision() + 1
+            );
+            retired.put(key, inactive);
+        }
     }
 
     @Override
-    public synchronized boolean reactivate(JobKey key, io.mohs.engine.ExecutableCatalog catalog) {
+    public synchronized boolean reactivate(JobKey key, ExecutableCatalog catalog) {
         var stored = retired.get(key);
-        if (stored == null) return false;
+        if (stored == null) {
+            return false;
+        }
         var definition = stored.definition();
         catalog.require(definition.executableKey(), definition.inputContract());
         if (!key.equals(definition.executableKey()) && find(definition.executableKey()).isEmpty()) {

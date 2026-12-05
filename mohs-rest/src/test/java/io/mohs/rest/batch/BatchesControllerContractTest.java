@@ -23,7 +23,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import io.mohs.core.BatchSnapshot;
 import io.mohs.core.Mohs;
 import io.mohs.rest.ApiPaths;
@@ -50,7 +49,13 @@ class BatchesControllerContractTest {
         @Bean
         Mohs mohs() {
             Mohs mohs = mock(Mohs.class);
-            when(mohs.findBatch("01991337-0000-7000-8000-00000000000e")).thenReturn(Optional.of(new BatchSnapshot("01991337-0000-7000-8000-00000000000e", "nightly invoices", 10, 7, 1)));
+            when(mohs.findBatch("01991337-0000-7000-8000-00000000000e")).thenReturn(Optional.of(new BatchSnapshot(
+                    "01991337-0000-7000-8000-00000000000e",
+                    "nightly invoices",
+                    10,
+                    7,
+                    1
+            )));
             when(mohs.findBatch("01991337-0000-7000-8000-000000000050")).thenReturn(Optional.empty());
             return mohs;
         }

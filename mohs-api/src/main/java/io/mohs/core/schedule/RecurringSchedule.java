@@ -31,7 +31,8 @@ import java.util.Objects;
  * @param paused        actual operational pause state
  * @param nextFireAt    stored trigger progress, or null when disarmed/awaiting fixed-delay completion
  */
-public record RecurringSchedule(JobKey key, JobKey executableKey, Schedule recurrence, boolean paused, @Nullable Instant nextFireAt) {
+public record RecurringSchedule(JobKey key, JobKey executableKey, Schedule recurrence, boolean paused,
+                                @Nullable Instant nextFireAt) {
     /**
      * Creates and validates this immutable value.
      *

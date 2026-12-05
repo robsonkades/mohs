@@ -29,10 +29,11 @@ import java.util.Objects;
  * @param succeeded the number of successful terminal executions
  * @param failed    the number of failed terminal executions
  */
-public record BatchCompleted(String batchId, String name, long total, long succeeded, long failed) implements ExecutionEvent {
+public record BatchCompleted(String batchId, String name, long total, long succeeded,
+                             long failed) implements ExecutionEvent {
 
     /**
-     * Creates a {@code BatchCompleted} with the supplied values.
+     * Requires nonnegative terminal counts whose sum fits within the batch total.
      *
      * @param batchId   the identity of the batch
      * @param name      the human-readable name

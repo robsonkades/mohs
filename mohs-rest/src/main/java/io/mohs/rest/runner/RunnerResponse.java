@@ -29,19 +29,19 @@ import io.mohs.core.resource.RunnerMode;
  * ({@code coreSize}/{@code queueCapacity}/{@code keepAlive}) are not exposed here — only what the
  * design document asks for.
  *
- * @param name the human-readable name
- * @param mode the runner workload mode
- * @param max the maximum permitted count
+ * @param name    the human-readable name
+ * @param mode    the runner workload mode
+ * @param max     the maximum permitted count
  * @param running accepted executions that have not finished, including queued CPU work
  */
 public record RunnerResponse(String name, RunnerMode mode, int max, int running) {
 
     /**
-     * Creates a {@code RunnerResponse} with the supplied values.
+     * Reports the runner's mode, capacity and current occupancy under its registered name.
      *
-     * @param name the human-readable name
-     * @param mode the runner workload mode
-     * @param max the maximum permitted count
+     * @param name    the human-readable name
+     * @param mode    the runner workload mode
+     * @param max     the maximum permitted count
      * @param running accepted executions that have not finished, including queued CPU work
      */
     public RunnerResponse {

@@ -4,9 +4,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import io.mohs.core.resource.RateLimit;
+import io.mohs.test.MutableClock;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class JdbcRatePrecisionTest {
@@ -14,7 +17,7 @@ class JdbcRatePrecisionTest {
     @MethodSource("io.mohs.store.jdbc.JdbcJobBindingTest#backends")
     void fractionsSurviveChargesWithoutIssuingEarly(JdbcJobBindingTest.Backend backend) {
         var start = Instant.parse("2026-09-09T12:00:00Z");
-        var clock = io.mohs.test.MutableClock.startingAt(start);
+        var clock = MutableClock.startingAt(start);
         var store = new JdbcRateLimitStore(backend.dataSource(), TestDatabaseClock.at(backend.delegate(), clock));
         store.upsert(new RateLimit("fractional", 3, Duration.ofNanos(10_000)));
         assertThat(store.charge("fractional", 3)).isTrue();
@@ -36,7 +39,7 @@ class JdbcRatePrecisionTest {
     @MethodSource("io.mohs.store.jdbc.JdbcJobBindingTest#backends")
     void nonDivisibleRateDoesNotRoundItsIntervalDown(JdbcJobBindingTest.Backend backend) {
         var start = Instant.parse("2026-09-09T12:00:00Z");
-        var clock = io.mohs.test.MutableClock.startingAt(start);
+        var clock = MutableClock.startingAt(start);
         var store = new JdbcRateLimitStore(backend.dataSource(), TestDatabaseClock.at(backend.delegate(), clock));
         store.upsert(new RateLimit("high-rate", 333_333, Duration.ofSeconds(1)));
         assertThat(store.charge("high-rate", 333_333)).isTrue();

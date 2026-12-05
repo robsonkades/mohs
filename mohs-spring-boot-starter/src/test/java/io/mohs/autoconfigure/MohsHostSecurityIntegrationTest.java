@@ -58,7 +58,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Exercises the documented host-owned security boundary around the actual auto-configured routes. */
+/**
+ * Exercises the documented host-owned security boundary around the actual auto-configured routes.
+ */
 class MohsHostSecurityIntegrationTest {
 
     private static final String CONTEXT = "/host";
@@ -66,8 +68,10 @@ class MohsHostSecurityIntegrationTest {
 
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
             .withUserConfiguration(HostConfiguration.class)
-            .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
-                    MohsRestAutoConfiguration.class, MohsUiAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(
+                    WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
+                    MohsRestAutoConfiguration.class, MohsUiAutoConfiguration.class
+            ))
             .withPropertyValues("mohs.api.enabled=true");
 
     @ParameterizedTest
@@ -76,9 +80,11 @@ class MohsHostSecurityIntegrationTest {
         runner.withPropertyValues("mohs.api.base-path=" + api).run(context -> {
             assertThat(context).hasNotFailed();
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-            for (String path : List.of(api + "/jobs", "/mohs-ui", "/mohs-ui/",
+            for (String path : List.of(
+                    api + "/jobs", "/mohs-ui", "/mohs-ui/",
                     "/mohs-ui/index.html", "/mohs-ui/jobs", "/mohs-ui/assets/app-test.js",
-                    "/mohs-ui/assets/compressible-test.js")) {
+                    "/mohs-ui/assets/compressible-test.js"
+            )) {
                 mvc.perform(get(CONTEXT + path).contextPath(CONTEXT).header("Accept-Encoding", "gzip"))
                         .andExpect(status().isForbidden());
             }
@@ -92,9 +98,11 @@ class MohsHostSecurityIntegrationTest {
         runner.withPropertyValues("mohs.api.base-path=" + api).run(context -> {
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
             for (String role : List.of("MOHS_VIEWER", "MOHS_OPERATOR")) {
-                for (String path : List.of(api + "/jobs", "/mohs-ui", "/mohs-ui/",
+                for (String path : List.of(
+                        api + "/jobs", "/mohs-ui", "/mohs-ui/",
                         "/mohs-ui/index.html", "/mohs-ui/jobs", "/mohs-ui/assets/app-test.js",
-                        "/mohs-ui/assets/compressible-test.js")) {
+                        "/mohs-ui/assets/compressible-test.js"
+                )) {
                     mvc.perform(get(CONTEXT + path).contextPath(CONTEXT).with(user("reader").roles(role))
                                     .header("Accept-Encoding", "gzip"))
                             .andExpect(status().isOk())
@@ -109,8 +117,10 @@ class MohsHostSecurityIntegrationTest {
     void bodylessMutationsRequireBothOperatorAuthorityAndAValidCsrfToken(String api) {
         runner.withPropertyValues("mohs.api.base-path=" + api).run(context -> {
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-            for (String suffix : List.of("/executions/" + EXECUTION_ID.value() + "/cancel",
-                    "/executions/" + EXECUTION_ID.value() + "/retry", "/jobs/email/pause", "/jobs/email/resume")) {
+            for (String suffix : List.of(
+                    "/executions/" + EXECUTION_ID.value() + "/cancel",
+                    "/executions/" + EXECUTION_ID.value() + "/retry", "/jobs/email/pause", "/jobs/email/resume"
+            )) {
                 String path = CONTEXT + api + suffix;
                 mvc.perform(post(path).contextPath(CONTEXT).with(user("operator").roles("MOHS_OPERATOR")))
                         .andExpect(status().isForbidden());
@@ -130,8 +140,10 @@ class MohsHostSecurityIntegrationTest {
     void dashboardBootstrapTokenAuthorizesTheSameSessionMutation(String api) {
         runner.withPropertyValues("mohs.api.base-path=" + api).run(context -> {
             Mohs mohs = context.getBean(Mohs.class);
-            Execution cancelled = new Execution(EXECUTION_ID, JobKey.of("email"), ExecutionState.CANCELLED,
-                    Instant.parse("2026-08-15T12:00:00Z"), null, Optional.empty(), "submitter");
+            Execution cancelled = new Execution(
+                    EXECUTION_ID, JobKey.of("email"), ExecutionState.CANCELLED,
+                    Instant.parse("2026-08-15T12:00:00Z"), null, Optional.empty(), "submitter"
+            );
             when(mohs.cancel(EXECUTION_ID)).thenReturn(Optional.of(cancelled));
             MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
             var page = mvc.perform(get(CONTEXT + "/mohs-ui/index.html").contextPath(CONTEXT)

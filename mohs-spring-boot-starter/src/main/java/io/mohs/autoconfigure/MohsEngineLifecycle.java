@@ -22,11 +22,9 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.MohsLifecycle;
 import io.mohs.core.definition.JobDefinition;
@@ -110,7 +108,8 @@ final class MohsEngineLifecycle implements SmartLifecycle {
                     "job '{}' declares timeout {} >= mohs.engine.watchdog-timeout {} — the watchdog releases ownership "
                             + "before the job's own deadline, failing a still-healthy run (retry budget applies); "
                             + "raise mohs.engine.watchdog-timeout above the slowest declared job timeout",
-                    definition.key().value(), definition.timeout(), watchdogTimeout);
+                    definition.key().value(), definition.timeout(), watchdogTimeout
+            );
         }
     }
 

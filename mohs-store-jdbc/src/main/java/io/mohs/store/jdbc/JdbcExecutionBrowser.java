@@ -7,14 +7,17 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import javax.sql.DataSource;
+
 import io.mohs.core.*;
 import io.mohs.core.execution.*;
 import io.mohs.store.jdbc.delegate.*;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.*;
@@ -22,14 +25,18 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** One statement snapshot, bounded DTO materialization. Keeps neither an HTTP session nor full history in memory. */
+/**
+ * One statement snapshot, bounded DTO materialization. Keeps neither an HTTP session nor full history in memory.
+ */
 final class JdbcExecutionBrowser {
     private final NamedParameterJdbcTemplate reads;
     private final JdbcDelegate delegate;
     private final TransactionTemplate transaction;
 
     @FunctionalInterface
-    interface SummaryMapper { Execution map(ResultSet row, Instant asOf) throws SQLException; }
+    interface SummaryMapper {
+        Execution map(ResultSet row, Instant asOf) throws SQLException;
+    }
 
     JdbcExecutionBrowser(DataSource source, JdbcDelegate delegate) {
         this.delegate = delegate;
@@ -75,44 +82,72 @@ final class JdbcExecutionBrowser {
         boolean searching = !query.text().isEmpty();
         String sql = cohortSql(conditions.isEmpty() ? "" : "WHERE " + String.join(" AND ", conditions), query.order());
         var counts = new EnumMap<ExecutionState, Long>(ExecutionState.class);
-        for (var state : ExecutionState.values()) counts.put(state, 0L);
+        for (var state : ExecutionState.values()) {
+            counts.put(state, 0L);
+        }
         var digest = digest();
         var ids = new ArrayList<String>(query.limit() + 1);
         var items = new ArrayList<Execution>(query.limit());
         String[] upper = {cursor == null ? "" : cursor.upper()};
         long deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos();
-        reads.query(sql, parameters, (RowCallbackHandler) rs -> {
-            if (System.nanoTime() > deadline) throw new org.springframework.dao.QueryTimeoutException("Execution browse exceeded its read budget");
-            String id = rs.getString("execution_id");
-            if (id.compareTo(upper[0]) > 0) upper[0] = id;
-            String name = searching ? Objects.requireNonNullElse(rs.getString("job_name"), "") : "";
-            String runner = searching ? Objects.requireNonNullElse(rs.getString("search_runner"), "") : "";
-            if (searching && !ExecutionBrowseQuery.normalize(id + " " + rs.getString("job_key") + " " + name + " " + runner).contains(query.text())) return;
-            String derived = rs.getString("derived_state");
-            if ("INVALID".equals(derived)) throw new IllegalStateException("Pending execution has no active work: " + id);
-            var state = ExecutionState.valueOf(derived);
-            counts.compute(state, (_, count) -> Objects.requireNonNull(count) + 1);
-            field(digest, id);
-            field(digest, state.name());
-            if (searching) { field(digest, name); field(digest, runner); }
-            if (query.status() != null && query.status() != state) return;
-            boolean after = cursor == null || (query.order() == ExecutionBrowseQuery.Order.ASC
-                    ? id.compareTo(cursor.after()) > 0 : id.compareTo(cursor.after()) < 0);
-            if (after && ids.size() <= query.limit()) {
-                ids.add(id);
-                if (items.size() < query.limit()) items.add(summaries.map(rs, asOf));
-            }
-        });
+        reads.query(
+                sql, parameters, (RowCallbackHandler) rs -> {
+                    if (System.nanoTime() > deadline) {
+                        throw new QueryTimeoutException(
+                                "Execution browse exceeded its read budget");
+                    }
+                    String id = rs.getString("execution_id");
+                    if (id.compareTo(upper[0]) > 0) {
+                        upper[0] = id;
+                    }
+                    String name = searching ? Objects.requireNonNullElse(rs.getString("job_name"), "") : "";
+                    String runner = searching ? Objects.requireNonNullElse(rs.getString("search_runner"), "") : "";
+                    if (searching && !ExecutionBrowseQuery.normalize(id + " " + rs.getString("job_key") + " " + name + " " + runner).contains(
+                            query.text())) {
+                        return;
+                    }
+                    String derived = rs.getString("derived_state");
+                    if ("INVALID".equals(derived)) {
+                        throw new IllegalStateException("Pending execution has no active work: " + id);
+                    }
+                    var state = ExecutionState.valueOf(derived);
+                    counts.compute(state, (_, count) -> Objects.requireNonNull(count) + 1);
+                    field(digest, id);
+                    field(digest, state.name());
+                    if (searching) {
+                        field(digest, name);
+                        field(digest, runner);
+                    }
+                    if (query.status() != null && query.status() != state) {
+                        return;
+                    }
+                    boolean after = cursor == null || (query.order() == ExecutionBrowseQuery.Order.ASC
+                            ? id.compareTo(cursor.after()) > 0 : id.compareTo(cursor.after()) < 0);
+                    if (after && ids.size() <= query.limit()) {
+                        ids.add(id);
+                        if (items.size() < query.limit()) {
+                            items.add(summaries.map(rs, asOf));
+                        }
+                    }
+                }
+        );
         String revision = HexFormat.of().formatHex(digest.digest());
-        if (cursor != null && !revision.equals(cursor.revision())) throw new ExecutionBrowseChangedException();
-        long total = query.status() == null ? counts.values().stream().mapToLong(Long::longValue).sum() : counts.get(query.status());
+        if (cursor != null && !revision.equals(cursor.revision())) {
+            throw new ExecutionBrowseChangedException();
+        }
+        long total = query.status() == null ? counts.values().stream().mapToLong(Long::longValue).sum() : counts.get(
+                query.status());
         boolean more = ids.size() > query.limit();
-        if (more) ids.removeLast();
+        if (more) {
+            ids.removeLast();
+        }
         String next = more ? new Cursor(scope, upper[0], ids.getLast(), asOf, revision).encode() : null;
         return new ExecutionSlice(items, next, total, counts, asOf, now);
     }
 
-    /** Kept accessible to the opt-in query-plan harness. User input is exclusively bound parameters. */
+    /**
+     * Kept accessible to the opt-in query-plan harness. User input is exclusively bound parameters.
+     */
     static String cohortSql(String where, ExecutionBrowseQuery.Order order) {
         return """
                 SELECT e.execution_id, e.job_key, e.state, e.scheduled_at, e.created_at, e.actor, e.priority,
@@ -140,14 +175,25 @@ final class JdbcExecutionBrowser {
 
     private static String scope(ExecutionBrowseQuery query) {
         var digest = digest();
-        for (Object part : Arrays.asList(query.jobKey(), query.status(), query.from(), query.to(), query.text(), query.order()))
+        for (Object part : Arrays.asList(
+                query.jobKey(),
+                query.status(),
+                query.from(),
+                query.to(),
+                query.text(),
+                query.order()
+        )) {
             field(digest, part == null ? "" : part.toString());
+        }
         return HexFormat.of().formatHex(digest.digest());
     }
 
     private static MessageDigest digest() {
-        try { return MessageDigest.getInstance("SHA-256"); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static void field(MessageDigest digest, String value) {
@@ -159,20 +205,42 @@ final class JdbcExecutionBrowser {
     private record Cursor(String scope, String upper, String after, Instant asOf, String revision) {
         String encode() {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(
-                    String.join("\n", "1", scope, upper, after, asOf.toString(), revision).getBytes(StandardCharsets.UTF_8));
+                    String.join(
+                            "\n",
+                            "1",
+                            scope,
+                            upper,
+                            after,
+                            asOf.toString(),
+                            revision
+                    ).getBytes(StandardCharsets.UTF_8));
         }
 
         static Cursor decode(String value, String expectedScope, Instant now) {
             try {
-                String[] parts = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8).split("\n", -1);
+                String[] parts = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8).split(
+                        "\n",
+                        -1
+                );
                 if (parts.length != 6 || !parts[0].equals("1") || !parts[1].equals(expectedScope)
-                        || !parts[5].matches("[0-9a-f]{64}")) throw new IllegalArgumentException("invalid cursor scope");
-                var cursor = new Cursor(parts[1], ExecutionId.of(parts[2]).value(), ExecutionId.of(parts[3]).value(), Instant.parse(parts[4]), parts[5]);
-                if (cursor.after().compareTo(cursor.upper()) > 0 || cursor.asOf().isAfter(now.plusSeconds(30)))
+                        || !parts[5].matches("[0-9a-f]{64}")) {
+                    throw new IllegalArgumentException("invalid cursor scope");
+                }
+                var cursor = new Cursor(
+                        parts[1],
+                        ExecutionId.of(parts[2]).value(),
+                        ExecutionId.of(parts[3]).value(),
+                        Instant.parse(parts[4]),
+                        parts[5]
+                );
+                if (cursor.after().compareTo(cursor.upper()) > 0 || cursor.asOf().isAfter(now.plusSeconds(30))) {
                     throw new IllegalArgumentException("invalid cursor boundary");
-                if (cursor.asOf().plus(Duration.ofMinutes(15)).isBefore(now)) throw new ExecutionBrowseChangedException();
+                }
+                if (cursor.asOf().plus(Duration.ofMinutes(15)).isBefore(now)) {
+                    throw new ExecutionBrowseChangedException();
+                }
                 return cursor;
-            } catch (IllegalArgumentException | java.time.DateTimeException invalid) {
+            } catch (IllegalArgumentException | DateTimeException invalid) {
                 throw new IllegalArgumentException("invalid cursor", invalid);
             }
         }

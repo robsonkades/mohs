@@ -22,9 +22,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.MohsJob;
@@ -82,8 +82,8 @@ class MohsJobsTest {
             throw new IOException("boom");
         }
 
-        java.util.concurrent.CompletableFuture<Void> asyncFailure() {
-            return java.util.concurrent.CompletableFuture.failedFuture(new IOException("boom"));
+        CompletableFuture<Void> asyncFailure() {
+            return CompletableFuture.failedFuture(new IOException("boom"));
         }
     }
 
@@ -230,7 +230,10 @@ class MohsJobsTest {
     @Test
     void invokesPayloadThenContextInDeclaredOrder() throws Exception {
         Handlers bean = new Handlers();
-        MohsJobs.AdaptedHandler adapted = MohsJobs.adaptHandler(bean, method("payloadThenContext", Greeting.class, JobContext.class));
+        MohsJobs.AdaptedHandler adapted = MohsJobs.adaptHandler(
+                bean,
+                method("payloadThenContext", Greeting.class, JobContext.class)
+        );
         Greeting payload = new Greeting("ana");
         JobContext ctx = fakeContext();
 
@@ -243,7 +246,10 @@ class MohsJobsTest {
     @Test
     void invokesContextThenPayloadInDeclaredOrder() throws Exception {
         Handlers bean = new Handlers();
-        MohsJobs.AdaptedHandler adapted = MohsJobs.adaptHandler(bean, method("contextThenPayload", JobContext.class, Greeting.class));
+        MohsJobs.AdaptedHandler adapted = MohsJobs.adaptHandler(
+                bean,
+                method("contextThenPayload", JobContext.class, Greeting.class)
+        );
         Greeting payload = new Greeting("ana");
         JobContext ctx = fakeContext();
 
@@ -255,21 +261,30 @@ class MohsJobsTest {
 
     @Test
     void rejectsMoreThanTwoParameters() {
-        assertThatThrownBy(() -> MohsJobs.adaptHandler(new Handlers(), method("tooManyArgs", Greeting.class, JobContext.class, Greeting.class)))
+        assertThatThrownBy(() -> MohsJobs.adaptHandler(
+                new Handlers(),
+                method("tooManyArgs", Greeting.class, JobContext.class, Greeting.class)
+        ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("at most 2 parameters");
     }
 
     @Test
     void rejectsTwoPayloadParameters() {
-        assertThatThrownBy(() -> MohsJobs.adaptHandler(new Handlers(), method("twoPayloads", Greeting.class, Greeting.class)))
+        assertThatThrownBy(() -> MohsJobs.adaptHandler(
+                new Handlers(),
+                method("twoPayloads", Greeting.class, Greeting.class)
+        ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("more than one non-JobContext");
     }
 
     @Test
     void rejectsTwoContextParameters() {
-        assertThatThrownBy(() -> MohsJobs.adaptHandler(new Handlers(), method("twoContexts", JobContext.class, JobContext.class)))
+        assertThatThrownBy(() -> MohsJobs.adaptHandler(
+                new Handlers(),
+                method("twoContexts", JobContext.class, JobContext.class)
+        ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("more than one JobContext");
     }
@@ -283,7 +298,9 @@ class MohsJobsTest {
                 .hasMessage("boom");
     }
 
-    /** Reflection's raw IAE ("argument type mismatch") names neither the method nor the types — the wrapper supplies the context {@code Attempt.error()} will carry. */
+    /**
+     * Reflection's raw IAE ("argument type mismatch") names neither the method nor the types — the wrapper supplies the context {@code Attempt.error()} will carry.
+     */
     @Test
     void wrongTypedPayloadFailsNamingMethodAndTypes() {
         MohsJobs.AdaptedHandler adapted = MohsJobs.adaptHandler(new Handlers(), method("payloadOnly", Greeting.class));
@@ -319,7 +336,9 @@ class MohsJobsTest {
         assertThat(binding.payloadType()).isEqualTo(Greeting.class);
     }
 
-    /** The order is free by {@code @MohsJob}'s contract — the binding follows the declaration, not a convention. */
+    /**
+     * The order is free by {@code @MohsJob}'s contract — the binding follows the declaration, not a convention.
+     */
     @Test
     void contextThenPayloadBindsInDeclarationOrder() {
         MohsJobs.ParameterBinding binding =
@@ -355,7 +374,9 @@ class MohsJobsTest {
 
     // ---- toDefinition ----
 
-    /** startPaused travels from the annotation into the definition; when absent, the job is born armed (the long-standing default). */
+    /**
+     * startPaused travels from the annotation into the definition; when absent, the job is born armed (the long-standing default).
+     */
     @Test
     void translatesStartPaused() {
         JobDefinition dormant = MohsJobs.toDefinition(JobKey.of("dormant-job"), annotationOf("dormantMethod"));
@@ -383,7 +404,10 @@ class MohsJobsTest {
 
     @Test
     void translatesEveryAfterFinishTrigger() {
-        JobDefinition definition = MohsJobs.toDefinition(JobKey.of("every-after-finish-job"), annotationOf("everyAfterFinishMethod"));
+        JobDefinition definition = MohsJobs.toDefinition(
+                JobKey.of("every-after-finish-job"),
+                annotationOf("everyAfterFinishMethod")
+        );
 
         assertThat(definition.schedule()).isEqualTo(new IntervalSpec(Duration.ofMinutes(1), true));
     }
@@ -408,14 +432,20 @@ class MohsJobsTest {
 
     @Test
     void rejectsMutuallyExclusiveTriggers() {
-        assertThatThrownBy(() -> MohsJobs.toDefinition(JobKey.of("conflicting-job"), annotationOf("conflictingTriggersMethod")))
+        assertThatThrownBy(() -> MohsJobs.toDefinition(
+                JobKey.of("conflicting-job"),
+                annotationOf("conflictingTriggersMethod")
+        ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("mutually exclusive");
     }
 
     @Test
     void rejectsCronWithoutZone() {
-        assertThatThrownBy(() -> MohsJobs.toDefinition(JobKey.of("cron-no-zone-job"), annotationOf("cronWithoutZoneMethod")))
+        assertThatThrownBy(() -> MohsJobs.toDefinition(
+                JobKey.of("cron-no-zone-job"),
+                annotationOf("cronWithoutZoneMethod")
+        ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("zone");
     }
@@ -441,10 +471,15 @@ class MohsJobsTest {
         assertThat(definition.maxConcurrentExecutions()).isEqualTo(3);
     }
 
-    /** maxConcurrentExecutions left at the annotation's default (0) — JobDefinition's compact constructor rejects it, and its message already teaches. */
+    /**
+     * maxConcurrentExecutions left at the annotation's default (0) — JobDefinition's compact constructor rejects it, and its message already teaches.
+     */
     @Test
     void rejectsNegativeConcurrencyCap() {
-        assertThatThrownBy(() -> MohsJobs.toDefinition(JobKey.of("invalid-exclusive-job"), annotationOf("invalidExclusiveMethod")))
+        assertThatThrownBy(() -> MohsJobs.toDefinition(
+                JobKey.of("invalid-exclusive-job"),
+                annotationOf("invalidExclusiveMethod")
+        ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maxConcurrentExecutions");
     }
@@ -453,10 +488,40 @@ class MohsJobsTest {
 
     @Test
     void diffReportsOnlyChangedFields() {
-        JobDefinition original = new JobDefinition(JobKey.of("job"), null,JobKey.of("job"), new OnDemandSpec(),
-                null, null, null, Misfire.IGNORE, false, 0, 0, null, null, DefinitionSource.ANNOTATION, JobKey.of("job").value());
-        JobDefinition changed = new JobDefinition(JobKey.of("job"), null,JobKey.of("job"), new OnDemandSpec(),
-                null, null, null, Misfire.IGNORE, false, 0, 5, null, null, DefinitionSource.ANNOTATION, JobKey.of("job").value());
+        JobDefinition original = new JobDefinition(
+                JobKey.of("job"),
+                null,
+                JobKey.of("job"),
+                new OnDemandSpec(),
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                0,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of("job").value()
+        );
+        JobDefinition changed = new JobDefinition(
+                JobKey.of("job"),
+                null,
+                JobKey.of("job"),
+                new OnDemandSpec(),
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                5,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of("job").value()
+        );
 
         String diff = MohsJobs.diff(original, changed);
 

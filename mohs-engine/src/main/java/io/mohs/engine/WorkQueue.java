@@ -20,6 +20,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
+import io.mohs.core.GeneratedId;
+import io.mohs.core.TimePrecision;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
 
@@ -40,30 +44,31 @@ public interface WorkQueue {
      * in silence.
      *
      * @param executionId the identity of the execution
-     * @param jobKey the stable identity of the job
-     * @param shard the deterministic queue partition
-     * @param priority the ordering priority used when claiming work
-     * @param attempt the one-based attempt number
-     * @param visibleAt the instant when the queue entry becomes claimable
+     * @param jobKey      the stable identity of the job
+     * @param shard       the deterministic queue partition
+     * @param priority    the ordering priority used when claiming work
+     * @param attempt     the one-based attempt number
+     * @param visibleAt   the instant when the queue entry becomes claimable
      */
     record ReadyEntry(ExecutionId executionId, JobKey jobKey, int shard, int priority, int attempt, Instant visibleAt) {
         /**
-         * Creates a {@code ReadyEntry} with the supplied values.
+         * Rounds queue eligibility up to the next representable microsecond when necessary.
          *
          * @param executionId the identity of the execution
-         * @param jobKey the stable identity of the job
-         * @param shard the deterministic queue partition
-         * @param priority the ordering priority used when claiming work
-         * @param attempt the one-based attempt number
-         * @param visibleAt the instant when the queue entry becomes claimable
+         * @param jobKey      the stable identity of the job
+         * @param shard       the deterministic queue partition
+         * @param priority    the ordering priority used when claiming work
+         * @param attempt     the one-based attempt number
+         * @param visibleAt   the instant when the queue entry becomes claimable
          */
         public ReadyEntry {
             Objects.requireNonNull(executionId, "executionId");
             Objects.requireNonNull(jobKey, "jobKey");
             Objects.requireNonNull(visibleAt, "visibleAt");
-            visibleAt = io.mohs.core.TimePrecision.eligible(visibleAt);
+            visibleAt = TimePrecision.eligible(visibleAt);
             if (attempt < 1) {
-                throw new IllegalArgumentException("attempt must be >= 1 — it is the attempt this entry becomes, not a counter");
+                throw new IllegalArgumentException(
+                        "attempt must be >= 1 — it is the attempt this entry becomes, not a counter");
             }
             if (shard < 0 || shard >= Shards.SHARD_COUNT) {
                 throw new IllegalArgumentException("shard must be in [0, " + Shards.SHARD_COUNT
@@ -75,24 +80,26 @@ public interface WorkQueue {
     /**
      * What the claim returns: identity, never the payload — the dispatcher follows with ONE batched read of history. {@code priority} travels back so an admission-loss requeue can rebuild the entry without an extra read.
      *
-     * @param executionId the identity of the execution
-     * @param jobKey the stable identity of the job
+     * @param executionId   the identity of the execution
+     * @param jobKey        the stable identity of the job
      * @param attemptNumber the one-based attempt number
-     * @param priority the ordering priority used when claiming work
+     * @param priority      the ordering priority used when claiming work
+     * @param claimToken    the token identifying this acquisition for fenced writes
      */
     record ClaimedWork(ExecutionId executionId, JobKey jobKey, int attemptNumber, int priority, String claimToken) {
         /**
-         * Creates a {@code ClaimedWork} with the supplied values.
+         * Requires a canonical claim token identifying this acquisition of the work item.
          *
-         * @param executionId the identity of the execution
-         * @param jobKey the stable identity of the job
+         * @param executionId   the identity of the execution
+         * @param jobKey        the stable identity of the job
          * @param attemptNumber the one-based attempt number
-         * @param priority the ordering priority used when claiming work
+         * @param priority      the ordering priority used when claiming work
+         * @param claimToken    the token identifying this acquisition for fenced writes
          */
         public ClaimedWork {
             Objects.requireNonNull(executionId, "executionId");
             Objects.requireNonNull(jobKey, "jobKey");
-            io.mohs.core.GeneratedId.require(claimToken, "claimToken");
+            GeneratedId.require(claimToken, "claimToken");
         }
     }
 
@@ -100,8 +107,17 @@ public interface WorkQueue {
      * A bounded keyset page of job identities with visible queued work in one shard. A null cursor
      * starts at the first key; callers advance even when policy rejects an entire page. No payloads.
      * The page is advisory; the claim transaction rechecks eligibility, session and global capacity.
+     *
+     * @param shard   queue shard to inspect
+     * @param after   exclusive job-key cursor, or null to start at the first key
+     * @param limit   maximum number of candidate job keys
+     * @param horizon latest eligibility time to consider for this page
+     * @return visible candidate job keys in ascending key order
      */
-    List<JobKey> findCandidateJobs(int shard, @org.jspecify.annotations.Nullable JobKey after, int limit, Instant horizon);
+    List<JobKey> findCandidateJobs(int shard,
+            @Nullable JobKey after,
+            int limit,
+            Instant horizon);
 
     /**
      * Atomically acquires visible work under a live session and global job capacity. A nonempty
@@ -109,6 +125,13 @@ public interface WorkQueue {
      * claim. The engine always supplies a nonempty bounded page after local admission.
      * Priority orders work inside the supplied page and shard; it does not promise global FIFO.
      * A caller horizon can narrow eligibility but cannot advance the database's clock.
+     *
+     * @param shard         queue shard to inspect
+     * @param nodeId        identifier of the owning node session
+     * @param limit         maximum number of executions to acquire
+     * @param candidateJobs job keys allowed in this claim, or an empty collection for unrestricted selection
+     * @param now           caller horizon limiting the store's eligibility check
+     * @return executions acquired for this session, each with its attempt number and claim token
      */
     List<ClaimedWork> claim(int shard, String nodeId, int limit, Collection<JobKey> candidateJobs, Instant now);
 
@@ -134,7 +157,7 @@ public interface WorkQueue {
      * does not cost a poll, it stops this node's queue.
      *
      * @param shards the queue partitions eligible for this operation
-     * @param now the current instant from the configured time source
+     * @param now    the current instant from the configured time source
      * @return whether any eligible queue entry is visible
      */
     boolean hasVisibleWork(Collection<Integer> shards, Instant now);
@@ -157,7 +180,6 @@ public interface WorkQueue {
     long countVisible(Instant now);
 
 
-
     /**
      * The recovery and admission-loss path: in one transaction, it deletes the given lease — fenced by
      * the OBSERVED incarnation's {@code (node_id, claim_token, attempt_number)}, the fencing token — and reinserts the entry
@@ -176,27 +198,27 @@ public interface WorkQueue {
      * A requeue order: the lease to drop, with the whole observed fencing token
      * ({@code nodeId}, {@code claimToken}, {@code attemptNumber}), and the entry that is reborn in the queue.
      *
-     * @param executionId the identity of the execution
-     * @param nodeId the identity of the engine node
-     * @param claimToken the ownership generation used by the completion fence
+     * @param executionId   the identity of the execution
+     * @param nodeId        the identity of the engine node
+     * @param claimToken    the ownership generation used by the completion fence
      * @param attemptNumber the one-based attempt number
-     * @param visibleAt when the same attempt becomes eligible again
+     * @param visibleAt     when the same attempt becomes eligible again
      */
     record Requeue(ExecutionId executionId, String nodeId, String claimToken, int attemptNumber, Instant visibleAt) {
         /**
-         * Creates a {@code Requeue} with the supplied values.
+         * Preserves the node and claim token so the store can verify ownership before requeueing.
          *
-         * @param executionId the identity of the execution
-         * @param nodeId the identity of the engine node
-         * @param claimToken the ownership generation used by the completion fence
+         * @param executionId   the identity of the execution
+         * @param nodeId        the identity of the engine node
+         * @param claimToken    the ownership generation used by the completion fence
          * @param attemptNumber the one-based attempt number
-         * @param visibleAt when the same attempt becomes eligible again
+         * @param visibleAt     when the same attempt becomes eligible again
          */
         public Requeue {
             Objects.requireNonNull(executionId, "executionId");
-            io.mohs.core.GeneratedId.require(nodeId, "nodeId");
-            io.mohs.core.GeneratedId.require(claimToken, "claimToken");
-            visibleAt = io.mohs.core.TimePrecision.eligible(visibleAt);
+            GeneratedId.require(nodeId, "nodeId");
+            GeneratedId.require(claimToken, "claimToken");
+            visibleAt = TimePrecision.eligible(visibleAt);
             // The same guard as Dispatcher.Grant's: a token with an impossible attempt would lose every
             // fence, silently — a requeue that never requeues, with nothing but a DEBUG line to show
             if (attemptNumber < 1) {
@@ -209,7 +231,8 @@ public interface WorkQueue {
      * Atomically cancels queued work or durably requests cancellation of its current ownership.
      * An accepted request prevents a later retry or requeue; successful external work can still
      * complete as SUCCEEDED. Terminal executions are unchanged.
-     * @param id the execution identity
+     *
+     * @param id  the execution identity
      * @param now the cancellation instant
      * @return whether an active execution accepted the request
      */
@@ -221,10 +244,10 @@ public interface WorkQueue {
      * rebirth in the queue with {@code attempt = last_attempt_number + 1} and the original priority. It
      * bypasses the budget on purpose: the operator decides.
      *
-     * @param id the identity of the execution
+     * @param id  the identity of the execution
      * @param now the current instant from the configured time source
      * @return {@code true} if THIS call armed it; {@code false} means a nonexistent id, a state other
-     *         than {@code FAILED}, a scheduled occurrence, batch member, or a retired job — the caller tells them apart with a read
+     * than {@code FAILED}, a scheduled occurrence, batch member, or a retired job — the caller tells them apart with a read
      */
     boolean rearmForManualRetry(ExecutionId id, Instant now);
 }

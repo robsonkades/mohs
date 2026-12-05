@@ -29,21 +29,24 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
+import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.scheduling.annotation.Async;
-
+import io.mohs.core.NoInput;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.MohsJob;
 import io.mohs.core.definition.RecurringJob;
 import io.mohs.core.event.OnExecution;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.engine.CatalogStore;
 import io.mohs.engine.HandlerRegistry;
 import io.mohs.engine.JobHandler;
 import io.mohs.engine.JobStore;
@@ -78,7 +81,7 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
 
     private final ObjectProvider<HandlerRegistry> handlerRegistry;
     private final ObjectProvider<JobStore> jobStore;
-    private final ObjectProvider<io.mohs.engine.CatalogStore> catalogStore;
+    private final ObjectProvider<CatalogStore> catalogStore;
     private final ObjectProvider<MohsProperties> properties;
     private final ObjectProvider<OnExecutionRegistry> onExecutionRegistry;
 
@@ -92,7 +95,9 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
     private final Map<JobKey, ScannedJob> scanned = new LinkedHashMap<>();
     private final Map<JobKey, NamedRegistration> registrations = new LinkedHashMap<>();
 
-    /** {@code @OnExecution} methods, accumulated by the same two-phase rule and under the same lock. */
+    /**
+     * {@code @OnExecution} methods, accumulated by the same two-phase rule and under the same lock.
+     */
     private final List<ScannedObserver> observers = new ArrayList<>();
     private final Set<String> processedBeans = new HashSet<>();
     private boolean published;
@@ -100,7 +105,7 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
     private @Nullable ConfigurableListableBeanFactory beanFactory;
 
     MohsJobScanner(ObjectProvider<HandlerRegistry> handlerRegistry, ObjectProvider<JobStore> jobStore,
-            ObjectProvider<io.mohs.engine.CatalogStore> catalogStore,
+            ObjectProvider<CatalogStore> catalogStore,
             ObjectProvider<MohsProperties> properties, ObjectProvider<OnExecutionRegistry> onExecutionRegistry) {
         this.handlerRegistry = Objects.requireNonNull(handlerRegistry, "handlerRegistry");
         this.jobStore = Objects.requireNonNull(jobStore, "jobStore");
@@ -138,7 +143,7 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
         }
         synchronized (scanned) {
             if (!published) {
-                processedBeans.add(bean instanceof org.springframework.beans.factory.FactoryBean<?>
+                processedBeans.add(bean instanceof FactoryBean<?>
                         ? BeanFactory.FACTORY_BEAN_PREFIX + beanName : beanName);
             }
         }
@@ -157,10 +162,12 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
             return bean;
         }
         Class<?> targetClass = AopUtils.getTargetClass(bean);
-        ReflectionUtils.doWithMethods(targetClass, method -> {
-            scanObserver(bean, method);
-            scanJob(bean, targetClass, method);
-        });
+        ReflectionUtils.doWithMethods(
+                targetClass, method -> {
+                    scanObserver(bean, method);
+                    scanJob(bean, targetClass, method);
+                }
+        );
         return bean;
     }
 
@@ -176,8 +183,10 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
         OnExecutionRegistry.validate(observer, targetMethod, declaring);
         synchronized (scanned) {
             requireUnpublished(declaring);
-            observers.add(new ScannedObserver(observer, bean,
-                    AopUtils.selectInvocableMethod(targetMethod, bean.getClass()), declaring));
+            observers.add(new ScannedObserver(
+                    observer, bean,
+                    AopUtils.selectInvocableMethod(targetMethod, bean.getClass()), declaring
+            ));
         }
     }
 
@@ -267,21 +276,32 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
             for (ScannedJob job : scanned.values()) {
                 registry.validatePolicy(job.definition());
                 definitions.add(job.definition());
-                registry.register(job.definition().key(), job.handler().handler(),
-                        job.handler().payloadType() == null ? io.mohs.core.NoInput.class : job.handler().payloadType());
+                registry.register(
+                        job.definition().key(), job.handler().handler(),
+                        job.handler().payloadType() == null ? NoInput.class : job.handler().payloadType()
+                );
             }
             for (NamedRegistration named : registrations.values()) {
                 var registration = named.registration();
-                var definition = JobDefinitions.definition(registration.job().key(), registration.options(),
-                        new OnDemandSpec(), Misfire.IGNORE, false).withInputContract(registration.job().inputContract());
+                var definition = JobDefinitions.definition(
+                        registration.job().key(), registration.options(),
+                        new OnDemandSpec(), Misfire.IGNORE, false
+                ).withInputContract(registration.job().inputContract());
                 registry.validatePolicy(definition);
                 definitions.add(definition);
                 registerAction(registry, registration);
             }
-            catalogStore.getObject().reconcile(registry.freeze(), definitions,
-                    io.mohs.engine.CatalogStore.Conflict.valueOf(onConflict.name()));
+            catalogStore.getObject().reconcile(
+                    registry.freeze(), definitions,
+                    CatalogStore.Conflict.valueOf(onConflict.name())
+            );
             for (ScannedObserver observer : observers) {
-                observerRegistry.register(observer.annotation(), observer.bean(), observer.method(), observer.declaringMethod());
+                observerRegistry.register(
+                        observer.annotation(),
+                        observer.bean(),
+                        observer.method(),
+                        observer.declaringMethod()
+                );
             }
             validateBindings(store, registry);
             published = true;
@@ -289,7 +309,9 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
         }
     }
 
-    /** Materialize only singleton job/observer declarations, leaving unrelated lazy beans lazy. */
+    /**
+     * Materialize only singleton job/observer declarations, leaving unrelated lazy beans lazy.
+     */
     private void initializeLazyDeclarations() {
         if (beanFactory == null) {
             return;
@@ -334,9 +356,13 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
 
     @SuppressWarnings("unchecked") // The boxed class represents the same generic input contract.
     private static <T> void registerAction(HandlerRegistry registry, JobRegistration<T> registration) {
-        Class<?> type = org.springframework.util.ClassUtils.resolvePrimitiveIfNecessary(registration.job().payloadType());
-        registry.register(registration.job().key(),
-                (input, context) -> registration.action().execute((T) type.cast(input), context), type, registration.job().inputContract());
+        Class<?> type = ClassUtils.resolvePrimitiveIfNecessary(registration.job().payloadType());
+        registry.register(
+                registration.job().key(),
+                (input, context) -> registration.action().execute((T) type.cast(input), context),
+                type,
+                registration.job().inputContract()
+        );
     }
 
     private void validateBindings(JobStore store, HandlerRegistry registry) {
@@ -352,7 +378,10 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
                 try {
                     registry.requireContract(executable, job.definition().inputContract());
                 } catch (IllegalArgumentException mismatch) {
-                    throw new IllegalStateException("local catalog disagrees with the persisted input contract", mismatch);
+                    throw new IllegalStateException(
+                            "local catalog disagrees with the persisted input contract",
+                            mismatch
+                    );
                 }
             });
         }
@@ -365,7 +394,7 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
                 Class<?> expected = registry.payloadType(binding.executableKey()).orElseThrow(() ->
                         new IllegalStateException("executable '" + binding.executableKey().value() + "' has no input contract"));
                 Object input = registry.decode(binding.executableKey(), binding.input());
-                if (!org.springframework.util.ClassUtils.resolvePrimitiveIfNecessary(expected).isInstance(input)) {
+                if (!ClassUtils.resolvePrimitiveIfNecessary(expected).isInstance(input)) {
                     throw new IllegalStateException("recurrence '" + binding.key().value() + "' expects "
                             + expected.getName() + "; stored input has type " + input.getClass().getName());
                 }
@@ -373,7 +402,8 @@ final class MohsJobScanner implements BeanPostProcessor, BeanFactoryAware, Smart
         }
     }
 
-    private record NamedRegistration(JobRegistration<?> registration, String beanName) {}
+    private record NamedRegistration(JobRegistration<?> registration, String beanName) {
+    }
 
     private record ScannedJob(JobDefinition definition, MohsJobs.AdaptedHandler handler, String declaringMethod) {
     }

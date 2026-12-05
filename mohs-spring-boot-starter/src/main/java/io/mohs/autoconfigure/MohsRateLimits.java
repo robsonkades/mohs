@@ -23,7 +23,6 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.resource.RateLimit;
 import io.mohs.engine.RateLimitStore;
@@ -81,8 +80,12 @@ final class MohsRateLimits {
         return new RateLimit(name, spec.max(), spec.window());
     }
 
-    /** Drift between what is declared and what is stored follows {@code on-conflict}, exactly like a job definition in {@link MohsJobScanner}. */
-    static void register(RateLimitStore store, MohsProperties.Registration.OnConflict onConflict, List<RateLimit> declared) {
+    /**
+     * Drift between what is declared and what is stored follows {@code on-conflict}, exactly like a job definition in {@link MohsJobScanner}.
+     */
+    static void register(RateLimitStore store,
+            MohsProperties.Registration.OnConflict onConflict,
+            List<RateLimit> declared) {
         for (RateLimit incoming : declared) {
             Optional<RateLimit> existing = store.find(incoming.name()).map(RateLimitSnapshot::rateLimit);
             if (existing.isEmpty() || existing.get().equals(incoming)) {
@@ -91,13 +94,18 @@ final class MohsRateLimits {
             }
             switch (onConflict) {
                 case OVERRIDE -> {
-                    log.info("rate limit '{}' changed, code wins (mohs.registration.on-conflict=override): {} -> {}",
-                            incoming.name(), describe(existing.get()), describe(incoming));
+                    log.info(
+                            "rate limit '{}' changed, code wins (mohs.registration.on-conflict=override): {} -> {}",
+                            incoming.name(), describe(existing.get()), describe(incoming)
+                    );
                     store.upsert(incoming);
                 }
                 case PRESERVE -> log.warn(
                         "rate limit '{}' changed but store wins (mohs.registration.on-conflict=preserve), code version ignored: {} kept over {}",
-                        incoming.name(), describe(existing.get()), describe(incoming));
+                        incoming.name(),
+                        describe(existing.get()),
+                        describe(incoming)
+                );
                 case FAIL -> throw new IllegalStateException("rate limit '" + incoming.name()
                         + "' diverged from the stored one (mohs.registration.on-conflict=fail): "
                         + describe(existing.get()) + " stored, " + describe(incoming) + " declared");

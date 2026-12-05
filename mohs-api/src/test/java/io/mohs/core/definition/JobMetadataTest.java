@@ -1,10 +1,13 @@
 package io.mohs.core.definition;
 
 import java.time.Duration;
+
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.OnDemandSpec;
 import org.junit.jupiter.api.Test;
+
 import static org.assertj.core.api.Assertions.*;
 
 class JobMetadataTest {
@@ -18,6 +21,13 @@ class JobMetadataTest {
                 .withExecutableKey(JobKey.of("billing-handler")).withInputContract("billing-v1");
         assertThat(definition.description()).isEqualTo("Conciliação de pagamentos");
         assertThat(definition.owner()).isEqualTo("Operações");
+        var newSchedule = new IntervalSpec(Duration.ofMinutes(5), false);
+        JobDefinition rescheduled = definition.withSchedule(newSchedule);
+        assertThat(rescheduled.schedule()).isEqualTo(newSchedule);
+        assertThat(rescheduled)
+                .usingRecursiveComparison()
+                .ignoringFields("schedule")
+                .isEqualTo(definition);
         assertThat(options.withDescription(null).description()).isNull();
         assertThat(options.withOwner(null).owner()).isNull();
     }
@@ -37,10 +47,14 @@ class JobMetadataTest {
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("owner");
         }
         var key = JobKey.of("old");
-        assertThat(new JobDefinition(key, null, key, new OnDemandSpec(), null, null, null,
-                Misfire.IGNORE, false, 0, 1, null, null, DefinitionSource.PROGRAMMATIC, "old").description()).isNull();
-        assertThatThrownBy(() -> new JobDefinition(key, null, key, new OnDemandSpec(), null, null, null,
-                Misfire.IGNORE, false, 0, 1, null, null, DefinitionSource.PROGRAMMATIC, "old", " ", null))
+        assertThat(new JobDefinition(
+                key, null, key, new OnDemandSpec(), null, null, null,
+                Misfire.IGNORE, false, 0, 1, null, null, DefinitionSource.PROGRAMMATIC, "old"
+        ).description()).isNull();
+        assertThatThrownBy(() -> new JobDefinition(
+                key, null, key, new OnDemandSpec(), null, null, null,
+                Misfire.IGNORE, false, 0, 1, null, null, DefinitionSource.PROGRAMMATIC, "old", " ", null
+        ))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("description");
     }
 }

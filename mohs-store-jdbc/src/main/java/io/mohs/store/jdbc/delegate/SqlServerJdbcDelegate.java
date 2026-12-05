@@ -17,6 +17,7 @@ package io.mohs.store.jdbc.delegate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -27,7 +28,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-
 import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
@@ -42,6 +42,7 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     public String lockAttemptStart() {
         return "SELECT job_key, node_id, claim_token, attempt, cancel_requested FROM mohs_work WITH (UPDLOCK, ROWLOCK) WHERE execution_id = :executionId AND work_state = 'LEASED'";
     }
+
     @Override
     public String findQueuedExecutionIdsByJob() {
         return "SELECT execution_id FROM mohs_work WITH (UPDLOCK, ROWLOCK) WHERE work_state = 'READY' AND job_key = :jobKey ORDER BY execution_id";
@@ -138,10 +139,10 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     }
 
     /**
- * One guarded READY-to-LEASED update over picked work. Selection order is restored explicitly
- * in the returned result. Session and job admission locks belong to the caller's transaction.
- * Claim eligibility and the fresh persisted grant observation use separate parameters.
- */
+     * One guarded READY-to-LEASED update over picked work. Selection order is restored explicitly
+     * in the returned result. Session and job admission locks belong to the caller's transaction.
+     * Claim eligibility and the fresh persisted grant observation use separate parameters.
+     */
     public static final String CLAIM_READY = """
             UPDATE w SET work_state = 'LEASED', visible_at = NULL,
                 node_id = :nodeId, claim_token = :claimToken, claimed_at = :grantedAt
@@ -153,7 +154,9 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
             INNER LOOP JOIN mohs_work w WITH (ROWLOCK, READPAST) ON w.execution_id = p.execution_id
             """;
 
-    /** One {@code OUTPUT} row: the claimed entry plus the sort key {@code OUTPUT} does not preserve. */
+    /**
+     * One {@code OUTPUT} row: the claimed entry plus the sort key {@code OUTPUT} does not preserve.
+     */
     private record Picked(ClaimedReady row, Instant visibleAt) {
 
         int priority() {
@@ -162,12 +165,21 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     }
 
     @Override
-    public List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate, int shard, String nodeId, String claimToken,
-            int limit, Collection<String> executionIds, Instant now, Instant grantedAt) {
+    public List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate,
+            int shard,
+            String nodeId,
+            String claimToken,
+            int limit,
+            Collection<String> executionIds,
+            Instant now,
+            Instant grantedAt) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("shard", shard).addValue("now", splitTimestamp(now))
-                .addValue("limit", (long) limit, java.sql.Types.BIGINT).addValue("ids", executionIds)
-                .addValue("nodeId", nodeId).addValue("claimToken", claimToken).addValue("grantedAt", splitTimestamp(grantedAt));
+                .addValue("limit", (long) limit, Types.BIGINT).addValue("ids", executionIds)
+                .addValue("nodeId", nodeId).addValue("claimToken", claimToken).addValue(
+                        "grantedAt",
+                        splitTimestamp(grantedAt)
+                );
         return jdbcTemplate.query(CLAIM_READY, params, this::pickedRow).stream()
                 .sorted(Comparator.comparingInt(Picked::priority).thenComparing(Picked::visibleAt)
                         .thenComparing(picked -> picked.row().executionId()))
@@ -175,10 +187,11 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     }
 
 
-
     private Picked pickedRow(ResultSet rs, int rowNum) throws SQLException {
-        return new Picked(ClaimedReady.fromReadyRow(rs, rowNum),
-                Objects.requireNonNull(readSplitTimestamp(rs, "visible_at"), "visible_at"));
+        return new Picked(
+                ClaimedReady.fromReadyRow(rs, rowNum),
+                Objects.requireNonNull(readSplitTimestamp(rs, "visible_at"), "visible_at")
+        );
     }
 
     @Override

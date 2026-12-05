@@ -17,10 +17,20 @@ package io.mohs.engine;
 
 import java.util.Objects;
 
-/** Durable input snapshot, using the same representation as execution history. */
+import io.mohs.core.TechnicalKey;
+
+/**
+ * Durable input snapshot, using the same representation as execution history.
+ *
+ * @param json          serialized JSON input
+ * @param inputContract stable identifier of the persisted input format
+ */
 public record JobPayload(String json, String inputContract) {
+    /**
+     * Requires a JSON string and validates the persisted input contract identifier.
+     */
     public JobPayload {
         Objects.requireNonNull(json, "json");
-        io.mohs.core.TechnicalKey.require(inputContract, "inputContract");
+        TechnicalKey.require(inputContract, "inputContract");
     }
 }

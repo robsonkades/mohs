@@ -20,7 +20,6 @@ import java.time.Instant;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.JobSnapshot;
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
@@ -31,22 +30,23 @@ import io.mohs.core.schedule.Misfire;
  * state with no counterpart in the definition itself (which models only static configuration); they
  * come from {@link JobSnapshot}.
  *
- * @param jobKey the stable identity of the job
- * @param name the human-readable name
+ * @param jobKey        the stable identity of the job
+ * @param name          the human-readable name
  * @param executableKey the stable executable identity
- * @param schedule the firing schedule representation
- * @param runner the selected runner name, or {@code null} for the default
- * @param window the exclusion-window name, or {@code null} for no exclusion
- * @param rateLimit the rate-limit name, or {@code null} for no throughput limit
- * @param misfire the policy for missed automatic firings
- * @param retries the allowed retry attempts beyond the first
- * @param timeout the per-attempt timeout, or {@code null} for no job-specific timeout
- * @param retryPolicy the custom retry-policy bean name, or {@code null} for the default
- * @param source the origin of the definition
- * @param paused whether automatic firing is suspended
- * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
- * @param description optional business description
- * @param owner optional responsible person or team
+ * @param schedule      the firing schedule representation
+ * @param runner        the selected runner name, or {@code null} for the default
+ * @param window        the exclusion-window name, or {@code null} for no exclusion
+ * @param rateLimit     the rate-limit name, or {@code null} for no throughput limit
+ * @param misfire       the policy for missed automatic firings
+ * @param retries       the allowed retry attempts beyond the first
+ * @param timeout       the per-attempt timeout, or {@code null} for no job-specific timeout
+ * @param retryPolicy   the custom retry-policy bean name, or {@code null} for the default
+ * @param source        the origin of the definition
+ * @param paused        whether automatic firing is suspended
+ * @param nextFireAt    the next automatic firing instant, or {@code null} when disarmed
+ * @param description   optional business description
+ * @param owner         optional responsible person or team
+ * @param lastExecution latest recorded attempt start for this job, or null if unavailable
  */
 public record JobResponse(
         String jobKey,
@@ -67,40 +67,67 @@ public record JobResponse(
         @Nullable String owner,
         @Nullable JobExecutionStartResponse lastExecution) {
 
+    /**
+     * Builds a job response when the latest execution start is unavailable.
+     *
+     * @param jobKey        the stable identity of the job
+     * @param name          the human-readable name
+     * @param executableKey registered executable serving this binding
+     * @param schedule      schedule that determines when the job is eligible
+     * @param runner        configured runner name, or null to use the default runner
+     * @param window        the exclusion-window name, or {@code null} for no exclusion
+     * @param rateLimit     the rate-limit name, or {@code null} for no throughput limit
+     * @param misfire       policy for missed firings
+     * @param retries       the allowed retry attempts beyond the first
+     * @param timeout       the per-attempt timeout, or {@code null} for no job-specific timeout
+     * @param retryPolicy   the custom retry-policy bean name, or {@code null} for the default
+     * @param source        the origin of the definition
+     * @param paused        whether automatic firing is suspended
+     * @param nextFireAt    the next automatic firing instant, or {@code null} when disarmed
+     * @param description   optional operator-facing description
+     * @param owner         optional responsible person or team
+     */
     public JobResponse(String jobKey, String name, String executableKey, ScheduleView schedule,
             @Nullable String runner, @Nullable String window, @Nullable String rateLimit, Misfire misfire,
             int retries, @Nullable Duration timeout, @Nullable String retryPolicy, DefinitionSource source,
             boolean paused, @Nullable Instant nextFireAt, @Nullable String description, @Nullable String owner) {
-        this(jobKey, name, executableKey, schedule, runner, window, rateLimit, misfire, retries, timeout,
-                retryPolicy, source, paused, nextFireAt, description, owner, null);
+        this(
+                jobKey, name, executableKey, schedule, runner, window, rateLimit, misfire, retries, timeout,
+                retryPolicy, source, paused, nextFireAt, description, owner, null
+        );
     }
 
     /**
      * Creates a response without business metadata, retaining the original constructor.
      *
-     * @param jobKey the stable identity of the job
-     * @param name the human-readable name
+     * @param jobKey        the stable identity of the job
+     * @param name          the human-readable name
      * @param executableKey the stable executable identity
-     * @param schedule the firing schedule representation
-     * @param runner the selected runner name, or {@code null} for the default
-     * @param window the exclusion-window name, or {@code null} for no exclusion
-     * @param rateLimit the rate-limit name, or {@code null} for no throughput limit
-     * @param misfire the policy for missed automatic firings
-     * @param retries the allowed retry attempts beyond the first
-     * @param timeout the per-attempt timeout, or {@code null} for no job-specific timeout
-     * @param retryPolicy the custom retry-policy bean name, or {@code null} for the default
-     * @param source the origin of the definition
-     * @param paused whether automatic firing is suspended
-     * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
+     * @param schedule      the firing schedule representation
+     * @param runner        the selected runner name, or {@code null} for the default
+     * @param window        the exclusion-window name, or {@code null} for no exclusion
+     * @param rateLimit     the rate-limit name, or {@code null} for no throughput limit
+     * @param misfire       the policy for missed automatic firings
+     * @param retries       the allowed retry attempts beyond the first
+     * @param timeout       the per-attempt timeout, or {@code null} for no job-specific timeout
+     * @param retryPolicy   the custom retry-policy bean name, or {@code null} for the default
+     * @param source        the origin of the definition
+     * @param paused        whether automatic firing is suspended
+     * @param nextFireAt    the next automatic firing instant, or {@code null} when disarmed
      */
     public JobResponse(String jobKey, String name, String executableKey, ScheduleView schedule,
             @Nullable String runner, @Nullable String window, @Nullable String rateLimit, Misfire misfire,
             int retries, @Nullable Duration timeout, @Nullable String retryPolicy, DefinitionSource source,
             boolean paused, @Nullable Instant nextFireAt) {
-        this(jobKey, name, executableKey, schedule, runner, window, rateLimit, misfire, retries,
-                timeout, retryPolicy, source, paused, nextFireAt, null, null);
+        this(
+                jobKey, name, executableKey, schedule, runner, window, rateLimit, misfire, retries,
+                timeout, retryPolicy, source, paused, nextFireAt, null, null
+        );
     }
 
+    /**
+     * Requires the job and executable identities, name, schedule, misfire policy and source.
+     */
     public JobResponse {
         Objects.requireNonNull(jobKey, "jobKey");
         Objects.requireNonNull(name, "name");
@@ -136,6 +163,7 @@ public record JobResponse(
                 snapshot.nextFireAt(),
                 definition.description(),
                 definition.owner(),
-                snapshot.lastExecution() == null ? null : JobExecutionStartResponse.from(snapshot.lastExecution()));
+                snapshot.lastExecution() == null ? null : JobExecutionStartResponse.from(snapshot.lastExecution())
+        );
     }
 }

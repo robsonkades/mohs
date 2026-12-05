@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -39,13 +40,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import io.github.robsonkades.uuidv7.UUIDv7;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.MohsLifecycle;
 import io.mohs.core.definition.JobDefinition;
@@ -111,7 +112,6 @@ public final class Engine implements MohsLifecycle {
     private static final String NODE_DEAD_ERROR = "node lease expired — node presumed dead";
 
 
-
     /**
      * How often the backlog is counted for {@code mohs.queue.depth}. Ten seconds sits under every
      * usual scrape interval (15–60s), so the gauge is never stale by more than one scrape, and far
@@ -128,7 +128,9 @@ public final class Engine implements MohsLifecycle {
     private static final Duration IDEMPOTENCY_PRUNE_CONTINUATION = Duration.ofSeconds(1);
     private static final Duration IDEMPOTENCY_PRUNE_BUDGET = Duration.ofSeconds(2);
 
-    /** The history sweep's cadence — hourly for the same reason as the idempotency prune's: the window it enforces is measured in days. */
+    /**
+     * The history sweep's cadence — hourly for the same reason as the idempotency prune's: the window it enforces is measured in days.
+     */
     private static final Duration HISTORY_PRUNE_INTERVAL = Duration.ofHours(1);
 
     /**
@@ -167,7 +169,9 @@ public final class Engine implements MohsLifecycle {
      */
     private final AtomicLong queueDepth = new AtomicLong();
     private final Cadence queueDepthSample = new Cadence(QUEUE_DEPTH_SAMPLE_INTERVAL);
-    /** Expiration lives on each receipt; full batches resume shortly without blocking a heartbeat. */
+    /**
+     * Expiration lives on each receipt; full batches resume shortly without blocking a heartbeat.
+     */
     private final Cadence idempotencyPrune;
     private final @Nullable Cadence historyPrune;
 
@@ -184,10 +188,12 @@ public final class Engine implements MohsLifecycle {
      * {@code put} (the map deliberately holds one incarnation per id).
      */
     private final ConcurrentHashMap<ExecutionId, InFlightAttempt> inFlightAttempts = new ConcurrentHashMap<>();
-    /** Candidates of the reconciliation pass ({@link #reconcileOwnStrayLeases}) — touched only by the tick's thread (JCIP 3.3). */
+    /**
+     * Candidates of the reconciliation pass ({@link #reconcileOwnStrayLeases}) — touched only by the tick's thread (JCIP 3.3).
+     */
     private LeaseStore.@Nullable LeaseCursor strayLeaseCursor;
-    private java.util.@Nullable Iterator<Map.Entry<ExecutionId, InFlightAttempt>> cancelPollCursor;
-    private java.util.@Nullable Iterator<Map.Entry<ExecutionId, InFlightAttempt>> watchdogCursor;
+    private @Nullable Iterator<Map.Entry<ExecutionId, InFlightAttempt>> cancelPollCursor;
+    private @Nullable Iterator<Map.Entry<ExecutionId, InFlightAttempt>> watchdogCursor;
     /**
      * The claim lap's rotation cursor — it advances on every probed shard and PERSISTS between ticks,
      * so each lap's first shard rotates rather than always restarting at the same one: without it, a
@@ -198,7 +204,7 @@ public final class Engine implements MohsLifecycle {
     static final int CANDIDATE_JOBS_PER_PAGE = 128;
     private final JobKey[] candidateCursors = new JobKey[Shards.SHARD_COUNT];
     private int stageCursor;
-    private static final int ROUND_STAGES = 10;
+    private static final RoundStage[] ROUND_STAGES = RoundStage.values();
     /**
      * Did the last COMPLETE lap leave claim capacity unused? That arms the existence check before
      * another lap (see {@link #claimAndDispatch}). It does not assert that the queue is empty: a fresh
@@ -209,7 +215,9 @@ public final class Engine implements MohsLifecycle {
      */
     private boolean probeBeforeClaim;
 
-    /** The latch for the "I own no shard" WARN: the condition is persistent, the log must not be. Confined to the tick's thread. */
+    /**
+     * The latch for the "I own no shard" WARN: the condition is persistent, the log must not be. Confined to the tick's thread.
+     */
     private boolean warnedAboutOwningNoShard;
     private final RunnerRegistry runnerRegistry;
 
@@ -221,31 +229,37 @@ public final class Engine implements MohsLifecycle {
      */
     private final ReentrantLock wakeLock = new ReentrantLock();
     private final Condition wakeCondition = wakeLock.newCondition();
-    /** Guarded by {@code wakeLock}. */
+    /**
+     * Guarded by {@code wakeLock}.
+     */
     private boolean wakeRequested;
 
-    /** {@code volatile}: written by {@link #start} and read by {@link #stop}, which may come from different threads ({@code MohsLifecycle} is public API) — safe publication, JCIP 3.1. */
+    /**
+     * {@code volatile}: written by {@link #start} and read by {@link #stop}, which may come from different threads ({@code MohsLifecycle} is public API) — safe publication, JCIP 3.1.
+     */
     private volatile @Nullable Thread loopThread;
 
-    /** The grace-escalation WARN is one per shutdown — the SIGNAL is not guarded by it (see {@link #escalateAfterDrainGrace}). */
+    /**
+     * The grace-escalation WARN is one per shutdown — the SIGNAL is not guarded by it (see {@link #escalateAfterDrainGrace}).
+     */
     private final AtomicBoolean drainEscalated = new AtomicBoolean();
 
     /**
      * Creates a {@code Engine} with the supplied values.
      *
-     * @param workQueue the persistence port for ready work
-     * @param dispatcher the component that submits claimed executions to handlers
-     * @param historyStore the persistence port for execution history
-     * @param leaseStore the persistence port for execution ownership
-     * @param jobStore the persistence port for job definitions and triggers
-     * @param nodeStore the persistence port for node heartbeats
-     * @param triggerFirer the atomic trigger-advance and enqueue operation
+     * @param workQueue      the persistence port for ready work
+     * @param dispatcher     the component that submits claimed executions to handlers
+     * @param historyStore   the persistence port for execution history
+     * @param leaseStore     the persistence port for execution ownership
+     * @param jobStore       the persistence port for job definitions and triggers
+     * @param nodeStore      the persistence port for node heartbeats
+     * @param triggerFirer   the atomic trigger-advance and enqueue operation
      * @param windowRegistry the registry of firing exclusion windows
      * @param rateLimitStore the persistence port for shared rate-limit buckets
-     * @param clock the time source used by the component
-     * @param settings the engine timing and batching configuration
+     * @param clock          the time source used by the component
+     * @param settings       the engine timing and batching configuration
      * @param runnerRegistry the registry of local execution resources
-     * @param metrics the engine metrics recorder
+     * @param metrics        the engine metrics recorder
      */
     public Engine(
             WorkQueue workQueue,
@@ -262,27 +276,29 @@ public final class Engine implements MohsLifecycle {
             RunnerRegistry runnerRegistry,
             EngineMetrics metrics
     ) {
-        this(workQueue, dispatcher, historyStore, leaseStore, jobStore, nodeStore, triggerFirer, windowRegistry,
-                rateLimitStore, clock, settings, runnerRegistry, metrics, RetryPolicyRegistry.empty());
+        this(
+                workQueue, dispatcher, historyStore, leaseStore, jobStore, nodeStore, triggerFirer, windowRegistry,
+                rateLimitStore, clock, settings, runnerRegistry, metrics, RetryPolicyRegistry.empty()
+        );
     }
 
     /**
      * The form that knows the declared {@link io.mohs.core.execution.RetryPolicy} beans — what the starter builds.
      *
-     * @param workQueue the persistence port for ready work
-     * @param dispatcher the component that submits claimed executions to handlers
-     * @param historyStore the persistence port for execution history
-     * @param leaseStore the persistence port for execution ownership
-     * @param jobStore the persistence port for job definitions and triggers
-     * @param nodeStore the persistence port for node heartbeats
-     * @param triggerFirer the atomic trigger-advance and enqueue operation
+     * @param workQueue      the persistence port for ready work
+     * @param dispatcher     the component that submits claimed executions to handlers
+     * @param historyStore   the persistence port for execution history
+     * @param leaseStore     the persistence port for execution ownership
+     * @param jobStore       the persistence port for job definitions and triggers
+     * @param nodeStore      the persistence port for node heartbeats
+     * @param triggerFirer   the atomic trigger-advance and enqueue operation
      * @param windowRegistry the registry of firing exclusion windows
      * @param rateLimitStore the persistence port for shared rate-limit buckets
-     * @param clock the time source used by the component
-     * @param settings the engine timing and batching configuration
+     * @param clock          the time source used by the component
+     * @param settings       the engine timing and batching configuration
      * @param runnerRegistry the registry of local execution resources
-     * @param metrics the engine metrics recorder
-     * @param retryPolicies the named retry-policy registry
+     * @param metrics        the engine metrics recorder
+     * @param retryPolicies  the named retry-policy registry
      */
     public Engine(
             WorkQueue workQueue,
@@ -327,7 +343,9 @@ public final class Engine implements MohsLifecycle {
         return state.get();
     }
 
-    /** A guarded CAS (the project's discipline throughout), not a lock: a transition only applies if the source state is still the expected one. */
+    /**
+     * A guarded CAS (the project's discipline throughout), not a lock: a transition only applies if the source state is still the expected one.
+     */
     @Override
     public void start() {
         long startupBegan = System.nanoTime();
@@ -352,7 +370,9 @@ public final class Engine implements MohsLifecycle {
         }
     }
 
-    /** Monotonic, one-time gate. Work signals and spurious wakes cannot shorten the delay. */
+    /**
+     * Monotonic, one-time gate. Work signals and spurious wakes cannot shorten the delay.
+     */
     private boolean awaitStartup(long startupBegan) {
         if (settings.startupDelay().isZero()) {
             return state.get() != EngineState.STOPPED;
@@ -390,13 +410,17 @@ public final class Engine implements MohsLifecycle {
     private void warnIfPollIntervalOutrunsHeartbeat() {
         Duration heartbeatCadence = heartbeatCadence();
         if (settings.pollInterval().compareTo(heartbeatCadence) > 0) {
-            log.warn("effective tick cadence is capped at node-lease-ttl/3 ({}) — mohs.engine.poll-interval ({}) "
-                    + "exceeds it; the heartbeat each tick carries is what keeps this node alive to its peers",
-                    heartbeatCadence, settings.pollInterval());
+            log.warn(
+                    "effective tick cadence is capped at node-lease-ttl/3 ({}) — mohs.engine.poll-interval ({}) "
+                            + "exceeds it; the heartbeat each tick carries is what keeps this node alive to its peers",
+                    heartbeatCadence, settings.pollInterval()
+            );
         }
     }
 
-    /** {@code nodeLeaseTtl/3}: the ceiling on the loop's sleep — see {@link #runLoop} for why liveness caps the backoff. */
+    /**
+     * {@code nodeLeaseTtl/3}: the ceiling on the loop's sleep — see {@link #runLoop} for why liveness caps the backoff.
+     */
     private Duration heartbeatCadence() {
         return settings.nodeLeaseTtl().dividedBy(3);
     }
@@ -418,7 +442,9 @@ public final class Engine implements MohsLifecycle {
         wake();
     }
 
-    /** It schedules no new claim or reclaim and waits for in-flight work up to {@code grace}. A drain is not a cancel. */
+    /**
+     * It schedules no new claim or reclaim and waits for in-flight work up to {@code grace}. A drain is not a cancel.
+     */
     @Override
     public void drain(Duration grace) {
         requireDrainGrace(grace);
@@ -498,7 +524,9 @@ public final class Engine implements MohsLifecycle {
                 drain(grace);
             } catch (IllegalStateException concurrentChange) {
                 // An unexpected loop death may race the transition into drain. Its work still needs stopping.
-                if (state.get() != EngineState.FAILED) throw concurrentChange;
+                if (state.get() != EngineState.FAILED) {
+                    throw concurrentChange;
+                }
             }
         }
         state.set(EngineState.STOPPED);
@@ -539,27 +567,35 @@ public final class Engine implements MohsLifecycle {
             // it is precisely the false case that marks the degraded mode, where the following wait can
             // again miss a dispatch that has not been registered yet
             if (!thread.join(budget)) {
-                log.warn("engine loop did not stop within {} — the in-flight wait below can still miss a dispatch "
-                        + "the tick in progress had not registered yet; work may be re-delivered", budget);
+                log.warn(
+                        "engine loop did not stop within {} — the in-flight wait below can still miss a dispatch "
+                                + "the tick in progress had not registered yet; work may be re-delivered", budget
+                );
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
     }
 
-    /** Best-effort irreversible stop of this session. A concurrent late renewal cannot revive a stopped identity. */
+    /**
+     * Best-effort irreversible stop of this session. A concurrent late renewal cannot revive a stopped identity.
+     */
     private void writeFinalStoppedHeartbeat() {
         try {
             // A stopped node promises no liveness — expires_at = now (an already expired lease) tells
             // the peers "what was mine is free"
             membership.stop();
         } catch (RuntimeException e) {
-            log.warn("could not write the final STOPPED heartbeat for node {} — the row will read as its last "
-                    + "ticked state until the stale purge collects it", nodeId(), e);
+            log.warn(
+                    "could not write the final STOPPED heartbeat for node {} — the row will read as its last "
+                            + "ticked state until the stale purge collects it", nodeId(), e
+            );
         }
     }
 
-    /** Delete a bounded page of receipts whose persisted expiry has passed according to database time. */
+    /**
+     * Delete a bounded page of receipts whose persisted expiry has passed according to database time.
+     */
     private void pruneIdempotencyKeys(TickBudget budget) {
         long started = System.nanoTime();
         long pruned = 0;
@@ -572,10 +608,14 @@ public final class Engine implements MohsLifecycle {
             } while (backlog && !budget.spent()
                     && System.nanoTime() - started < IDEMPOTENCY_PRUNE_BUDGET.toNanos());
         } finally {
-            if (backlog) idempotencyPrune.retryAfter(IDEMPOTENCY_PRUNE_CONTINUATION);
+            if (backlog) {
+                idempotencyPrune.retryAfter(IDEMPOTENCY_PRUNE_CONTINUATION);
+            }
             metrics.idempotencyPruned(pruned, System.nanoTime() - started, backlog);
         }
-        if (pruned > 0) log.info("pruned {} expired idempotency receipts", pruned);
+        if (pruned > 0) {
+            log.info("pruned {} expired idempotency receipts", pruned);
+        }
     }
 
     /**
@@ -604,8 +644,10 @@ public final class Engine implements MohsLifecycle {
             }
         }
         if (executions > 0 || batches > 0) {
-            log.info("pruned history older than {} — {} execution(s), {} member-less batch(es)",
-                    retention, executions, batches);
+            log.info(
+                    "pruned history older than {} — {} execution(s), {} member-less batch(es)",
+                    retention, executions, batches
+            );
         }
     }
 
@@ -620,15 +662,21 @@ public final class Engine implements MohsLifecycle {
         Instant cutoff = membership.observedAt().minus(settings.nodeLeaseTtl().multipliedBy(STALE_NODE_RETENTION_LEASES));
         int purged = nodeStore.deleteHeartbeatsBefore(cutoff);
         if (purged > 0) {
-            log.info("purged {} stale node heartbeat row(s) — instances dead or restarted more than {} lease TTLs ago",
-                    purged, STALE_NODE_RETENTION_LEASES);
+            log.info(
+                    "purged {} stale node heartbeat row(s) — instances dead or restarted more than {} lease TTLs ago",
+                    purged, STALE_NODE_RETENTION_LEASES
+            );
         }
     }
 
-    /** Refuse invalid budgets before changing lifecycle state. */
+    /**
+     * Refuse invalid budgets before changing lifecycle state.
+     */
     private static void requireDrainGrace(Duration grace) {
         Objects.requireNonNull(grace, "grace");
-        if (grace.isNegative()) throw new IllegalArgumentException("grace must be nonnegative");
+        if (grace.isNegative()) {
+            throw new IllegalArgumentException("grace must be nonnegative");
+        }
         try {
             grace.toNanos();
         } catch (ArithmeticException failure) {
@@ -636,7 +684,9 @@ public final class Engine implements MohsLifecycle {
         }
     }
 
-    /** One monotonic deadline shared by both waits within stop. */
+    /**
+     * One monotonic deadline shared by both waits within stop.
+     */
     private record DrainDeadline(Duration requestedGrace, long deadlineNanos) {
 
         /**
@@ -662,7 +712,7 @@ public final class Engine implements MohsLifecycle {
      *
      * <p>The loop only sees what has ALREADY been registered: with the set empty at the entry test it
      * returns immediately, even if a tick is exactly between the {@code runAsync} and the
-     * {@code inFlight.add} in {@link #submitDispatch}. That window only closes with the loop stopped —
+     * {@code inFlight.add} in {@link #submitToRunner}. That window only closes with the loop stopped —
      * which is what {@link #stop} does, waiting again after the join.
      */
     private void awaitInFlight(DrainDeadline deadline) {
@@ -705,10 +755,12 @@ public final class Engine implements MohsLifecycle {
             // Both counts on purpose: inFlight (the futures) is what holds the grace; the map is what
             // the escalation reaches — with the ownership-released mark (a zombie stays in the map),
             // they diverge only during the whenComplete's completion window
-            log.warn("drain grace period ({}) elapsed with {} dispatch(es) still in flight ({} still signallable) — "
-                    + "signalling cancellation and interrupting them; their attempts will fail with a node-shutdown cause "
-                    + "and follow the retry policy",
-                    deadline.requestedGrace(), inFlight.size(), inFlightAttempts.size());
+            log.warn(
+                    "drain grace period ({}) elapsed with {} dispatch(es) still in flight ({} still signallable) — "
+                            + "signalling cancellation and interrupting them; their attempts will fail with a node-shutdown cause "
+                            + "and follow the retry policy",
+                    deadline.requestedGrace(), inFlight.size(), inFlightAttempts.size()
+            );
         } else {
             log.debug("drain grace already escalated — re-signalling {} in-flight attempt(s)", inFlightAttempts.size());
         }
@@ -739,7 +791,12 @@ public final class Engine implements MohsLifecycle {
             while (state.get() != EngineState.STOPPED) {
                 TickOutcome outcome = tick();
                 delay = outcome.workFound() || signalled ? settings.pollInterval() : nextBackoff(delay);
-                signalled = awaitWork(cappedByNextFire(delay, outcome.earliestNextFireAt(), clock.instant(), settings.pollInterval()));
+                signalled = awaitWork(cappedByNextFire(
+                        delay,
+                        outcome.earliestNextFireAt(),
+                        clock.instant(),
+                        settings.pollInterval()
+                ));
             }
         } catch (Throwable t) {
             state.updateAndGet(current -> current == EngineState.STOPPED ? current : EngineState.FAILED);
@@ -748,8 +805,10 @@ public final class Engine implements MohsLifecycle {
             // listener loaded late, a StackOverflow in a recursive interceptor) used to escape here in
             // silence — the thread died, state stayed RUNNING forever, MohsLifecycle#state and
             // GET /nodes lied, and the only clue was the JVM's default handler
-            log.error("engine loop died — this node stops claiming. Its node lease will expire and peers will"
-                    + " recover outstanding grants through their retry budget. Restart the instance.", t);
+            log.error(
+                    "engine loop died — this node stops claiming. Its node lease will expire and peers will"
+                            + " recover outstanding grants through their retry budget. Restart the instance.", t
+            );
             throw t;
         }
     }
@@ -787,7 +846,10 @@ public final class Engine implements MohsLifecycle {
      * scale — the wait itself stays monotonic ({@code awaitNanos}). It is the same calculation as
      * {@link RetrySchedule}, not a measurement of elapsed duration.
      */
-    static Duration cappedByNextFire(Duration delay, @Nullable Instant earliestNextFireAt, Instant now, Duration floor) {
+    static Duration cappedByNextFire(Duration delay,
+            @Nullable Instant earliestNextFireAt,
+            Instant now,
+            Duration floor) {
         if (earliestNextFireAt == null) {
             return delay;
         }
@@ -798,13 +860,19 @@ public final class Engine implements MohsLifecycle {
         return untilDue.compareTo(floor) > 0 ? untilDue : floor;
     }
 
-    /** Returns whether an explicit signal was consumed; timeouts and spurious wakes keep backing off. */
+    /**
+     * Returns whether an explicit signal was consumed; timeouts and spurious wakes keep backing off.
+     */
     private boolean awaitWork(Duration delay) {
         Duration heartbeatCadence = heartbeatCadence();
         Duration bounded = delay.compareTo(heartbeatCadence) > 0 ? heartbeatCadence : delay;
         Duration untilCleanup = idempotencyPrune.untilDue();
-        if (untilCleanup.compareTo(settings.pollInterval()) < 0) untilCleanup = settings.pollInterval();
-        if (untilCleanup.compareTo(bounded) < 0) bounded = untilCleanup;
+        if (untilCleanup.compareTo(settings.pollInterval()) < 0) {
+            untilCleanup = settings.pollInterval();
+        }
+        if (untilCleanup.compareTo(bounded) < 0) {
+            bounded = untilCleanup;
+        }
         wakeLock.lock();
         try {
             if (!wakeRequested) {
@@ -826,7 +894,9 @@ public final class Engine implements MohsLifecycle {
         }
     }
 
-    /** Wakes the loop now — from stop/resume and from the local wake-up tier. Safe from any thread. */
+    /**
+     * Wakes the loop now — from stop/resume and from the local wake-up tier. Safe from any thread.
+     */
     void wake() {
         wakeLock.lock();
         try {
@@ -863,10 +933,11 @@ public final class Engine implements MohsLifecycle {
             membership.heartbeat(state.get());
             runMaintenance("signal-job-timeouts", this::signalJobTimeouts);
             Round round = new Round(budget, clock.instant());
-            for (int visited = 0; visited < ROUND_STAGES && !budget.spent(); visited++) {
-                int stage = stageCursor;
-                stageCursor = (stageCursor + 1) % ROUND_STAGES;
-                runMaintenance(stageName(stage), () -> runStage(stage, round));
+            for (int visited = 0; visited < ROUND_STAGES.length && !budget.spent(); visited++) {
+                RoundStage stage = ROUND_STAGES[stageCursor];
+                // Advance before I/O so the next tick resumes after a stage that used up the budget.
+                stageCursor = (stageCursor + 1) % ROUND_STAGES.length;
+                runMaintenance(stage.metricName, maintenanceFor(stage, round));
             }
             return new TickOutcome(round.workFound, round.earliestFire);
         } catch (RuntimeException e) {
@@ -876,7 +947,9 @@ public final class Engine implements MohsLifecycle {
         }
     }
 
-    /** One loop-thread snapshot. Reads happen only when a stage actually needs them. */
+    /**
+     * One loop-thread snapshot. Reads happen only when a stage actually needs them.
+     */
     private final class Round {
         final TickBudget budget;
         final Instant now;
@@ -891,60 +964,88 @@ public final class Engine implements MohsLifecycle {
         }
 
         Map<JobKey, StoredJob> definitions() {
-            if (definitions == null) definitions = new HashMap<>();
+            if (definitions == null) {
+                definitions = new HashMap<>();
+            }
             return definitions;
         }
 
         List<StoredNode> nodes() {
-            if (nodes == null) nodes = nodeStore.findAll();
+            if (nodes == null) {
+                nodes = nodeStore.findAll();
+            }
             return nodes;
         }
     }
 
-    private static String stageName(int stage) {
-        return switch (stage) {
-            case 0 -> "reap-orphaned-leases";
-            case 1 -> "fire-due-triggers";
-            case 2 -> "claim-and-dispatch";
-            case 3 -> "poll-cancel-requests";
-            case 4 -> "reconcile-stray-leases";
-            case 5 -> "stale-node-purge";
-            case 6 -> "queue-depth-sample";
-            case 7 -> "idempotency-prune";
-            case 8 -> "history-prune";
-            case 9 -> "signal-watchdog-overruns";
-            default -> throw new IllegalArgumentException("unknown round stage " + stage);
-        };
+    private enum RoundStage {
+        REAP_ORPHANED_LEASES("reap-orphaned-leases"),
+        FIRE_DUE_TRIGGERS("fire-due-triggers"),
+        CLAIM_AND_DISPATCH("claim-and-dispatch"),
+        POLL_CANCEL_REQUESTS("poll-cancel-requests"),
+        RECONCILE_STRAY_LEASES("reconcile-stray-leases"),
+        STALE_NODE_PURGE("stale-node-purge"),
+        QUEUE_DEPTH_SAMPLE("queue-depth-sample"),
+        IDEMPOTENCY_PRUNE("idempotency-prune"),
+        HISTORY_PRUNE("history-prune"),
+        SIGNAL_WATCHDOG_OVERRUNS("signal-watchdog-overruns");
+
+        private final String metricName;
+
+        RoundStage(String metricName) {
+            this.metricName = metricName;
+        }
     }
 
-    /** Advance the stage cursor before I/O: an exhausted stage cannot monopolize later rounds. */
-    private void runStage(int stage, Round round) {
+    private Runnable maintenanceFor(RoundStage stage, Round round) {
         boolean running = state.get() == EngineState.RUNNING;
-        switch (stage) {
-            case 0 -> {
-                if (running) reapOrphanedLeases(round.definitions(), round.nodes(), round.now, round.budget);
-            }
-            case 1 -> {
+        return switch (stage) {
+            case REAP_ORPHANED_LEASES -> () -> {
+                if (running) {
+                    reapOrphanedLeases(round.definitions(), round.nodes(), round.now, round.budget);
+                }
+            };
+            case FIRE_DUE_TRIGGERS -> () -> {
                 if (running) {
                     FiringOutcome firing = fireDueTriggers(round.budget);
                     round.workFound |= firing.fired();
                     round.earliestFire = firing.rearmedAt();
-                    if (!round.budget.spent()) round.earliestFire = jobStore.nextFireAfter(round.now).orElse(null);
+                    if (!round.budget.spent()) {
+                        round.earliestFire = jobStore.nextFireAfter(round.now).orElse(null);
+                    }
                 }
-            }
-            case 2 -> {
-                if (running) round.workFound |= claimAndDispatch(round.definitions(),
-                        Shards.ownedBy(nodeId(), shardEligibleNodeIds(round.nodes(), membership.observedAt())), round.budget) > 0;
-            }
-            case 3 -> pollCancelRequests();
-            case 4 -> { if (running) reconcileOwnStrayLeases(round.now, round.budget); }
-            case 5 -> purgeStaleNodeRows();
-            case 6 -> { if (queueDepthSample.due()) queueDepth.set(workQueue.countVisible(round.now)); }
-            case 7 -> { if (idempotencyPrune.due()) pruneIdempotencyKeys(round.budget); }
-            case 8 -> { if (historyPrune != null && historyPrune.due()) pruneHistory(round.now, round.budget); }
-            case 9 -> signalWatchdogOverruns(round.budget);
-            default -> throw new IllegalArgumentException("unknown round stage " + stage);
-        }
+            };
+            case CLAIM_AND_DISPATCH -> () -> {
+                if (running) {
+                    var eligibleNodes = shardEligibleNodeIds(round.nodes(), membership.observedAt());
+                    var ownedShards = Shards.ownedBy(nodeId(), eligibleNodes);
+                    round.workFound |= claimAndDispatch(round.definitions(), ownedShards, round.budget) > 0;
+                }
+            };
+            case POLL_CANCEL_REQUESTS -> this::pollCancelRequests;
+            case RECONCILE_STRAY_LEASES -> () -> {
+                if (running) {
+                    reconcileOwnStrayLeases(round.now, round.budget);
+                }
+            };
+            case STALE_NODE_PURGE -> this::purgeStaleNodeRows;
+            case QUEUE_DEPTH_SAMPLE -> () -> {
+                if (queueDepthSample.due()) {
+                    queueDepth.set(workQueue.countVisible(round.now));
+                }
+            };
+            case IDEMPOTENCY_PRUNE -> () -> {
+                if (idempotencyPrune.due()) {
+                    pruneIdempotencyKeys(round.budget);
+                }
+            };
+            case HISTORY_PRUNE -> () -> {
+                if (historyPrune != null && historyPrune.due()) {
+                    pruneHistory(round.now, round.budget);
+                }
+            };
+            case SIGNAL_WATCHDOG_OVERRUNS -> () -> signalWatchdogOverruns(round.budget);
+        };
     }
 
     /**
@@ -978,7 +1079,9 @@ public final class Engine implements MohsLifecycle {
             this.intervalNanos = interval.toNanos();
         }
 
-        /** True at most once per interval — and always on the first call, so the first tick samples. */
+        /**
+         * True at most once per interval — and always on the first call, so the first tick samples.
+         */
         boolean due() {
             long now = System.nanoTime();
             // Subtraction, not <: the difference is correct across nanoTime's rollover, the comparison is not
@@ -1006,12 +1109,13 @@ public final class Engine implements MohsLifecycle {
      */
     private record TickOutcome(boolean workFound, @Nullable Instant earliestNextFireAt) {
 
-        /** A tick with no work and no horizon — outside RUNNING, or a tick that failed before determining either. */
+        /**
+         * A tick with no work and no horizon — outside RUNNING, or a tick that failed before determining either.
+         */
         static TickOutcome idle() {
             return new TickOutcome(false, null);
         }
     }
-
 
 
     /**
@@ -1022,7 +1126,9 @@ public final class Engine implements MohsLifecycle {
      * to honour, and a due one we did not fire is already late — it drains on the next tick, without
      * shortening any sleep.
      */
-    private static @Nullable Instant earlierFutureFire(@Nullable Instant earliest, @Nullable Instant candidate, Instant now) {
+    private static @Nullable Instant earlierFutureFire(@Nullable Instant earliest,
+            @Nullable Instant candidate,
+            Instant now) {
         if (candidate == null || !candidate.isAfter(now)) {
             return earliest;
         }
@@ -1030,25 +1136,33 @@ public final class Engine implements MohsLifecycle {
     }
 
 
-
-
-
-    /** Revoke expired sessions first, then reclaim bounded grant chunks under the shared round budget. */
-    private void reapOrphanedLeases(Map<JobKey, StoredJob> definitions, List<StoredNode> nodes, Instant now, TickBudget budget) {
+    /**
+     * Revoke expired sessions first, then reclaim bounded grant chunks under the shared round budget.
+     */
+    private void reapOrphanedLeases(Map<JobKey, StoredJob> definitions,
+            List<StoredNode> nodes,
+            Instant now,
+            TickBudget budget) {
         for (StoredNode node : nodes) {
-            if (budget.spent()) return;
+            if (budget.spent()) {
+                return;
+            }
             if (!node.revoked() && !node.validAt(membership.observedAt())) {
                 nodeStore.revokeExpired(node.nodeId());
             }
         }
-        if (budget.spent()) return;
+        if (budget.spent()) {
+            return;
+        }
         List<LeaseStore.Lease> orphans = leaseStore.findOrphaned(RECLAIM_LIMIT);
         if (orphans.isEmpty()) {
             return;
         }
         jobStore.findByKeys(orphans.stream().map(LeaseStore.Lease::jobKey).distinct().toList())
                 .forEach(stored -> definitions.put(stored.definition().key(), stored));
-        if (budget.spent()) return;
+        if (budget.spent()) {
+            return;
+        }
         List<ReclaimDecision> decisions = orphans.stream()
                 .map(orphan -> decideReclaim(orphan, definitions.get(orphan.jobKey()), now))
                 .toList();
@@ -1061,8 +1175,10 @@ public final class Engine implements MohsLifecycle {
 
         for (int from = 0; from < decisions.size(); from += RECLAIM_CHUNK) {
             if (budget.spent()) {
-                log.warn("reclaim sweep stopped after {} of {} orphaned lease(s) — the tick's budget is spent, "
-                        + "the rest are reclaimed next tick", from, decisions.size());
+                log.warn(
+                        "reclaim sweep stopped after {} of {} orphaned lease(s) — the tick's budget is spent, "
+                                + "the rest are reclaimed next tick", from, decisions.size()
+                );
                 break;
             }
             List<ReclaimDecision> chunk = decisions.subList(from, Math.min(from + RECLAIM_CHUNK, decisions.size()));
@@ -1070,13 +1186,18 @@ public final class Engine implements MohsLifecycle {
                 reclaimChunk(chunk);
             } catch (RuntimeException e) {
                 metrics.tickStepFailed("reap-orphaned-leases");
-                log.warn("reclaim of {} orphaned lease(s) failed — the remaining chunks continue, this one is retried next tick",
-                        chunk.size(), e);
+                log.warn(
+                        "reclaim of {} orphaned lease(s) failed — the remaining chunks continue, this one is retried next tick",
+                        chunk.size(),
+                        e
+                );
             }
         }
     }
 
-    /** One reclaim transaction; only the decisions whose fence won are counted and published. */
+    /**
+     * One reclaim transaction; only the decisions whose fence won are counted and published.
+     */
     private void reclaimChunk(List<ReclaimDecision> chunk) {
         Map<ExecutionId, LeaseStore.Completion> verdicts =
                 leaseStore.reclaim(chunk.stream().map(ReclaimDecision::result).toList());
@@ -1087,15 +1208,28 @@ public final class Engine implements MohsLifecycle {
                 var durable = applied.outcome() == ExecutionState.CANCELLED
                         ? new ReclaimDecision(applied, decision.metricKey(), ExecutionState.CANCELLED, false, null)
                         : applied.terminalState() == ExecutionState.FAILED && decision.result().terminalState() == null
-                                ? new ReclaimDecision(applied, decision.metricKey(), ExecutionState.FAILED, false, null) : decision;
+                        ? new ReclaimDecision(
+                        applied,
+                        decision.metricKey(),
+                        ExecutionState.FAILED,
+                        false,
+                        null
+                ) : decision;
                 metrics.leaseReclaimed(durable.reclaimedState(), durable.attemptsExhausted());
-                dispatcher.observeCompletion(decision.metricKey(), decision.result(), verdict, () -> publishReclaimOutcome(durable));
+                dispatcher.observeCompletion(
+                        decision.metricKey(),
+                        decision.result(),
+                        verdict,
+                        () -> publishReclaimOutcome(durable)
+                );
             }
         }
     }
 
-    /** One page of this session's grants. After grace, local incarnation and in-transit completion checks
-     * identify strays; fenced requeue arbitrates any completion race. No second-observation cache. */
+    /**
+     * One page of this session's grants. After grace, local incarnation and in-transit completion checks
+     * identify strays; fenced requeue arbitrates any completion race. No second-observation cache.
+     */
     private void reconcileOwnStrayLeases(Instant now, TickBudget budget) {
         List<LeaseStore.Lease> page = leaseStore.findByNodePage(nodeId(), strayLeaseCursor, CANDIDATE_JOBS_PER_PAGE);
         strayLeaseCursor = page.size() == CANDIDATE_JOBS_PER_PAGE
@@ -1106,19 +1240,32 @@ public final class Engine implements MohsLifecycle {
             InFlightAttempt attempt = inFlightAttempts.get(lease.executionId());
             if ((attempt != null && attempt.grant.claimToken().equals(lease.claimToken()))
                     || dispatcher.completionInTransit(lease.executionId(), lease.claimToken())
-                    || lease.claimedAt().isAfter(strayBefore)) continue;
-            strays.add(new WorkQueue.Requeue(lease.executionId(), nodeId(), lease.claimToken(), lease.attemptNumber(), now));
+                    || lease.claimedAt().isAfter(strayBefore)) {
+                continue;
+            }
+            strays.add(new WorkQueue.Requeue(
+                    lease.executionId(),
+                    nodeId(),
+                    lease.claimToken(),
+                    lease.attemptNumber(),
+                    now
+            ));
         }
         if (!strays.isEmpty() && !budget.spent()) {
             int requeued = workQueue.requeue(strays);
             if (requeued > 0) {
                 metrics.claimRequeued("stray-lease", requeued);
-                log.warn("requeued {} grants without a local incarnation or pending completion after the grace period", requeued);
+                log.warn(
+                        "requeued {} grants without a local incarnation or pending completion after the grace period",
+                        requeued
+                );
             }
         }
     }
 
-    /** Minimum age before local stray recovery: max(two seconds, four poll intervals). */
+    /**
+     * Minimum age before local stray recovery: max(two seconds, four poll intervals).
+     */
     private Duration strayLeaseGrace() {
         Duration fourPolls = settings.pollInterval().multipliedBy(4);
         Duration floor = Duration.ofSeconds(2);
@@ -1143,7 +1290,9 @@ public final class Engine implements MohsLifecycle {
         return nodeIdsMatching(nodes, node -> node.state() == EngineState.RUNNING && isAlive(node, now));
     }
 
-    /** The ids that pass the predicate, ALWAYS including this node — the invariant shared by the reaper and the shard assignment (see the callers). */
+    /**
+     * The ids that pass the predicate, ALWAYS including this node — the invariant shared by the reaper and the shard assignment (see the callers).
+     */
     private List<String> nodeIdsMatching(List<StoredNode> nodes, Predicate<StoredNode> included) {
         List<String> ids = new ArrayList<>();
         for (StoredNode node : nodes) {
@@ -1157,9 +1306,11 @@ public final class Engine implements MohsLifecycle {
         return ids;
     }
 
-    /** One decided reclaim outcome — the fenced result plus what to publish and measure if the fence wins. */
+    /**
+     * One decided reclaim outcome — the fenced result plus what to publish and measure if the fence wins.
+     */
     private record ReclaimDecision(LeaseStore.CompletionResult result, JobKey metricKey, ExecutionState reclaimedState,
-            boolean attemptsExhausted, @Nullable Instant retryAt) {
+                                   boolean attemptsExhausted, @Nullable Instant retryAt) {
     }
 
     private ReclaimDecision decideReclaim(LeaseStore.Lease orphan, @Nullable StoredJob storedJob, Instant now) {
@@ -1171,9 +1322,13 @@ public final class Engine implements MohsLifecycle {
         if (orphan.cancelRequested()) {
             // The node died, but the operator's order was already given — rescheduling would disobey it;
             // a CANCELLED attempt with a null error
-            return new ReclaimDecision(new LeaseStore.CompletionResult(id, jobKey, orphan.nodeId(), orphan.claimToken(),
-                    orphan.attemptNumber(), orphan.claimedAt(), now, ExecutionState.CANCELLED, null, null, null),
-                    Dispatcher.metricKey(definition), ExecutionState.CANCELLED, false, null);
+            return new ReclaimDecision(
+                    new LeaseStore.CompletionResult(
+                            id, jobKey, orphan.nodeId(), orphan.claimToken(),
+                            orphan.attemptNumber(), orphan.claimedAt(), now, ExecutionState.CANCELLED, null, null, null
+                    ),
+                    Dispatcher.metricKey(definition), ExecutionState.CANCELLED, false, null
+            );
         }
         Optional<Instant> nextRetry = retired
                 ? Optional.empty() // a retired job never reschedules: the entry would be stuck forever (the queue does not filter retired — retirement drains the queue)
@@ -1182,15 +1337,23 @@ public final class Engine implements MohsLifecycle {
                 : retryPolicies.nextRetryAt(Objects.requireNonNull(definition), orphan.attemptNumber(), null, now);
         if (nextRetry.isPresent()) {
             Instant retryAt = nextRetry.orElseThrow();
-            return new ReclaimDecision(new LeaseStore.CompletionResult(id, jobKey, orphan.nodeId(), orphan.claimToken(),
-                    orphan.attemptNumber(), orphan.claimedAt(), now, ExecutionState.FAILED,
-                    IllegalStateException.class.getName(), NODE_DEAD_ERROR, retryAt),
-                    Dispatcher.metricKey(definition), ExecutionState.RETRY_WAITING, false, retryAt);
+            return new ReclaimDecision(
+                    new LeaseStore.CompletionResult(
+                            id, jobKey, orphan.nodeId(), orphan.claimToken(),
+                            orphan.attemptNumber(), orphan.claimedAt(), now, ExecutionState.FAILED,
+                            IllegalStateException.class.getName(), NODE_DEAD_ERROR, retryAt
+                    ),
+                    Dispatcher.metricKey(definition), ExecutionState.RETRY_WAITING, false, retryAt
+            );
         }
-        return new ReclaimDecision(new LeaseStore.CompletionResult(id, jobKey, orphan.nodeId(), orphan.claimToken(),
-                orphan.attemptNumber(), orphan.claimedAt(), now, ExecutionState.FAILED,
-                IllegalStateException.class.getName(), NODE_DEAD_ERROR, null),
-                Dispatcher.metricKey(definition), ExecutionState.FAILED, !retired, null);
+        return new ReclaimDecision(
+                new LeaseStore.CompletionResult(
+                        id, jobKey, orphan.nodeId(), orphan.claimToken(),
+                        orphan.attemptNumber(), orphan.claimedAt(), now, ExecutionState.FAILED,
+                        IllegalStateException.class.getName(), NODE_DEAD_ERROR, null
+                ),
+                Dispatcher.metricKey(definition), ExecutionState.FAILED, !retired, null
+        );
     }
 
     /**
@@ -1208,11 +1371,15 @@ public final class Engine implements MohsLifecycle {
             case RETRY_WAITING -> {
                 Exception error = new IllegalStateException(NODE_DEAD_ERROR);
                 events.publish(new AttemptFailed(result.executionId(), result.jobKey(), attemptNumber, error));
-                events.publish(new RetryScheduled(result.executionId(), result.jobKey(), attemptNumber + 1,
-                        Objects.requireNonNull(decision.retryAt())));
+                events.publish(new RetryScheduled(
+                        result.executionId(), result.jobKey(), attemptNumber + 1,
+                        Objects.requireNonNull(decision.retryAt())
+                ));
             }
-            default -> events.publish(new Failed(result.executionId(), result.jobKey(), attemptNumber,
-                    new IllegalStateException(NODE_DEAD_ERROR), decision.attemptsExhausted()));
+            default -> events.publish(new Failed(
+                    result.executionId(), result.jobKey(), attemptNumber,
+                    new IllegalStateException(NODE_DEAD_ERROR), decision.attemptsExhausted()
+            ));
         }
     }
 
@@ -1255,8 +1422,10 @@ public final class Engine implements MohsLifecycle {
             return;
         }
         warnedAboutOwningNoShard = true;
-        log.warn("this node owns no shard of {} — it will never claim. The cluster has more RUNNING nodes"
-                + " than shards; reduce the node count or raise Shards.SHARD_COUNT.", Shards.SHARD_COUNT);
+        log.warn(
+                "this node owns no shard of {} — it will never claim. The cluster has more RUNNING nodes"
+                        + " than shards; reduce the node count or raise Shards.SHARD_COUNT.", Shards.SHARD_COUNT
+        );
     }
 
     /**
@@ -1286,8 +1455,10 @@ public final class Engine implements MohsLifecycle {
     private record LapOutcome(int claimed, boolean sweptEveryOwnedShard) {
     }
 
-    /** Probe bounded job-key pages in owned shards. Cursors advance even through rejected pages;
-     * global capacity remains inside the claim transaction. All rounds share the coordinator deadline. */
+    /**
+     * Probe bounded job-key pages in owned shards. Cursors advance even through rejected pages;
+     * global capacity remains inside the claim transaction. All rounds share the coordinator deadline.
+     */
     private LapOutcome claimLaps(Map<JobKey, StoredJob> definitions, List<Integer> ownedShards, TickBudget budget) {
 
         int totalClaimed = 0;
@@ -1314,17 +1485,30 @@ public final class Engine implements MohsLifecycle {
                     return new LapOutcome(totalClaimed, false);
                 }
                 int shard = ownedShards.get(Math.floorMod(shardCursor++, ownedShards.size()));
-                List<JobKey> page = workQueue.findCandidateJobs(shard, candidateCursors[shard], CANDIDATE_JOBS_PER_PAGE, now);
+                List<JobKey> page = workQueue.findCandidateJobs(
+                        shard,
+                        candidateCursors[shard],
+                        CANDIDATE_JOBS_PER_PAGE,
+                        now
+                );
                 candidateCursors[shard] = page.size() == CANDIDATE_JOBS_PER_PAGE ? page.getLast() : null;
-                if (page.isEmpty()) continue;
-                if (mustStopClaiming(budget)) return new LapOutcome(totalClaimed, false);
+                if (page.isEmpty()) {
+                    continue;
+                }
+                if (mustStopClaiming(budget)) {
+                    return new LapOutcome(totalClaimed, false);
+                }
                 Map<JobKey, StoredJob> pageDefinitions = new HashMap<>();
                 jobStore.findByKeys(page).forEach(stored -> pageDefinitions.put(stored.definition().key(), stored));
                 definitions.putAll(pageDefinitions);
                 Set<JobKey> excluded = WorkAdmission.excluded(pageDefinitions, windowRegistry, rateLimitStore, now);
                 List<JobKey> eligible = pageDefinitions.keySet().stream().filter(key -> !excluded.contains(key)).toList();
-                if (eligible.isEmpty()) continue;
-                if (mustStopClaiming(budget)) return new LapOutcome(totalClaimed, false);
+                if (eligible.isEmpty()) {
+                    continue;
+                }
+                if (mustStopClaiming(budget)) {
+                    return new LapOutcome(totalClaimed, false);
+                }
                 long claimStartNanos = System.nanoTime();
                 List<WorkQueue.ClaimedWork> claimed =
                         workQueue.claim(shard, nodeId(), remaining, eligible, now);
@@ -1354,7 +1538,6 @@ public final class Engine implements MohsLifecycle {
     }
 
 
-
     /**
      * The guard between claims of the same tick: a drain or pause breaks the chain, and so does the
      * tick's budget — the reason for each checkpoint (the lap boundary and each probe) is at the call
@@ -1380,7 +1563,9 @@ public final class Engine implements MohsLifecycle {
         }
     }
 
-    /** Recheck windows, charge each shared rate group, and fence rejected items back to READY at the same attempt. */
+    /**
+     * Recheck windows, charge each shared rate group, and fence rejected items back to READY at the same attempt.
+     */
     private List<WorkQueue.ClaimedWork> admit(List<WorkQueue.ClaimedWork> claimed, Map<JobKey, StoredJob> definitions,
             Instant now) {
         var decision = WorkAdmission.afterClaim(claimed, definitions, windowRegistry, rateLimitStore, now);
@@ -1388,10 +1573,18 @@ public final class Engine implements MohsLifecycle {
         if (!decision.rejected().isEmpty()) {
             workQueue.requeue(decision.rejected().stream().map(rejected -> {
                 var work = rejected.work();
-                return new WorkQueue.Requeue(work.executionId(), nodeId(), work.claimToken(), work.attemptNumber(), visibleAt);
+                return new WorkQueue.Requeue(
+                        work.executionId(),
+                        nodeId(),
+                        work.claimToken(),
+                        work.attemptNumber(),
+                        visibleAt
+                );
             }).toList());
-            decision.rejected().stream().collect(java.util.stream.Collectors.groupingBy(WorkAdmission.Rejected::reason,
-                    java.util.stream.Collectors.counting())).forEach((reason, count) -> metrics.claimRequeued(reason, count.intValue()));
+            decision.rejected().stream().collect(Collectors.groupingBy(
+                    WorkAdmission.Rejected::reason,
+                    Collectors.counting()
+            )).forEach((reason, count) -> metrics.claimRequeued(reason, count.intValue()));
         }
         return decision.admitted();
     }
@@ -1402,15 +1595,19 @@ public final class Engine implements MohsLifecycle {
      * reaper returns it if this one dies — a hiccup never becomes an immediate TERMINAL failure.
      *
      * @return {@code false} if the query failed — the caller ends the tick's rounds (the already claimed
-     *         batch is left to the reaper)
+     * batch is left to the reaper)
      */
-    private boolean dispatchClaimedBatch(List<WorkQueue.ClaimedWork> claimed, Map<JobKey, StoredJob> definitions, Instant claimInstant) {
+    private boolean dispatchClaimedBatch(List<WorkQueue.ClaimedWork> claimed,
+            Map<JobKey, StoredJob> definitions,
+            Instant claimInstant) {
         HistoryStore.PayloadBatch payloads;
         try {
             payloads = historyStore.findPayloads(claimed.stream().map(WorkQueue.ClaimedWork::executionId).toList());
         } catch (RuntimeException e) {
-            log.warn("could not load the payloads of the claimed batch ({} execution(s)) — already leased, "
-                    + "they will stand until a reaper reclaims them if this node dies", claimed.size(), e);
+            log.warn(
+                    "could not load the payloads of the claimed batch ({} execution(s)) — already leased, "
+                            + "they will stand until a reaper reclaims them if this node dies", claimed.size(), e
+            );
             return false;
         }
         for (WorkQueue.ClaimedWork work : claimed) {
@@ -1427,9 +1624,15 @@ public final class Engine implements MohsLifecycle {
                 // pooled connection into a terminal FAILED with no retry — the lease stands for the
                 // reconcile instead. Its own message: the operator reading Attempt.error must see the
                 // column that broke, not a payload that was never read
-                failBeforeDispatchGuarded(executionFor(work, null, claimInstant), null, new IllegalStateException(
-                        "claimed row could not become an execution: " + Objects.requireNonNullElse(e.getMessage(), e.toString()), e),
-                        new Dispatcher.Grant(nodeId(), work.claimToken(), work.attemptNumber(), claimInstant));
+                failBeforeDispatchGuarded(
+                        executionFor(work, null, claimInstant), null, new IllegalStateException(
+                                "claimed row could not become an execution: " + Objects.requireNonNullElse(
+                                        e.getMessage(),
+                                        e.toString()
+                                ), e
+                        ),
+                        new Dispatcher.Grant(nodeId(), work.claimToken(), work.attemptNumber(), claimInstant)
+                );
             }
         }
         return true;
@@ -1442,14 +1645,22 @@ public final class Engine implements MohsLifecycle {
      * mid-batch would abort the {@code for} and leave the following, already owned executions orphaned
      * until a reaper.
      */
-    private void submitDispatch(WorkQueue.ClaimedWork work, HistoryStore.PayloadBatch payloads, Map<JobKey, StoredJob> definitions, Instant claimInstant) {
+    private void submitDispatch(WorkQueue.ClaimedWork work,
+            HistoryStore.PayloadBatch payloads,
+            Map<JobKey, StoredJob> definitions,
+            Instant claimInstant) {
         ExecutionId id = work.executionId();
         HistoryStore.PayloadRow row = payloads.rows().get(id);
         Dispatcher.Grant grant = new Dispatcher.Grant(nodeId(), work.claimToken(), work.attemptNumber(), claimInstant);
         // The acquired page carries its policy snapshot; retirement does not erase it.
         StoredJob storedJob = definitions.get(work.jobKey());
         if (storedJob == null) {
-            failBeforeDispatchGuarded(executionFor(work, row, claimInstant), null, new IllegalStateException("job definition for " + work.jobKey() + " was removed after this execution was claimed (e.g. Mohs.remove between claim and dispatch)"), grant);
+            failBeforeDispatchGuarded(
+                    executionFor(work, row, claimInstant),
+                    null,
+                    new IllegalStateException("job definition for " + work.jobKey() + " was removed after this execution was claimed (e.g. Mohs.remove between claim and dispatch)"),
+                    grant
+            );
             return;
         }
         JobDefinition definition = storedJob.definition();
@@ -1458,8 +1669,12 @@ public final class Engine implements MohsLifecycle {
         try {
             executor = runnerRegistry.resolve(definition.runner());
         } catch (NoSuchElementException e) {
-            failBeforeDispatchGuarded(executionFor(work, row, claimInstant), definition, new IllegalStateException(
-                    "runner could not be resolved: " + Objects.requireNonNullElse(e.getMessage(), e.toString()), e), grant);
+            failBeforeDispatchGuarded(
+                    executionFor(work, row, claimInstant), definition, new IllegalStateException(
+                            "runner could not be resolved: " + Objects.requireNonNullElse(e.getMessage(), e.toString()),
+                            e
+                    ), grant
+            );
             return;
         }
 
@@ -1472,43 +1687,66 @@ public final class Engine implements MohsLifecycle {
             return;
         }
         if (row == null) {
-            failUnreadablePayload(executionFor(work, null, claimInstant), definition, new IllegalStateException(
-                    "execution " + id + " has a lease but no history row — the enqueue unit was broken: the execution,"
-                            + " its queue entry and its idempotency key must be written in ONE transaction, and something"
-                            + " upstream split them"), grant);
+            failUnreadablePayload(
+                    executionFor(work, null, claimInstant), definition, new IllegalStateException(
+                            "execution " + id + " has a lease but no history row — the enqueue unit was broken: the execution,"
+                                    + " its queue entry and its idempotency key must be written in ONE transaction, and something"
+                                    + " upstream split them"), grant
+            );
             return;
         }
         Execution execution = executionFor(work, row, claimInstant);
-
-        // Registered BEFORE the runAsync: the ownership has existed since the claim — the tick's sweep
-        // (timeout, cancel, watchdog) has to reach it even if the executor leaves it queued for a whole
-        // tick. Removals always use the two-argument remove: the same ExecutionId may be re-claimed by
-        // this node after a requeue, and a zombie's late whenComplete must not erase the new
-        // incarnation's entry (an in-memory ABA — InFlightAttempt has identity equality).
         InFlightAttempt attempt = new InFlightAttempt(definition.timeout(), execution, definition, grant);
+        submitToRunner(attempt, row.payload(), executor);
+    }
+
+    private void submitToRunner(InFlightAttempt attempt, JobPayload payload, AsyncTaskExecutor executor) {
+        // A queued attempt must already be visible to cancellation and the shutdown sweep.
+        ExecutionId id = attempt.execution.id();
         inFlightAttempts.put(id, attempt);
         CompletableFuture<Void> future;
         try {
-            future = CompletableFuture.runAsync(() -> dispatcher.dispatch(execution, definition, Objects.requireNonNull(row).payload(), attempt.signal, grant), executor);
-        } catch (RuntimeException e) {
+            future = CompletableFuture.runAsync(
+                    () -> dispatcher.dispatch(
+                            attempt.execution,
+                            attempt.definition,
+                            payload,
+                            attempt.signal,
+                            attempt.grant
+                    ), executor
+            );
+        } catch (RuntimeException | Error failure) {
             inFlightAttempts.remove(id, attempt);
-            log.warn("runner executor rejected execution {} — already leased, it will stand until a reaper reclaims it", id, e);
+            if (failure instanceof Error error) {
+                throw error;
+            }
+            log.warn(
+                    "runner executor rejected execution {} — already leased, it will stand until a reaper reclaims it",
+                    id,
+                    failure
+            );
             return;
         }
         inFlight.add(future);
         future.whenComplete((_, thrown) -> {
-            // Dispatcher.dispatch handles the known failures — a throwable here means the outcome write
-            // itself threw; swallowing it would hide the zombie's only trace
-            if (thrown != null) {
-                log.error("dispatch of execution {} threw outside the normal failure paths", id, thrown);
+            try {
+                if (thrown != null) {
+                    log.error("dispatch of execution {} threw outside the normal failure paths", id, thrown);
+                }
+            } finally {
+                // An older completion must leave a newer claim of the same execution registered.
+                inFlightAttempts.remove(id, attempt);
+                inFlight.remove(future);
             }
-            inFlightAttempts.remove(id, attempt);
-            inFlight.remove(future);
         });
     }
 
-    /** The public view of the in-flight incarnation — built from history's header; without attempts (nothing counts attempts on the hot path). */
-    private Execution executionFor(WorkQueue.ClaimedWork work, HistoryStore.@Nullable PayloadRow row, Instant claimInstant) {
+    /**
+     * The public view of the in-flight incarnation — built from history's header; without attempts (nothing counts attempts on the hot path).
+     */
+    private Execution executionFor(WorkQueue.ClaimedWork work,
+            HistoryStore.@Nullable PayloadRow row,
+            Instant claimInstant) {
         if (row == null) {
             // A history row that is missing or unreadable: the minimum that is true for the
             // events — identity, state and ownership; the rest is unknown
@@ -1527,8 +1765,10 @@ public final class Engine implements MohsLifecycle {
             );
         }
         HistoryStore.ExecutionHead head = row.head();
-        return new Execution(work.executionId(), work.jobKey(), ExecutionState.RUNNING, head.scheduledAt(), claimInstant,
-                Optional.empty(), head.actor(), Priority.fromValue(head.priority()), null, head.batchId(), nodeId());
+        return new Execution(
+                work.executionId(), work.jobKey(), ExecutionState.RUNNING, head.scheduledAt(), claimInstant,
+                Optional.empty(), head.actor(), Priority.fromValue(head.priority()), null, head.batchId(), nodeId()
+        );
     }
 
     /**
@@ -1551,16 +1791,25 @@ public final class Engine implements MohsLifecycle {
         int fired = 0;
         for (StoredJob job : due) {
             if (budget.spent()) {
-                log.warn("firing sweep stopped after {} of {} due trigger(s) — the tick's budget is spent, "
-                        + "the rest fire next tick", fired, due.size());
+                log.warn(
+                        "firing sweep stopped after {} of {} due trigger(s) — the tick's budget is spent, "
+                                + "the rest fire next tick", fired, due.size()
+                );
                 break;
             }
             fired++;
             JobDefinition definition = job.definition();
             try {
                 // Inside the try: a contract violated by a custom store fails ONLY this job, not the sweep nor the tick's claim
-                Instant observed = Objects.requireNonNull(job.nextFireAt(), "findDueRecurring returned an unarmed trigger");
-                rearmedAt = earlierFutureFire(rearmedAt, fireTrigger(definition, job.scheduleRevision(), observed, now), now);
+                Instant observed = Objects.requireNonNull(
+                        job.nextFireAt(),
+                        "findDueRecurring returned an unarmed trigger"
+                );
+                rearmedAt = earlierFutureFire(
+                        rearmedAt,
+                        fireTrigger(definition, job.scheduleRevision(), observed, now),
+                        now
+                );
             } catch (RuntimeException e) {
                 log.error("firing job '{}' failed — will retry next tick", definition.key().value(), e);
             }
@@ -1587,9 +1836,12 @@ public final class Engine implements MohsLifecycle {
      * the CAS exits quietly (see {@link #fireDueTriggers}).
      *
      * @return the {@code next_fire_at} THIS call armed, or {@code null} if the CAS was lost or the plan
-     *         disarmed the trigger (fixed-delay awaiting the end)
+     * disarmed the trigger (fixed-delay awaiting the end)
      */
-    private @Nullable Instant fireTrigger(JobDefinition definition, long scheduleRevision, Instant observed, Instant now) {
+    private @Nullable Instant fireTrigger(JobDefinition definition,
+            long scheduleRevision,
+            Instant observed,
+            Instant now) {
         FiringPlanner.Plan plan = firingPlanner.plan(definition.schedule(), definition.misfire(), observed, now);
         List<Execution> occurrences = plan
                 .occurrences()
@@ -1600,16 +1852,19 @@ public final class Engine implements MohsLifecycle {
             return null;
         }
         if (plan.misfired()) {
-            log.warn("job '{}' missed occurrence(s) — next_fire_at was {} at tick time {}; misfire policy {} applied: "
-                    + "{} occurrence(s) materialized, next fire at {}",
-                    definition.key().value(), observed, now, definition.misfire(), occurrences.size(), plan.nextFireAt());
+            log.warn(
+                    "job '{}' missed occurrence(s) — next_fire_at was {} at tick time {}; misfire policy {} applied: "
+                            + "{} occurrence(s) materialized, next fire at {}",
+                    definition.key().value(), observed, now, definition.misfire(), occurrences.size(), plan.nextFireAt()
+            );
         } else {
-            log.debug("job '{}' fired {} occurrence(s), next fire at {}",
-                    definition.key().value(), occurrences.size(), plan.nextFireAt());
+            log.debug(
+                    "job '{}' fired {} occurrence(s), next fire at {}",
+                    definition.key().value(), occurrences.size(), plan.nextFireAt()
+            );
         }
         return plan.nextFireAt();
     }
-
 
 
     /**
@@ -1639,56 +1894,86 @@ public final class Engine implements MohsLifecycle {
     private void signalJobTimeouts() {
         inFlightAttempts.forEach((id, attempt) -> {
             if (attempt.markTimeoutIfDue()) {
-                log.warn("execution {} exceeded its job timeout {} — cancellation signalled and the handler interrupted; "
-                        + "the outcome follows when the handler stops", id, attempt.timeout);
+                log.warn(
+                        "execution {} exceeded its job timeout {} — cancellation signalled and the handler interrupted; "
+                                + "the outcome follows when the handler stops",
+                        id,
+                        attempt.timeout
+                );
                 attempt.signal.requestCancellation(CancellationSignal.Reason.TIMEOUT, true);
             }
         });
     }
 
-    /** Inspect at most 1,000 local entries per visit. The weakly consistent cursor continues next round. */
+    /**
+     * Inspect at most 1,000 local entries per visit. The weakly consistent cursor continues next round.
+     */
     private void pollCancelRequests() {
-        if (cancelPollCursor == null || !cancelPollCursor.hasNext()) cancelPollCursor = inFlightAttempts.entrySet().iterator();
+        if (cancelPollCursor == null || !cancelPollCursor.hasNext()) {
+            cancelPollCursor = inFlightAttempts.entrySet().iterator();
+        }
         List<ExecutionId> unsignalled = new ArrayList<>();
         for (int visited = 0; visited < 1000 && cancelPollCursor.hasNext(); visited++) {
             var entry = cancelPollCursor.next();
-            if (!entry.getValue().signal.cancellationRequested()) unsignalled.add(entry.getKey());
+            if (!entry.getValue().signal.cancellationRequested()) {
+                unsignalled.add(entry.getKey());
+            }
         }
-        if (unsignalled.isEmpty()) return;
+        if (unsignalled.isEmpty()) {
+            return;
+        }
         for (ExecutionId id : leaseStore.findCancelRequested(unsignalled)) {
             InFlightAttempt attempt = inFlightAttempts.get(id);
-            if (attempt != null) attempt.signal.requestCancellation(CancellationSignal.Reason.MANUAL, false);
+            if (attempt != null) {
+                attempt.signal.requestCancellation(CancellationSignal.Reason.MANUAL, false);
+            }
         }
     }
 
-    /** Continue a bounded local scan across rounds, releasing overrun grants through the normal fenced completion. */
+    /**
+     * Continue a bounded local scan across rounds, releasing overrun grants through the normal fenced completion.
+     */
     private void signalWatchdogOverruns(TickBudget budget) {
-        if (watchdogCursor == null || !watchdogCursor.hasNext()) watchdogCursor = inFlightAttempts.entrySet().iterator();
+        if (watchdogCursor == null || !watchdogCursor.hasNext()) {
+            watchdogCursor = inFlightAttempts.entrySet().iterator();
+        }
         for (int visited = 0; visited < 1000 && watchdogCursor.hasNext() && !budget.spent(); visited++) {
             var entry = watchdogCursor.next();
             InFlightAttempt attempt = entry.getValue();
             if (inFlightAttempts.get(entry.getKey()) == attempt && !attempt.ownershipReleased
-                    && watchdogBoundExceeded(attempt.submittedNanos)) releaseOverrunOwnership(entry.getKey(), attempt);
+                    && watchdogBoundExceeded(attempt.submittedNanos)) {
+                releaseOverrunOwnership(entry.getKey(), attempt);
+            }
         }
     }
 
-    /** One bound overrun: it releases the fenced ownership; a failed release does not mark — the next tick tries again. */
+    /**
+     * One bound overrun: it releases the fenced ownership; a failed release does not mark — the next tick tries again.
+     */
     private void releaseOverrunOwnership(ExecutionId id, InFlightAttempt attempt) {
         try {
-            dispatcher.abandonOwnership(attempt.execution, attempt.definition, attempt.grant,
+            dispatcher.abandonOwnership(
+                    attempt.execution, attempt.definition, attempt.grant,
                     "watchdog bound " + settings.watchdogTimeout() + " exceeded — node released ownership; "
-                            + "the local handler keeps running as a zombie and its result will be discarded");
+                            + "the local handler keeps running as a zombie and its result will be discarded"
+            );
             attempt.ownershipReleased = true;
-            log.warn("execution {} exceeded mohs.engine.watchdog-timeout {} — ownership released (retry budget "
-                    + "applied); the local handler keeps running as a zombie until it finishes",
-                    id, settings.watchdogTimeout());
+            log.warn(
+                    "execution {} exceeded mohs.engine.watchdog-timeout {} — ownership released (retry budget "
+                            + "applied); the local handler keeps running as a zombie until it finishes",
+                    id, settings.watchdogTimeout()
+            );
         } catch (RuntimeException e) {
-            log.warn("could not release ownership of watchdog-overrun execution {} — will retry next tick",
-                    id, e);
+            log.warn(
+                    "could not release ownership of watchdog-overrun execution {} — will retry next tick",
+                    id, e
+            );
         }
     }
 
-    /** Runtime by monotonic time ({@code System.nanoTime}) — a duration never comes from the injected {@code Clock}, which may jump on a resync. */
+    /**
+     * Runtime by monotonic time ({@code System.nanoTime}) — a duration never comes from the injected {@code Clock}, which may jump on a resync.
+     */
     private boolean watchdogBoundExceeded(long startedNanos) {
         Duration bound = settings.watchdogTimeout();
         return bound != null && Duration.ofNanos(System.nanoTime() - startedNanos).compareTo(bound) >= 0;
@@ -1708,7 +1993,9 @@ public final class Engine implements MohsLifecycle {
         final long submittedNanos = System.nanoTime();
         final @Nullable Duration timeout;
         final CancellationSignal signal = new CancellationSignal();
-        /** The incarnation itself — what the watchdog needs in order to release ownership without a fresh query. */
+        /**
+         * The incarnation itself — what the watchdog needs in order to release ownership without a fresh query.
+         */
         final Execution execution;
         final JobDefinition definition;
         final Dispatcher.Grant grant;
@@ -1718,19 +2005,28 @@ public final class Engine implements MohsLifecycle {
          * signal.
          */
         volatile boolean ownershipReleased;
-        /** Only the coordinator writes this; cancellation's first reason does not disable timeout delivery. */
+        /**
+         * Only the coordinator writes this; cancellation's first reason does not disable timeout delivery.
+         */
         private boolean timeoutSignalled;
 
-        InFlightAttempt(@Nullable Duration timeout, Execution execution, JobDefinition definition, Dispatcher.Grant grant) {
+        InFlightAttempt(@Nullable Duration timeout,
+                Execution execution,
+                JobDefinition definition,
+                Dispatcher.Grant grant) {
             this.timeout = timeout;
             this.execution = execution;
             this.definition = definition;
             this.grant = grant;
         }
 
-        /** The tick sweep's trigger: it has a timeout of its own, the handler has been running longer than that, and the signal has not been raised yet. */
+        /**
+         * The tick sweep's trigger: it has a timeout of its own, the handler has been running longer than that, and the signal has not been raised yet.
+         */
         boolean markTimeoutIfDue() {
-            if (timeout == null || timeoutSignalled || !signal.handlerRunningLongerThan(timeout)) return false;
+            if (timeout == null || timeoutSignalled || !signal.handlerRunningLongerThan(timeout)) {
+                return false;
+            }
             timeoutSignalled = true;
             return true;
         }
@@ -1741,11 +2037,19 @@ public final class Engine implements MohsLifecycle {
      * no match fails only this execution, never the tick: if the failure write itself throws, the rest of
      * the batch still needs dispatching — log it and leave the ownership standing for a reaper.
      */
-    private void failBeforeDispatchGuarded(Execution execution, @Nullable JobDefinition definition, IllegalStateException error, Dispatcher.Grant grant) {
+    private void failBeforeDispatchGuarded(Execution execution,
+            @Nullable JobDefinition definition,
+            IllegalStateException error,
+            Dispatcher.Grant grant) {
         try {
             dispatcher.failBeforeDispatch(execution, definition, error, grant);
         } catch (RuntimeException e) {
-            log.warn("could not record the terminal failure of execution {} ({}) — its lease stands until a reaper reclaims it", execution.id(), error.getMessage(), e);
+            log.warn(
+                    "could not record the terminal failure of execution {} ({}) — its lease stands until a reaper reclaims it",
+                    execution.id(),
+                    error.getMessage(),
+                    e
+            );
         }
     }
 
@@ -1758,14 +2062,24 @@ public final class Engine implements MohsLifecycle {
      * at all. {@link Dispatcher#failBeforeDispatch} synthesises the attempt and publishes
      * {@code Failed} — the same path as any terminal failure.
      */
-    private void failUnreadablePayload(Execution execution, @Nullable JobDefinition definition, RuntimeException cause, Dispatcher.Grant grant) {
-        String message = "payload could not be read: " + Objects.requireNonNullElse(cause.getMessage(), cause.toString());
+    private void failUnreadablePayload(Execution execution,
+            @Nullable JobDefinition definition,
+            RuntimeException cause,
+            Dispatcher.Grant grant) {
+        String message = "payload could not be read: " + Objects.requireNonNullElse(
+                cause.getMessage(),
+                cause.toString()
+        );
         failBeforeDispatchGuarded(execution, definition, new IllegalStateException(message, cause), grant);
     }
 
-    /** Package-private — only {@code EngineTest} uses this, to confirm the node identity behind the heartbeat and the claim. */
+    /**
+     * Package-private — only {@code EngineTest} uses this, to confirm the node identity behind the heartbeat and the claim.
+     */
     @Override
-    public String localNodeId() { return membership.nodeId(); }
+    public String localNodeId() {
+        return membership.nodeId();
+    }
 
     String nodeId() {
         return membership.nodeId();

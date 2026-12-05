@@ -49,10 +49,11 @@ import java.util.Objects;
  * @param queueCapacity the capacity of the CPU runner waiting queue
  * @param keepAlive     how long excess CPU workers may remain idle
  */
-public record MohsRunner(String name, RunnerMode mode, int maxConcurrent, int coreSize, int maxSize, int queueCapacity, Duration keepAlive) {
+public record MohsRunner(String name, RunnerMode mode, int maxConcurrent, int coreSize, int maxSize, int queueCapacity,
+                         Duration keepAlive) {
 
     /**
-     * Creates a {@code MohsRunner} with the supplied values.
+     * Validates the concurrency settings for the selected CPU or I/O mode.
      *
      * @param name          the stable name used by jobs to select this runner
      * @param mode          the runner workload mode
@@ -73,16 +74,25 @@ public record MohsRunner(String name, RunnerMode mode, int maxConcurrent, int co
         }
     }
 
-    private static void requireIoShape(int maxConcurrent, int coreSize, int maxSize, int queueCapacity, Duration keepAlive) {
+    private static void requireIoShape(int maxConcurrent,
+            int coreSize,
+            int maxSize,
+            int queueCapacity,
+            Duration keepAlive) {
         if (maxConcurrent < 1) {
             throw new IllegalArgumentException("maxConcurrent must be at least 1");
         }
         if (coreSize != 0 || maxSize != 0 || queueCapacity != 0 || !keepAlive.isZero()) {
-            throw new IllegalArgumentException("CPU-only fields (coreSize/maxSize/queueCapacity/keepAlive) must be zero for an IO runner");
+            throw new IllegalArgumentException(
+                    "CPU-only fields (coreSize/maxSize/queueCapacity/keepAlive) must be zero for an IO runner");
         }
     }
 
-    private static void requireCpuShape(int maxConcurrent, int coreSize, int maxSize, int queueCapacity, Duration keepAlive) {
+    private static void requireCpuShape(int maxConcurrent,
+            int coreSize,
+            int maxSize,
+            int queueCapacity,
+            Duration keepAlive) {
         if (coreSize < 1) {
             throw new IllegalArgumentException("coreSize must be at least 1");
         }

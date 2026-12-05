@@ -21,14 +21,18 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.execution.RetryPolicy;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The decision point both failure paths share — {@link Dispatcher}'s throw and the reaper's dead node. */
+/**
+ * The decision point both failure paths share — {@link Dispatcher}'s throw and the reaper's dead node.
+ */
 class RetryPolicyRegistryTest {
 
     private static final Instant NOW = Instant.parse("2026-08-29T12:00:00Z");
@@ -37,14 +41,28 @@ class RetryPolicyRegistryTest {
     }
 
     private static JobDefinition jobWithoutPolicy(int retries) {
-        return JobDefinition.of("invoices", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withRetries(retries), io.mohs.core.schedule.Misfire.IGNORE, false);
+        return JobDefinition.of(
+                "invoices",
+                new OnDemandSpec(),
+                JobOptions.defaults().withRetries(retries),
+                Misfire.IGNORE,
+                false
+        );
     }
 
     private static JobDefinition job(int retries, String policy) {
-        return JobDefinition.of("invoices", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withRetries(retries).withRetryPolicy(policy), io.mohs.core.schedule.Misfire.IGNORE, false);
+        return JobDefinition.of(
+                "invoices",
+                new OnDemandSpec(),
+                JobOptions.defaults().withRetries(retries).withRetryPolicy(policy),
+                Misfire.IGNORE,
+                false
+        );
     }
 
-    /** No policy named: the built-in schedule decides, and its budget still governs. */
+    /**
+     * No policy named: the built-in schedule decides, and its budget still governs.
+     */
     @Test
     void withoutAPolicyTheBudgetDecides() {
         RetryPolicyRegistry registry = RetryPolicyRegistry.empty();
@@ -53,7 +71,9 @@ class RetryPolicyRegistryTest {
         assertThat(registry.nextRetryAt(jobWithoutPolicy(1), 2, new IllegalStateException("boom"), NOW)).isEmpty();
     }
 
-    /** The policy REPLACES the budget — that is the reason to write one, and this job's budget is zero. */
+    /**
+     * The policy REPLACES the budget — that is the reason to write one, and this job's budget is zero.
+     */
     @Test
     void aPolicyGrantsRetriesTheDeclaredBudgetWouldRefuse() {
         RetryPolicyRegistry registry = new RetryPolicyRegistry(
@@ -62,7 +82,9 @@ class RetryPolicyRegistryTest {
         assertThat(registry.nextRetryAt(job(0, "fixed"), 7, null, NOW)).contains(NOW.plusSeconds(30));
     }
 
-    /** Empty is terminal, whatever the budget says. */
+    /**
+     * Empty is terminal, whatever the budget says.
+     */
     @Test
     void anEmptyDecisionIsTerminalEvenWithBudgetLeft() {
         RetryPolicyRegistry registry = new RetryPolicyRegistry(Map.of("giveUp", _ -> Optional.empty()));
@@ -70,11 +92,15 @@ class RetryPolicyRegistryTest {
         assertThat(registry.nextRetryAt(job(10, "giveUp"), 1, null, NOW)).isEmpty();
     }
 
-    /** The reaper's call: the node died, so there is no Throwable to hand over — the policy must still be able to decide. */
+    /**
+     * The reaper's call: the node died, so there is no Throwable to hand over — the policy must still be able to decide.
+     */
     @Test
     void aDeadNodeReachesThePolicyWithNoError() {
-        RetryPolicyRegistry registry = new RetryPolicyRegistry(Map.of("inspect",
-                failure -> failure.error() == null ? Optional.of(Duration.ofMinutes(1)) : Optional.empty()));
+        RetryPolicyRegistry registry = new RetryPolicyRegistry(Map.of(
+                "inspect",
+                failure -> failure.error() == null ? Optional.of(Duration.ofMinutes(1)) : Optional.empty()
+        ));
 
         assertThat(registry.nextRetryAt(job(0, "inspect"), 1, null, NOW)).contains(NOW.plusSeconds(60));
     }
@@ -85,16 +111,20 @@ class RetryPolicyRegistryTest {
      */
     @Test
     void aThrowingPolicyFallsBackToTheBuiltInSchedule() {
-        RetryPolicyRegistry registry = new RetryPolicyRegistry(Map.of("broken", _ -> {
-            throw new IllegalStateException("policy bug");
-        }));
+        RetryPolicyRegistry registry = new RetryPolicyRegistry(Map.of(
+                "broken", _ -> {
+                    throw new IllegalStateException("policy bug");
+                }
+        ));
 
         assertThat(registry.nextRetryAt(job(1, "broken"), 1, null, NOW)).isPresent();
         assertThat(registry.nextRetryAt(job(0, "broken"), 1, null, NOW))
                 .as("the fallback is the built-in schedule, budget included").isEmpty();
     }
 
-    /** A negative delay is a policy bug like any other, and takes the same path. */
+    /**
+     * A negative delay is a policy bug like any other, and takes the same path.
+     */
     @Test
     void aNegativeDelayFallsBackToTheBuiltInSchedule() {
         RetryPolicyRegistry registry = new RetryPolicyRegistry(
@@ -119,7 +149,9 @@ class RetryPolicyRegistryTest {
                 .as("and the built-in budget still decides when to stop").isEmpty();
     }
 
-    /** The message has to name what to do — this is what a boot failure shows the operator. */
+    /**
+     * The message has to name what to do — this is what a boot failure shows the operator.
+     */
     @Test
     void anUnknownPolicyNameIsRejectedNamingTheDeclaredOnes() {
         RetryPolicyRegistry registry = new RetryPolicyRegistry(

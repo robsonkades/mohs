@@ -21,12 +21,15 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
+import io.mohs.core.GeneratedId;
 import io.mohs.core.Mohs;
 import io.mohs.rest.ApiPaths;
 import io.mohs.rest.error.BatchNotFoundException;
+import io.mohs.rest.error.PayloadValidationException;
 
-/** {@code GET /batches/{id}} — a batch's aggregate counters and state. */
+/**
+ * {@code GET /batches/{id}} — a batch's aggregate counters and state.
+ */
 @RestController
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/batches")
 public class BatchesController {
@@ -55,8 +58,10 @@ public class BatchesController {
      */
     @GetMapping("/{id}")
     public BatchResponse get(@PathVariable String id) {
-        String batchId = io.mohs.rest.error.PayloadValidationException.validating("id",
-                () -> io.mohs.core.GeneratedId.require(id, "batchId"));
+        String batchId = PayloadValidationException.validating(
+                "id",
+                () -> GeneratedId.require(id, "batchId")
+        );
         return mohs.findBatch(batchId)
                 .map(BatchResponse::from)
                 .orElseThrow(() -> new BatchNotFoundException(id));

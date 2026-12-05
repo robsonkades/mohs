@@ -1,14 +1,20 @@
 package io.mohs.engine;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DatabindException;
 import io.mohs.core.NoInput;
 import io.mohs.core.job.JobRef;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InputCodecTest {
-    record BeforeRename(String account, int amount) {}
-    record AfterRename(String account, int amount) {}
+    record BeforeRename(String account, int amount) {
+    }
+
+    record AfterRename(String account, int amount) {
+    }
+
     private final InputCodec codec = InputCodec.JSON;
 
     @Test
@@ -39,8 +45,8 @@ class InputCodecTest {
         var reference = JobRef.of("charge", BeforeRename.class, "charge-input-v1");
         var input = new JobPayload("{\"account\":\"A\",\"amount\":42,\"removed\":true}", reference.inputContract());
         assertThatThrownBy(() -> codec.decode(input, reference))
-                .isInstanceOf(tools.jackson.databind.DatabindException.class);
+                .isInstanceOf(DatabindException.class);
         assertThatThrownBy(() -> codec.requestMapper().readValue(input.json(), reference.payloadType()))
-                .isInstanceOf(tools.jackson.databind.DatabindException.class);
+                .isInstanceOf(DatabindException.class);
     }
 }

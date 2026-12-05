@@ -16,6 +16,7 @@
 package io.mohs.engine;
 
 import java.util.Optional;
+
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.JobOptions;
@@ -23,20 +24,46 @@ import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.Schedule;
 
-/** Construction and policy projection for typed executable definitions. */
+/**
+ * Construction and policy projection for typed executable definitions.
+ */
 public final class JobDefinitions {
-    private JobDefinitions() {}
+    private JobDefinitions() {
+    }
 
-    /** Projects public policy onto the existing scheduling/execution model. */
+    /**
+     * Projects public policy onto the existing scheduling/execution model.
+     *
+     * @param key         technical identity of the new definition
+     * @param options     execution and scheduling policies for the job
+     * @param schedule    schedule that determines when the job is eligible
+     * @param misfire     policy for missed firings
+     * @param startPaused whether a newly registered schedule starts paused
+     * @return definition with the requested executable key, options and schedule
+     */
     public static JobDefinition definition(JobKey key, JobOptions options, Schedule schedule,
             Misfire misfire, boolean startPaused) {
         return JobDefinition.of(key.value(), schedule, options, misfire, startPaused);
     }
 
-    /** Copies the effective definition policy when creating an independently controlled recurrence. */
+    /**
+     * Copies the effective definition policy when creating an independently controlled recurrence.
+     *
+     * @param definition source of the effective job options
+     * @return effective options copied from the supplied definition
+     */
     public static JobOptions options(JobDefinition definition) {
-        return new JobOptions(definition.name(), definition.runner(), definition.window(), definition.rateLimit(),
-                definition.retries(), definition.timeout(), definition.retryPolicy(), definition.maxConcurrentExecutions(),
-                definition.description(), definition.owner());
+        return new JobOptions(
+                definition.name(),
+                definition.runner(),
+                definition.window(),
+                definition.rateLimit(),
+                definition.retries(),
+                definition.timeout(),
+                definition.retryPolicy(),
+                definition.maxConcurrentExecutions(),
+                definition.description(),
+                definition.owner()
+        );
     }
 }

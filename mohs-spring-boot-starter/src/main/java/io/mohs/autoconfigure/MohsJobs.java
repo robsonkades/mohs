@@ -39,7 +39,6 @@ import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.core.schedule.Schedule;
 import io.mohs.engine.JobHandler;
-
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,8 +65,10 @@ final class MohsJobs {
         Objects.requireNonNull(bean, "bean");
         Objects.requireNonNull(method, "method");
         if (method.getReturnType() != void.class) {
-            throw new IllegalStateException(unsupportedSignature(method,
-                    "must return void and complete synchronously; asynchronous results are not awaited"));
+            throw new IllegalStateException(unsupportedSignature(
+                    method,
+                    "must return void and complete synchronously; asynchronous results are not awaited"
+            ));
         }
         method.setAccessible(true);
 
@@ -79,10 +80,14 @@ final class MohsJobs {
             } catch (IllegalArgumentException e) {
                 // A direct IAE from reflection (no InvocationTargetException): the method never ran
                 // at all — a payload of a type the parameter does not accept.
-                throw new IllegalStateException(unsupportedSignature(method,
-                        "cannot receive payload of type " + (payload == null ? "null" : payload.getClass().getName())
-                                + (binding.payloadType() == null ? "" : " — parameter expects " + binding.payloadType().getName())
-                                + " (scheduled with the wrong type, or persisted before a deploy that changed the parameter)"), e);
+                throw new IllegalStateException(
+                        unsupportedSignature(
+                                method,
+                                "cannot receive payload of type " + (payload == null ? "null" : payload.getClass().getName())
+                                        + (binding.payloadType() == null ? "" : " — parameter expects " + binding.payloadType().getName())
+                                        + " (scheduled with the wrong type, or persisted before a deploy that changed the parameter)"
+                        ), e
+                );
             } catch (InvocationTargetException e) {
                 Throwable cause = e.getCause();
                 if (cause instanceof Exception checkedCause) {
@@ -116,8 +121,10 @@ final class MohsJobs {
         static ParameterBinding of(Method method) {
             Parameter[] parameters = method.getParameters();
             if (parameters.length > 2) {
-                throw new IllegalStateException(unsupportedSignature(method,
-                        "supports at most 2 parameters (a payload and/or a JobContext), found " + parameters.length));
+                throw new IllegalStateException(unsupportedSignature(
+                        method,
+                        "supports at most 2 parameters (a payload and/or a JobContext), found " + parameters.length
+                ));
             }
 
             int payloadIndex = -1;
@@ -125,19 +132,27 @@ final class MohsJobs {
             for (int i = 0; i < parameters.length; i++) {
                 if (JobContext.class.isAssignableFrom(parameters[i].getType())) {
                     if (contextIndex != -1) {
-                        throw new IllegalStateException(unsupportedSignature(method, "declares more than one JobContext parameter"));
+                        throw new IllegalStateException(unsupportedSignature(
+                                method,
+                                "declares more than one JobContext parameter"
+                        ));
                     }
                     contextIndex = i;
                 } else {
                     if (payloadIndex != -1) {
-                        throw new IllegalStateException(unsupportedSignature(method, "declares more than one non-JobContext (payload) parameter"));
+                        throw new IllegalStateException(unsupportedSignature(
+                                method,
+                                "declares more than one non-JobContext (payload) parameter"
+                        ));
                     }
                     payloadIndex = i;
                 }
             }
 
-            return new ParameterBinding(payloadIndex, contextIndex, parameters.length,
-                    payloadIndex == -1 ? null : parameters[payloadIndex].getType());
+            return new ParameterBinding(
+                    payloadIndex, contextIndex, parameters.length,
+                    payloadIndex == -1 ? null : parameters[payloadIndex].getType()
+            );
         }
 
         /**
@@ -185,18 +200,22 @@ final class MohsJobs {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(annotation, "annotation");
 
-        Schedule declaredTrigger = triggerOrNull("@MohsJob(id=\"" + annotation.id() + "\")",
-                annotation.cron(), annotation.zone(), annotation.every(), annotation.everyAfterFinish());
+        Schedule declaredTrigger = triggerOrNull(
+                "@MohsJob(id=\"" + annotation.id() + "\")",
+                annotation.cron(), annotation.zone(), annotation.every(), annotation.everyAfterFinish()
+        );
         Schedule schedule = Objects.requireNonNullElse(declaredTrigger, new OnDemandSpec());
         int maxConcurrentExecutions = annotation.maxConcurrentExecutions();
 
-        return new JobDefinition(key, blankToNull(annotation.name()),key, schedule,
+        return new JobDefinition(
+                key, blankToNull(annotation.name()), key, schedule,
                 blankToNull(annotation.runner()), blankToNull(annotation.window()),
                 blankToNull(annotation.rateLimit()), annotation.misfire(),
                 annotation.startPaused(), maxConcurrentExecutions,
                 annotation.retries(), parseDurationOrNull(annotation.timeout()), blankToNull(annotation.retryPolicy()),
                 DefinitionSource.ANNOTATION, key.value(),
-                blankToNull(annotation.description()), blankToNull(annotation.owner()));
+                blankToNull(annotation.description()), blankToNull(annotation.owner())
+        );
     }
 
     /**
@@ -210,7 +229,9 @@ final class MohsJobs {
      * {@code HandlerRegistry} (the test kit) does not come through here, because the validation
      * belongs to the boot scan.
      */
-    static void requireRecurringHandlerAcceptsAutomaticPayload(JobDefinition definition, AdaptedHandler handler, String declaringMethod) {
+    static void requireRecurringHandlerAcceptsAutomaticPayload(JobDefinition definition,
+            AdaptedHandler handler,
+            String declaringMethod) {
         if (definition.schedule() instanceof OnDemandSpec) {
             return;
         }
@@ -230,7 +251,11 @@ final class MohsJobs {
      * {@code label} names the annotation and the id in messages: a boot error that does not say
      * WHERE to fix it teaches nothing.
      */
-    private static @Nullable Schedule triggerOrNull(String label, String cron, String zone, String every, String everyAfterFinish) {
+    private static @Nullable Schedule triggerOrNull(String label,
+            String cron,
+            String zone,
+            String every,
+            String everyAfterFinish) {
         long declaredTriggers = Stream.of(cron, every, everyAfterFinish).filter(Predicate.not(String::isBlank)).count();
         if (declaredTriggers > 1) {
             throw new IllegalStateException(label + " sets more than one trigger — "
@@ -261,18 +286,24 @@ final class MohsJobs {
         try {
             return Duration.parse(value);
         } catch (DateTimeParseException e) {
-            throw new IllegalStateException(label + " has " + attribute + "=\"" + value
-                    + "\" — expected an ISO-8601 duration such as PT5S, PT30M or PT1H30M", e);
+            throw new IllegalStateException(
+                    label + " has " + attribute + "=\"" + value
+                            + "\" — expected an ISO-8601 duration such as PT5S, PT30M or PT1H30M", e
+            );
         }
     }
 
-    /** Same reason as {@link #parseIsoDuration}: without the {@code label}, a mistyped zone brings the boot down without saying WHICH job to fix. */
+    /**
+     * Same reason as {@link #parseIsoDuration}: without the {@code label}, a mistyped zone brings the boot down without saying WHICH job to fix.
+     */
     private static ZoneId parseZone(String label, String zone) {
         try {
             return ZoneId.of(zone);
         } catch (DateTimeException e) {
-            throw new IllegalStateException(label + " has zone=\"" + zone
-                    + "\" — expected an IANA zone id such as America/Sao_Paulo or UTC", e);
+            throw new IllegalStateException(
+                    label + " has zone=\"" + zone
+                            + "\" — expected an IANA zone id such as America/Sao_Paulo or UTC", e
+            );
         }
     }
 
@@ -284,7 +315,9 @@ final class MohsJobs {
         return value.isBlank() ? null : Duration.parse(value);
     }
 
-    /** Only the record components that changed, formatted as "field: old -> new". */
+    /**
+     * Only the record components that changed, formatted as "field: old -> new".
+     */
     static String diff(JobDefinition existing, JobDefinition incoming) {
         Objects.requireNonNull(existing, "existing");
         Objects.requireNonNull(incoming, "incoming");

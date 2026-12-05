@@ -31,8 +31,10 @@ class ExecutionTest {
     void exposesTheCompletedAttemptSeparatelyFromCurrentExecutionState() {
         Instant now = Instant.parse("2026-09-08T12:00:00Z");
         var attempt = new Attempt(3, now.minusSeconds(1), now, ExecutionState.FAILED, "boom");
-        var execution = new Execution(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
-                ExecutionState.RETRY_WAITING, now, null, Optional.of(attempt), "application");
+        var execution = new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
+                ExecutionState.RETRY_WAITING, now, null, Optional.of(attempt), "application"
+        );
         assertThat(execution.lastAttempt()).contains(attempt);
         assertThat(execution.lastAttempt().orElseThrow().number()).isEqualTo(3);
         assertThat(execution.state()).isEqualTo(ExecutionState.RETRY_WAITING);
@@ -41,19 +43,25 @@ class ExecutionTest {
     @Test
     void acceptsNoCompletedAttemptAndRejectsANullOptional() {
         Instant now = Instant.parse("2026-09-08T12:00:00Z");
-        assertThat(Execution.enqueued(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
-                now, "application", Priority.NORMAL).lastAttempt()).isEmpty();
-        assertThatThrownBy(() -> new Execution(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
-                ExecutionState.ENQUEUED, now, null, null, "application"))
+        assertThat(Execution.enqueued(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
+                now, "application", Priority.NORMAL
+        ).lastAttempt()).isEmpty();
+        assertThatThrownBy(() -> new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
+                ExecutionState.ENQUEUED, now, null, null, "application"
+        ))
                 .isInstanceOf(NullPointerException.class).hasMessageContaining("lastAttempt");
     }
 
     @Test
     void rejectsAnUnfinishedLastAttempt() {
         Instant now = Instant.parse("2026-09-08T12:00:00Z");
-        assertThatThrownBy(() -> new Execution(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
+        assertThatThrownBy(() -> new Execution(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"),
                 ExecutionState.RUNNING, now, now,
-                Optional.of(new Attempt(1, now, null, ExecutionState.RUNNING, null)), "application"))
+                Optional.of(new Attempt(1, now, null, ExecutionState.RUNNING, null)), "application"
+        ))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("completed attempt");
     }
 
@@ -61,7 +69,8 @@ class ExecutionTest {
     void rejectsNullActor() {
         assertThatThrownBy(() -> new Execution(
                 ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"), ExecutionState.RUNNING,
-                Instant.now(), null, Optional.empty(), null))
+                Instant.now(), null, Optional.empty(), null
+        ))
                 .isInstanceOf(NullPointerException.class);
     }
 
@@ -69,7 +78,8 @@ class ExecutionTest {
     void rejectsBlankActor() {
         assertThatThrownBy(() -> new Execution(
                 ExecutionId.of("01991337-0000-7000-8000-00000000001c"), JobKey.of("job-1"), ExecutionState.RUNNING,
-                Instant.now(), null, Optional.empty(), " "))
+                Instant.now(), null, Optional.empty(), " "
+        ))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

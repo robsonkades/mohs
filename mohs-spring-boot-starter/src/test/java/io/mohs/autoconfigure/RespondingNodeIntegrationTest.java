@@ -2,12 +2,12 @@ package io.mohs.autoconfigure;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
-
 import javax.sql.DataSource;
 
 import com.jayway.jsonpath.JsonPath;
 import io.mohs.core.Mohs;
 import io.mohs.core.definition.OnDemandJob;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -30,11 +30,15 @@ class RespondingNodeIntegrationTest {
     static class Worker {
         private final boolean fail;
 
-        Worker(@Value("${test.fail}") boolean fail) { this.fail = fail; }
+        Worker(@Value("${test.fail}") boolean fail) {
+            this.fail = fail;
+        }
 
         @OnDemandJob(id = "node-probe", retries = 0)
         void execute() {
-            if (fail) throw new IllegalStateException("first node failure");
+            if (fail) {
+                throw new IllegalStateException("first node failure");
+            }
         }
     }
 
@@ -42,12 +46,16 @@ class RespondingNodeIntegrationTest {
     void retryOnAnotherNodePreservesExecutionIdentityAndAttributesTheNewAttempt() {
         DataSource database = ProgrammaticJobsTest.database();
         var worker = new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
-                        MohsAutoConfiguration.class, MohsRestAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(
+                        WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
+                        MohsAutoConfiguration.class, MohsRestAutoConfiguration.class
+                ))
                 .withUserConfiguration(Worker.class).withBean(DataSource.class, () -> database)
-                .withPropertyValues("mohs.jdbc.dialect=h2", "mohs.api.enabled=true", "mohs.api.base-path=/ops",
+                .withPropertyValues(
+                        "mohs.jdbc.dialect=h2", "mohs.api.enabled=true", "mohs.api.base-path=/ops",
                         "mohs.lifecycle.start-mode=manual", "mohs.runners.io.description=Local IO",
-                        "mohs.engine.poll-interval=20ms", "mohs.engine.max-poll-interval=100ms");
+                        "mohs.engine.poll-interval=20ms", "mohs.engine.max-poll-interval=100ms"
+                );
         var execution = new AtomicReference<String>();
         var firstNode = new AtomicReference<String>();
         worker.withPropertyValues("test.fail=true").run(context -> {
@@ -57,7 +65,8 @@ class RespondingNodeIntegrationTest {
             firstNode.set(mohs.nodeCapacity().nodeId());
             mvc.perform(get("/ops/runners/capacity")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.nodeId").value(firstNode.get()))
-                    .andExpect(jsonPath("$.runners[?(@.name == 'io')].description").value(org.hamcrest.Matchers.contains("Local IO")));
+                    .andExpect(jsonPath("$.runners[?(@.name == 'io')].description").value(Matchers.contains(
+                            "Local IO")));
             String body = mvc.perform(post("/ops/jobs/node-probe/schedule").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"payload\":{}}")).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
             execution.set(JsonPath.read(body, "$.executionId"));

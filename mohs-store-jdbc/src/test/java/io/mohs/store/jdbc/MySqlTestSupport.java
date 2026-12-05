@@ -15,11 +15,12 @@
  */
 package io.mohs.store.jdbc;
 
+import java.util.List;
 import javax.sql.DataSource;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
-
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.mysql.MySQLContainer;
@@ -79,18 +80,22 @@ final class MySqlTestSupport {
         return dataSource;
     }
 
-    /** Clears every table — the schema was applied once, when the container started. */
+    /**
+     * Clears every table — the schema was applied once, when the container started.
+     */
     static DataSource freshSchema() {
         DataSource dataSource = dataSource();
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         // This is the disposable test database. InnoDB RESTRICT also prevents deleting a self-reference.
         // Disable checks only on this cleanup connection and restore them before returning it.
-        jdbcTemplate.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
             try (var statement = connection.createStatement()) {
                 statement.execute("SET FOREIGN_KEY_CHECKS = 0");
                 try {
-                    for (String table : java.util.List.of("mohs_work", "mohs_execution", "mohs_idempotency",
-                            "mohs_batches", "mohs_rate_limits", "mohs_nodes", "mohs_job_definitions")) {
+                    for (String table : List.of(
+                            "mohs_work", "mohs_execution", "mohs_idempotency",
+                            "mohs_batches", "mohs_rate_limits", "mohs_nodes", "mohs_job_definitions"
+                    )) {
                         statement.executeUpdate("DELETE FROM " + table);
                     }
                 } finally {

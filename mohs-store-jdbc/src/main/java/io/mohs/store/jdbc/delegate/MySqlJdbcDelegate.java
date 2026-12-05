@@ -21,7 +21,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**

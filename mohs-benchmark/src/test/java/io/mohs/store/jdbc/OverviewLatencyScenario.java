@@ -22,15 +22,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-
 import tools.jackson.databind.json.JsonMapper;
-
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
 
@@ -113,31 +110,39 @@ class OverviewLatencyScenario {
         report(jdbc, activeNanos, throughputNanos, backlogSeen);
 
         assertThat(Duration.ofNanos(combinedP99(activeNanos, throughputNanos)))
-                .as("GET /overview p99 must stay under %d ms with %,d history rows and a %,d backlog — "
-                        + "it is the dashboard's polling anchor and the contract calls it cheap by construction",
-                        TARGET_P99.toMillis(), HISTORY_ROWS, BACKLOG_ROWS)
+                .as(
+                        "GET /overview p99 must stay under %d ms with %,d history rows and a %,d backlog — "
+                                + "it is the dashboard's polling anchor and the contract calls it cheap by construction",
+                        TARGET_P99.toMillis(), HISTORY_ROWS, BACKLOG_ROWS
+                )
                 .isLessThan(TARGET_P99);
     }
 
-    /** History seeded in bulk via {@code generate_series}: 2M rows one at a time through the store would take longer than the measurement. */
+    /**
+     * History seeded in bulk via {@code generate_series}: 2M rows one at a time through the store would take longer than the measurement.
+     */
     private static void seedHistory(JdbcTemplate jdbc) {
-        jdbc.update("""
-                INSERT INTO mohs_execution (execution_id, job_key, scheduled_at, created_at, finished_at, state, actor, payload, input_contract)
-                SELECT 'hist-' || g, 'seed-job',
-                       now() - (g || ' seconds')::interval,
-                       now() - (g || ' seconds')::interval,
-                       now() - (g || ' seconds')::interval,
-                       CASE WHEN g % 7 = 0 THEN 'FAILED' ELSE 'SUCCEEDED' END, 'benchmark', '{}', 'java.util.Map'
-                  FROM generate_series(1, ?) g
-                """, HISTORY_ROWS);
+        jdbc.update(
+                """
+                        INSERT INTO mohs_execution (execution_id, job_key, scheduled_at, created_at, finished_at, state, actor, payload, input_contract)
+                        SELECT 'hist-' || g, 'seed-job',
+                               now() - (g || ' seconds')::interval,
+                               now() - (g || ' seconds')::interval,
+                               now() - (g || ' seconds')::interval,
+                               CASE WHEN g % 7 = 0 THEN 'FAILED' ELSE 'SUCCEEDED' END, 'benchmark', '{}', 'java.util.Map'
+                          FROM generate_series(1, ?) g
+                        """, HISTORY_ROWS
+        );
     }
 
     private static void seedBacklog(JdbcTemplate jdbc) {
-        jdbc.update("""
-                INSERT INTO mohs_work (work_state, execution_id, job_key, shard, priority, attempt, visible_at)
-                SELECT 'READY', 'ready-' || g, 'seed-job', g % 64, 20, 1, now()
-                  FROM generate_series(1, ?) g
-                """, BACKLOG_ROWS);
+        jdbc.update(
+                """
+                        INSERT INTO mohs_work (work_state, execution_id, job_key, shard, priority, attempt, visible_at)
+                        SELECT 'READY', 'ready-' || g, 'seed-job', g % 64, 20, 1, now()
+                          FROM generate_series(1, ?) g
+                        """, BACKLOG_ROWS
+        );
     }
 
     /**
@@ -155,26 +160,34 @@ class OverviewLatencyScenario {
     }
 
     private static void report(JdbcTemplate jdbc, List<Long> active, List<Long> throughput, long backlogSeen) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === S5 — GET /overview under history pressure ===
-                seeded               : %,d execution rows · %,d ready rows (backlog seen: %,d)
-                countActiveByState   : p50 %.1f ms · worst %.1f ms   <- scales with the BACKLOG
-                countTerminalOutcomes: p50 %.1f ms · worst %.1f ms   <- should scale with the WINDOW, not the history
-                worst combined       : %.1f ms (target < %d ms)
-                """, HISTORY_ROWS, BACKLOG_ROWS, backlogSeen,
+                        === S5 — GET /overview under history pressure ===
+                        seeded               : %,d execution rows · %,d ready rows (backlog seen: %,d)
+                        countActiveByState   : p50 %.1f ms · worst %.1f ms   <- scales with the BACKLOG
+                        countTerminalOutcomes: p50 %.1f ms · worst %.1f ms   <- should scale with the WINDOW, not the history
+                        worst combined       : %.1f ms (target < %d ms)
+                        """, HISTORY_ROWS, BACKLOG_ROWS, backlogSeen,
                 millis(percentile(active, 0.5)), millis(percentile(active, 0.99)),
                 millis(percentile(throughput, 0.5)), millis(percentile(throughput, 0.99)),
-                millis(combinedP99(active, throughput)), TARGET_P99.toMillis());
+                millis(combinedP99(active, throughput)), TARGET_P99.toMillis()
+        );
 
         // The plan is the evidence that survives the bench's size: an index scan touching only the
         // window says cost does not track the archive; the millisecond figure does not
-        explain(jdbc, "throughput query (the one that must ignore the history)", """
-                SELECT state, COUNT(*) FROM mohs_execution
-                 WHERE finished_at >= now() - interval '%d seconds' AND state IN ('SUCCEEDED','FAILED')
-                 GROUP BY state
-                """.formatted(WINDOW.toSeconds()));
-        explain(jdbc, "backlog count (the one that scales with the queue)", "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'");
+        explain(
+                jdbc, "throughput query (the one that must ignore the history)", """
+                        SELECT state, COUNT(*) FROM mohs_execution
+                         WHERE finished_at >= now() - interval '%d seconds' AND state IN ('SUCCEEDED','FAILED')
+                         GROUP BY state
+                        """.formatted(WINDOW.toSeconds())
+        );
+        explain(
+                jdbc,
+                "backlog count (the one that scales with the queue)",
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'"
+        );
     }
 
     private static double millis(long nanos) {

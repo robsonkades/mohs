@@ -17,6 +17,7 @@ package io.mohs.store.jdbc.delegate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collection;
@@ -25,7 +26,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-
 import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
@@ -61,7 +61,9 @@ public final class PostgresJdbcDelegate implements JdbcDelegate {
     public PostgresJdbcDelegate() {
     }
 
-    /** {@code TIMESTAMPTZ}: the server answers with a zone, so the offset is exact without asking for UTC. */
+    /**
+     * {@code TIMESTAMPTZ}: the server answers with a zone, so the offset is exact without asking for UTC.
+     */
     @Override
     public String nowQuery() {
         return "SELECT clock_timestamp()";
@@ -85,10 +87,10 @@ public final class PostgresJdbcDelegate implements JdbcDelegate {
     }
 
     /**
- * One guarded READY-to-LEASED update over picked work. Selection order is restored explicitly
- * in the returned result. Session and job admission locks belong to the caller's transaction.
- * Claim eligibility and the fresh persisted grant observation use separate parameters.
- */
+     * One guarded READY-to-LEASED update over picked work. Selection order is restored explicitly
+     * in the returned result. Session and job admission locks belong to the caller's transaction.
+     * Claim eligibility and the fresh persisted grant observation use separate parameters.
+     */
     public static final String CLAIM_READY = """
             WITH picked AS (
                 SELECT execution_id, job_key, attempt, priority, visible_at
@@ -108,12 +110,18 @@ public final class PostgresJdbcDelegate implements JdbcDelegate {
             """;
 
     @Override
-    public List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate, int shard, String nodeId, String claimToken,
-            int limit, Collection<String> executionIds, Instant now, Instant grantedAt) {
+    public List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate,
+            int shard,
+            String nodeId,
+            String claimToken,
+            int limit,
+            Collection<String> executionIds,
+            Instant now,
+            Instant grantedAt) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("shard", shard)
                 .addValue("now", splitTimestamp(now))
-                .addValue("limit", (long) limit, java.sql.Types.BIGINT).addValue("ids", executionIds)
+                .addValue("limit", (long) limit, Types.BIGINT).addValue("ids", executionIds)
                 .addValue("nodeId", nodeId)
                 .addValue("claimToken", claimToken).addValue("grantedAt", splitTimestamp(grantedAt));
         return jdbcTemplate.query(CLAIM_READY, params, ClaimedReady::fromReadyRow);

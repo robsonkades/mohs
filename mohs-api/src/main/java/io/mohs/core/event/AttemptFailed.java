@@ -28,10 +28,11 @@ import io.mohs.core.job.JobKey;
  * @param attempt     the one-based attempt number
  * @param error       the failure that ended the attempt
  */
-public record AttemptFailed(ExecutionId executionId, JobKey jobKey, int attempt, Throwable error) implements ExecutionEvent {
+public record AttemptFailed(ExecutionId executionId, JobKey jobKey, int attempt,
+                            Throwable error) implements ExecutionEvent {
 
     /**
-     * Creates a {@code AttemptFailed} with the supplied values.
+     * Requires the failed attempt's one-based number and the error that ended it.
      *
      * @param executionId the identity of the execution
      * @param jobKey      the stable identity of the job

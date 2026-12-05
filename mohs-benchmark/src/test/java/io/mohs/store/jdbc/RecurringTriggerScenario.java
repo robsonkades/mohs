@@ -21,11 +21,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.EngineSettings;
 
@@ -63,7 +61,9 @@ class RecurringTriggerScenario {
     private static final Duration RUN = Duration.ofSeconds(20);
     private static final Duration PAUSED = Duration.ofSeconds(6);
     private static final int NODES = 3;
-    /** How many occurrences are expected after the resume, on top of the reproduced paused window. */
+    /**
+     * How many occurrences are expected after the resume, on top of the reproduced paused window.
+     */
     private static final int RESUME_OBSERVATION_TICKS = 4;
 
     @Test
@@ -76,8 +76,10 @@ class RecurringTriggerScenario {
             for (int i = 0; i < NODES; i++) {
                 cluster.addNode(settings(), List.of());
             }
-            cluster.registerEverywhere(JOB, (_, _) -> {
-            });
+            cluster.registerEverywhere(
+                    JOB, (_, _) -> {
+                    }
+            );
             cluster.startAll();
 
             Thread.sleep(RUN.toMillis());
@@ -113,53 +115,91 @@ class RecurringTriggerScenario {
             // and asserting only "> 0" would let a resume that silently lost the window pass
             long expectedBurst = PAUSED.plus(EVERY.multipliedBy(RESUME_OBSERVATION_TICKS)).dividedBy(EVERY);
             assertThat(afterResume - afterPause)
-                    .as("resume must bring the job back AND replay the paused window (%d occurrences within the "
-                            + "misfire threshold)", expectedBurst)
+                    .as(
+                            "resume must bring the job back AND replay the paused window (%d occurrences within the "
+                                    + "misfire threshold)", expectedBurst
+                    )
                     .isGreaterThanOrEqualTo((int) expectedBurst - 2);
         }
     }
 
-    /** Two executions for the SAME {@code scheduled_at} is the exact signature of double materialisation. */
+    /**
+     * Two executions for the SAME {@code scheduled_at} is the exact signature of double materialisation.
+     */
     private static List<Map<String, Object>> duplicateOccurrences(ScenarioCluster cluster) {
-        return cluster.jdbc().queryForList("""
-                SELECT scheduled_at, count(*) AS total
-                  FROM mohs_execution
-                 WHERE job_key = ?
-                 GROUP BY scheduled_at
-                HAVING count(*) > 1
-                """, JOB);
+        return cluster.jdbc().queryForList(
+                """
+                        SELECT scheduled_at, count(*) AS total
+                          FROM mohs_execution
+                         WHERE job_key = ?
+                         GROUP BY scheduled_at
+                        HAVING count(*) > 1
+                        """, JOB
+        );
     }
 
-    /** {@code started_at − scheduled_at} in milliseconds: the recurring trigger's real delay. */
+    /**
+     * {@code started_at − scheduled_at} in milliseconds: the recurring trigger's real delay.
+     */
     private static Map<String, Object> lateness(ScenarioCluster cluster) {
-        return cluster.jdbc().queryForMap("""
-                SELECT round(avg(delay_ms))                                            AS avg_ms,
-                       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY delay_ms))    AS p50_ms,
-                       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY delay_ms))   AS p95_ms,
-                       round(max(delay_ms))                                            AS max_ms
-                  FROM (SELECT EXTRACT(EPOCH FROM (e.last_attempt_started_at - e.scheduled_at)) * 1000 AS delay_ms
-                          FROM mohs_execution e
-                         WHERE e.job_key = ? AND e.last_attempt_number = 1) delays
-                """, JOB);
+        return cluster.jdbc().queryForMap(
+                """
+                        SELECT round(avg(delay_ms))                                            AS avg_ms,
+                               round(percentile_cont(0.5) WITHIN GROUP (ORDER BY delay_ms))    AS p50_ms,
+                               round(percentile_cont(0.95) WITHIN GROUP (ORDER BY delay_ms))   AS p95_ms,
+                               round(max(delay_ms))                                            AS max_ms
+                          FROM (SELECT EXTRACT(EPOCH FROM (e.last_attempt_started_at - e.scheduled_at)) * 1000 AS delay_ms
+                                  FROM mohs_execution e
+                                 WHERE e.job_key = ? AND e.last_attempt_number = 1) delays
+                        """, JOB
+        );
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25),Duration.ofMillis(200),32,16,1,Duration.ofSeconds(15),null,Duration.ofSeconds(60),Duration.ZERO,Duration.ZERO);
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                32,
+                16,
+                1,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(int fired, long expected, List<Map<String, Object>> duplicates,
             Map<String, Object> lateness, int atPause, int afterPause, int afterResume) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === Recurring trigger — %s job, %d nodes ===
-                fired in %s          : %d (expected ~%d)
-                duplicate occurrences: %d %s
-                dispatch lateness    : avg %s ms · p50 %s ms · p95 %s ms · max %s ms
-                paused at            : %d executions
-                after %s paused      : %d (delta %d — must be 0)
-                after resume         : %d (delta %d — must be > 0)
-                """, EVERY, NODES, RUN, fired, expected, duplicates.size(), duplicates.isEmpty() ? "" : duplicates,
-                lateness.get("avg_ms"), lateness.get("p50_ms"), lateness.get("p95_ms"), lateness.get("max_ms"),
-                atPause, PAUSED, afterPause, afterPause - atPause, afterResume, afterResume - afterPause);
+                        === Recurring trigger — %s job, %d nodes ===
+                        fired in %s          : %d (expected ~%d)
+                        duplicate occurrences: %d %s
+                        dispatch lateness    : avg %s ms · p50 %s ms · p95 %s ms · max %s ms
+                        paused at            : %d executions
+                        after %s paused      : %d (delta %d — must be 0)
+                        after resume         : %d (delta %d — must be > 0)
+                        """,
+                EVERY,
+                NODES,
+                RUN,
+                fired,
+                expected,
+                duplicates.size(),
+                duplicates.isEmpty() ? "" : duplicates,
+                lateness.get("avg_ms"),
+                lateness.get("p50_ms"),
+                lateness.get("p95_ms"),
+                lateness.get("max_ms"),
+                atPause,
+                PAUSED,
+                afterPause,
+                afterPause - atPause,
+                afterResume,
+                afterResume - afterPause
+        );
     }
 }

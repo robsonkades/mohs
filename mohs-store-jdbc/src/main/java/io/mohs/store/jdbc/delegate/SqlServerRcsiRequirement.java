@@ -19,7 +19,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
 import javax.sql.DataSource;
 
 /**
@@ -51,16 +50,16 @@ public final class SqlServerRcsiRequirement {
      *
      * @param dataSource the configured database connection source
      * @throws IllegalStateException when the setting is OFF — the message carries the exact
-     *         {@code ALTER DATABASE} to run — or when the database could not be inspected at all,
-     *         with the {@link SQLException} as the cause
+     *                               {@code ALTER DATABASE} to run — or when the database could not be inspected at all,
+     *                               with the {@link SQLException} as the cause
      */
     public static void verify(DataSource dataSource) {
         String database;
         boolean enabled;
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(
-                        "SELECT DB_NAME(), is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()");
-                ResultSet resultSet = statement.executeQuery()) {
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT DB_NAME(), is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()");
+             ResultSet resultSet = statement.executeQuery()) {
             if (!resultSet.next()) {
                 throw new IllegalStateException(
                         "mohs.jdbc.dialect=sqlserver: could not inspect READ_COMMITTED_SNAPSHOT — sys.databases "
@@ -74,7 +73,8 @@ public final class SqlServerRcsiRequirement {
                     "mohs.jdbc.dialect=sqlserver: could not inspect READ_COMMITTED_SNAPSHOT on the target "
                             + "database. The dialect requires the setting and will not start without confirming it "
                             + "— see the cause for what failed.",
-                    e);
+                    e
+            );
         }
         if (!enabled) {
             throw new IllegalStateException(

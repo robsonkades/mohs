@@ -78,10 +78,13 @@ class SqlServerUnicodeScanTest {
             String sql = Files.readString(file);
             Matcher matcher = NON_UNICODE_TEXT_COLUMN.matcher(sql);
             assertThat(matcher.find())
-                    .as("%s declares a text column as VARCHAR — on SQL Server that is not Unicode:"
-                            + " payload/error in other alphabets are silently truncated to '?',"
-                            + " two distinct idempotency_key values collapse into one, and the driver's"
-                            + " nvarchar parameter starts converting the column (goodbye seek). Use NVARCHAR.", file)
+                    .as(
+                            "%s declares a text column as VARCHAR — on SQL Server that is not Unicode:"
+                                    + " payload/error in other alphabets are silently truncated to '?',"
+                                    + " two distinct idempotency_key values collapse into one, and the driver's"
+                                    + " nvarchar parameter starts converting the column (goodbye seek). Use NVARCHAR.",
+                            file
+                    )
                     .isFalse();
         }
     }

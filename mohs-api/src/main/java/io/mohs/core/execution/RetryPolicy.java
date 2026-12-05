@@ -83,7 +83,7 @@ public interface RetryPolicy {
     record Failure(JobKey jobKey, int failedAttempt, int retries, @Nullable Throwable error) {
 
         /**
-         * Creates a {@code Failure} with the supplied values.
+         * Requires a one-based failed attempt number and a nonnegative retry budget.
          *
          * @param jobKey        the job whose execution failed
          * @param failedAttempt which attempt just failed, 1-based

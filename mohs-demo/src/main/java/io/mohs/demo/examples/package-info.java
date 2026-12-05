@@ -62,8 +62,8 @@
  * exceptions marked in the snippet itself: {@code jdbc.dialect} has no default and is mandatory,
  * and the {@code runners}/{@code rate-limits} entries at the end are illustrative — nothing named
  * {@code reports} or {@code smtp} exists until you declare it.
- *
- * {@snippet lang="yaml" :
+ * <p>
+ * {@snippet lang = "yaml":
  * mohs:
  *   enabled: true                      # false removes the whole auto-configuration
  *   jdbc:

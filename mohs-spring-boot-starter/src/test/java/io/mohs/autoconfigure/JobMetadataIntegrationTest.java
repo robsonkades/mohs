@@ -3,6 +3,7 @@ package io.mohs.autoconfigure;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
+
 import io.mohs.core.Mohs;
 import io.mohs.core.NoInput;
 import io.mohs.core.definition.JobOptions;
@@ -22,42 +23,58 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** Real declaration, JDBC, REST and worker paths; no mocked Mohs facade. */
+/**
+ * Real declaration, JDBC, REST and worker paths; no mocked Mohs facade.
+ */
 class JobMetadataIntegrationTest {
     private static final JobRef<NoInput> JOB = JobRef.of("metadata-handler", NoInput.class);
     private static final AtomicInteger CALLS = new AtomicInteger();
 
     @Configuration(proxyBeanMethods = false)
     static class Jobs {
-        @Bean JobRegistration<NoInput> registration() {
+        @Bean
+        JobRegistration<NoInput> registration() {
             return JobRegistration.of(JOB, (_, _) -> CALLS.incrementAndGet()).withOptions(JobOptions.defaults()
                     .withDescription("Conciliação de pagamentos").withOwner("Operações"));
         }
+
         @MohsJob(id = "general", description = "Geral", owner = "Plataforma")
-        void general() {}
+        void general() {
+        }
+
         @OnDemandJob(id = "on-demand", description = "Sob demanda", owner = "Financeiro")
-        void onDemand() {}
+        void onDemand() {
+        }
+
         @RecurringJob(id = "recurring", every = "PT1H", description = "Recorrente", owner = "Comércio")
-        void recurring() {}
+        void recurring() {
+        }
+
         @OnDemandJob("legacy")
-        void legacy() {}
+        void legacy() {
+        }
     }
 
     @Test
     void metadataReachesRestAndSurvivesRestartAndManualExecutionOfPausedJob() {
         DataSource database = ProgrammaticJobsTest.database();
         var runner = new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
-                        MohsAutoConfiguration.class, MohsRestAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(
+                        WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
+                        MohsAutoConfiguration.class, MohsRestAutoConfiguration.class
+                ))
                 .withUserConfiguration(Jobs.class).withBean(DataSource.class, () -> database)
-                .withPropertyValues("mohs.jdbc.dialect=h2", "mohs.lifecycle.start-mode=manual",
+                .withPropertyValues(
+                        "mohs.jdbc.dialect=h2", "mohs.lifecycle.start-mode=manual",
                         "mohs.api.enabled=true", "mohs.api.base-path=/ops/scheduler",
-                        "mohs.engine.poll-interval=20ms", "mohs.engine.max-poll-interval=100ms");
+                        "mohs.engine.poll-interval=20ms", "mohs.engine.max-poll-interval=100ms"
+                );
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             var mohs = context.getBean(Mohs.class);

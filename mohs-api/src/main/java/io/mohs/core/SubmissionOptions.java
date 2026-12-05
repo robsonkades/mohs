@@ -41,7 +41,9 @@ public record SubmissionOptions(Priority priority, String actor, @Nullable Strin
         if (actor.isBlank() || actor.length() > 255) {
             throw new IllegalArgumentException("actor must be nonblank and at most 255 characters");
         }
-        if (idempotencyKey != null) TechnicalKey.require(idempotencyKey, "idempotencyKey");
+        if (idempotencyKey != null) {
+            TechnicalKey.require(idempotencyKey, "idempotencyKey");
+        }
     }
 
     /**

@@ -33,14 +33,14 @@ import java.util.Objects;
 public record NodeSnapshot(String nodeId, EngineState state, Instant lastHeartbeatAt) {
 
     /**
-     * Creates a {@code NodeSnapshot} with the supplied values.
+     * Validates the node's canonical identifier and requires a heartbeat timestamp.
      *
      * @param nodeId          the identity of the engine node
      * @param state           the current lifecycle state
      * @param lastHeartbeatAt the instant of the last recorded heartbeat
      */
     public NodeSnapshot {
-        io.mohs.core.GeneratedId.require(nodeId, "nodeId");
+        GeneratedId.require(nodeId, "nodeId");
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(lastHeartbeatAt, "lastHeartbeatAt");
     }

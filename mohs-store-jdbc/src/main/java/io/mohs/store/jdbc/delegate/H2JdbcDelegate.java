@@ -22,7 +22,6 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
@@ -56,7 +55,9 @@ public final class H2JdbcDelegate implements JdbcDelegate {
     public H2JdbcDelegate() {
     }
 
-    /** H2 answers {@code CURRENT_TIMESTAMP} with a zone, so the offset is exact without asking for UTC. */
+    /**
+     * H2 answers {@code CURRENT_TIMESTAMP} with a zone, so the offset is exact without asking for UTC.
+     */
     @Override
     public String nowQuery() {
         return "SELECT mohs_clock_now()";

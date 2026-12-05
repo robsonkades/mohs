@@ -36,7 +36,7 @@ public record Started(ExecutionId executionId, JobKey jobKey, int attempt, Insta
         implements ExecutionEvent {
 
     /**
-     * Creates a {@code Started} with the supplied values.
+     * Attaches the observed start time to the one-based attempt that entered the handler chain.
      *
      * @param executionId the identity of the execution
      * @param jobKey      the stable identity of the job

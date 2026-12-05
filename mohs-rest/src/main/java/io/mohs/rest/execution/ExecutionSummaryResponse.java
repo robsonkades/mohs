@@ -19,7 +19,6 @@ import java.time.Instant;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionContext;
 import io.mohs.core.execution.AttemptStart;
@@ -33,12 +32,14 @@ import io.mohs.core.execution.ExecutionState;
  * <p>What the list stops carrying is not only volume: an attempt's {@code error} is arbitrarily
  * long text that used to travel on every page and on every tick of the dashboard's stream.
  *
- * @param executionId the identity of the execution
- * @param jobKey the stable identity of the job
- * @param state the current derived execution state
- * @param scheduledAt the intended firing instant
- * @param firedAt the current claim acquisition instant, not handler start
- * @param actor the identity attributed to the operation
+ * @param executionId        the identity of the execution
+ * @param jobKey             the stable identity of the job
+ * @param state              the current derived execution state
+ * @param scheduledAt        the intended firing instant
+ * @param firedAt            the current claim acquisition instant, not handler start
+ * @param actor              the identity attributed to the operation
+ * @param lastStartedAttempt most recent recorded admission, or null if unavailable
+ * @param context            execution context, or null when unavailable
  */
 public record ExecutionSummaryResponse(
         String executionId,
@@ -50,25 +51,46 @@ public record ExecutionSummaryResponse(
         @Nullable AttemptStart lastStartedAttempt,
         @Nullable ExecutionContext context) {
 
+    /**
+     * Builds a summary with the latest admission and no extended context.
+     *
+     * @param executionId        identifier of the execution
+     * @param jobKey             the stable identity of the job
+     * @param state              the current derived execution state
+     * @param scheduledAt        the intended firing instant
+     * @param firedAt            the current claim acquisition instant, not handler start
+     * @param actor              the identity attributed to the operation
+     * @param lastStartedAttempt most recent recorded admission, or null if unavailable
+     */
     public ExecutionSummaryResponse(String executionId, String jobKey, ExecutionState state, Instant scheduledAt,
             @Nullable Instant firedAt, String actor, @Nullable AttemptStart lastStartedAttempt) {
         this(executionId, jobKey, state, scheduledAt, firedAt, actor, lastStartedAttempt, null);
     }
 
+    /**
+     * Builds a summary without recorded admission or extended context.
+     *
+     * @param executionId identifier of the execution
+     * @param jobKey      the stable identity of the job
+     * @param state       the current derived execution state
+     * @param scheduledAt the intended firing instant
+     * @param firedAt     the current claim acquisition instant, not handler start
+     * @param actor       the identity attributed to the operation
+     */
     public ExecutionSummaryResponse(String executionId, String jobKey, ExecutionState state, Instant scheduledAt,
             @Nullable Instant firedAt, String actor) {
         this(executionId, jobKey, state, scheduledAt, firedAt, actor, null);
     }
 
     /**
-     * Creates a {@code ExecutionSummaryResponse} with the supplied values.
+     * Retains the scheduled time even when the execution has yet to acquire a claim.
      *
      * @param executionId the identity of the execution
-     * @param jobKey the stable identity of the job
-     * @param state the current derived execution state
+     * @param jobKey      the stable identity of the job
+     * @param state       the current derived execution state
      * @param scheduledAt the intended firing instant
-     * @param firedAt the current claim acquisition instant, not handler start
-     * @param actor the identity attributed to the operation
+     * @param firedAt     the current claim acquisition instant, not handler start
+     * @param actor       the identity attributed to the operation
      */
     public ExecutionSummaryResponse {
         Objects.requireNonNull(executionId, "executionId");
@@ -91,6 +113,7 @@ public record ExecutionSummaryResponse(
                 execution.state(),
                 execution.scheduledAt(),
                 execution.firedAt(),
-                execution.actor(), execution.lastStartedAttempt(), execution.context());
+                execution.actor(), execution.lastStartedAttempt(), execution.context()
+        );
     }
 }

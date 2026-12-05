@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +19,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.JobOptions;
 import io.mohs.core.job.JobKey;
@@ -34,7 +32,9 @@ import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Locking decisions must use current rows even when the host already established an older RR snapshot. */
+/**
+ * Locking decisions must use current rows even when the host already established an older RR snapshot.
+ */
 @Tag("docker")
 class JdbcJobSnapshotMySqlTest {
     private static final Instant NOW = Instant.parse("2026-09-19T12:00:00Z");
@@ -63,8 +63,11 @@ class JdbcJobSnapshotMySqlTest {
             assertThat(jobs.find(KEY).orElseThrow().definition().schedule()).isEqualTo(ORIGINAL);
             independently(() -> assertThat(jobs.reschedule(KEY, CHANGED)).isTrue());
 
-            if (bound) jobs.upsertBound(definition(), new JobBinding(KEY, KEY, null));
-            else jobs.upsert(definition());
+            if (bound) {
+                jobs.upsertBound(definition(), new JobBinding(KEY, KEY, null));
+            } else {
+                jobs.upsert(definition());
+            }
 
             var updated = jobs.find(KEY).orElseThrow();
             assertThat(updated.definition().schedule()).isEqualTo(ORIGINAL);

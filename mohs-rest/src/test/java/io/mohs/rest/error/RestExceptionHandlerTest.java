@@ -18,6 +18,7 @@ package io.mohs.rest.error;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
@@ -27,12 +28,11 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.ServletWebRequest;
-
 import tools.jackson.databind.exc.ValueInstantiationException;
 import tools.jackson.databind.json.JsonMapper;
-
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
+import io.mohs.rest.RequestIdentifiers;
 import io.mohs.rest.ratelimit.RateLimitPatchRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,7 +66,8 @@ class RestExceptionHandlerTest {
 
     @Test
     void executionNotFoundBecomes404() {
-        ExecutionNotFoundException ex = new ExecutionNotFoundException(ExecutionId.of("01991337-0000-7000-8000-00000000001c"));
+        ExecutionNotFoundException ex = new ExecutionNotFoundException(ExecutionId.of(
+                "01991337-0000-7000-8000-00000000001c"));
 
         ProblemDetail problem = handler.handleExecutionNotFound(ex);
 
@@ -81,21 +82,24 @@ class RestExceptionHandlerTest {
                 .doesNotContain(supplied).hasSizeLessThan(300);
         assertThat(handler.handleBatchNotFound(new BatchNotFoundException(supplied)).getDetail())
                 .doesNotContain(supplied).hasSizeLessThan(300);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> io.mohs.rest.RequestIdentifiers.executionId(supplied))
-                .isInstanceOf(io.mohs.rest.error.PayloadValidationException.class)
+        Assertions.assertThatThrownBy(() -> RequestIdentifiers.executionId(supplied))
+                .isInstanceOf(PayloadValidationException.class)
                 .hasMessageNotContaining(supplied);
     }
 
     @Test
     void aConversionCauseIsNotMistakenForAPublicDomainValidationMessage() {
-        var request = new org.springframework.web.context.request.ServletWebRequest(
-                new org.springframework.mock.web.MockHttpServletRequest());
-        var failure = new org.springframework.http.converter.HttpMessageNotReadableException(
+        var request = new ServletWebRequest(
+                new MockHttpServletRequest());
+        var failure = new HttpMessageNotReadableException(
                 "conversion failed", new IllegalArgumentException("host.SecretPayload: private-request-value"),
-                new org.springframework.mock.http.MockHttpInputMessage(new byte[0]));
+                new MockHttpInputMessage(new byte[0])
+        );
 
-        var response = handler.handleHttpMessageNotReadable(failure, new org.springframework.http.HttpHeaders(),
-                HttpStatus.BAD_REQUEST, request);
+        var response = handler.handleHttpMessageNotReadable(
+                failure, new HttpHeaders(),
+                HttpStatus.BAD_REQUEST, request
+        );
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(((ProblemDetail) response.getBody()).getDetail())
@@ -134,11 +138,15 @@ class RestExceptionHandlerTest {
         assertThat(problem.getDetail()).isEqualTo("Failed to read request");
     }
 
-    /** The HTTP wrapper is depth 1; Jackson's constructor exception is exactly at the requested depth. */
+    /**
+     * The HTTP wrapper is depth 1; Jackson's constructor exception is exactly at the requested depth.
+     */
     private static HttpMessageNotReadableException validationAtDepth(int depth) {
-        Throwable cause = ValueInstantiationException.from(null, "internal constructor diagnostics",
+        Throwable cause = ValueInstantiationException.from(
+                null, "internal constructor diagnostics",
                 JsonMapper.builder().build().getTypeFactory().constructType(RateLimitPatchRequest.class),
-                new IllegalArgumentException("max must be at least 1"));
+                new IllegalArgumentException("max must be at least 1")
+        );
         for (int i = 2; i < depth; i++) {
             cause = new IllegalStateException("wrapper", cause);
         }
@@ -150,8 +158,10 @@ class RestExceptionHandlerTest {
     }
 
     private ProblemDetail unreadableProblem(HttpMessageNotReadableException failure) {
-        var response = handler.handleHttpMessageNotReadable(failure, new HttpHeaders(), HttpStatus.BAD_REQUEST,
-                new ServletWebRequest(new MockHttpServletRequest()));
+        var response = handler.handleHttpMessageNotReadable(
+                failure, new HttpHeaders(), HttpStatus.BAD_REQUEST,
+                new ServletWebRequest(new MockHttpServletRequest())
+        );
         return (ProblemDetail) response.getBody();
     }
 
@@ -175,7 +185,9 @@ class RestExceptionHandlerTest {
         assertThat(problem.getDetail()).contains("255");
     }
 
-    /** MohsRestAutoConfiguration's rationale: a v1 contract without an implementation is an honest 501, never a 500 "unexpected". */
+    /**
+     * MohsRestAutoConfiguration's rationale: a v1 contract without an implementation is an honest 501, never a 500 "unexpected".
+     */
     @Test
     void unsupportedOperationBecomes501() {
         ProblemDetail problem = handler.handleNotImplemented(new UnsupportedOperationException("not implemented yet"));
@@ -184,7 +196,9 @@ class RestExceptionHandlerTest {
         assertThat(problem.getTitle()).isEqualTo("Not implemented");
     }
 
-    /** The message of a contention failure is the driver's, and a driver names the statement — the 503 must not carry it to the client. */
+    /**
+     * The message of a contention failure is the driver's, and a driver names the statement — the 503 must not carry it to the client.
+     */
     @Test
     void rowContentionBecomes503WithoutLeakingTheQuery() {
         QueryTimeoutException ex = new QueryTimeoutException("lock wait on SELECT ... FROM mohs_rate_limits FOR UPDATE");

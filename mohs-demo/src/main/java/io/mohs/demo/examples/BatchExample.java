@@ -21,7 +21,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.Batch;
 import io.mohs.core.BatchSnapshot;
 import io.mohs.core.Mohs;
@@ -85,7 +84,7 @@ public class BatchExample {
      * One row submitted to the import batch.
      *
      * @param lineNumber the one-based input row number
-     * @param csv the CSV row contents
+     * @param csv        the CSV row contents
      */
     public record ImportRow(int lineNumber, String csv) {
     }
@@ -98,11 +97,13 @@ public class BatchExample {
      * @return the identity of the scheduled import batch
      */
     public String importFile(List<String> lines) {
-        Batch batch = mohs.batch("nightly-import", members -> {
-            for (int line = 0; line < lines.size(); line++) {
-                members.add(IMPORT_ROW, new ImportRow(line + 1, lines.get(line)));
-            }
-        });
+        Batch batch = mohs.batch(
+                "nightly-import", members -> {
+                    for (int line = 0; line < lines.size(); line++) {
+                        members.add(IMPORT_ROW, new ImportRow(line + 1, lines.get(line)));
+                    }
+                }
+        );
 
         return batch.batchId();
     }

@@ -2,20 +2,21 @@
 package io.mohs.core.execution;
 
 import java.time.Instant;
+
 import org.jspecify.annotations.Nullable;
 
 /**
  * Bounded context shared by execution lists and details; no payload or error text.
  *
- * @param jobName current display name of the job, not a historical name snapshot
- * @param activeAttemptNumber queued/leased attempt number; null for terminal executions
- * @param nextAttemptAt eligibility of a queued retry, not evidence that it started
- * @param finishedAt terminal execution time, including cancellation between attempts
- * @param lastFinishedAttempt latest completed attempt; may precede the active one
+ * @param jobName              current display name of the job, not a historical name snapshot
+ * @param activeAttemptNumber  queued/leased attempt number; null for terminal executions
+ * @param nextAttemptAt        eligibility of a queued retry, not evidence that it started
+ * @param finishedAt           terminal execution time, including cancellation between attempts
+ * @param lastFinishedAttempt  latest completed attempt; may precede the active one
  * @param attemptStartRecorded whether lastStartedAttempt belongs to the active lease or latest
- *                            completion, checked by both attempt number and ownership token
- * @param startedRunner runner recorded with lastStartedAttempt, null for unknown/legacy data
- * @param startedNodeId node recorded with lastStartedAttempt, null for unknown/legacy data
+ *                             completion, checked by both attempt number and ownership token
+ * @param startedRunner        runner recorded with lastStartedAttempt, null for unknown/legacy data
+ * @param startedNodeId        node recorded with lastStartedAttempt, null for unknown/legacy data
  */
 public record ExecutionContext(
         @Nullable String jobName,
@@ -26,6 +27,9 @@ public record ExecutionContext(
         boolean attemptStartRecorded,
         @Nullable String startedRunner,
         @Nullable String startedNodeId) {
+    /**
+     * Requires a positive active attempt number when one is present.
+     */
     public ExecutionContext {
         if (activeAttemptNumber != null && activeAttemptNumber < 1) {
             throw new IllegalArgumentException("activeAttemptNumber must be positive");

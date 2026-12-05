@@ -18,7 +18,6 @@ package io.mohs.demo.examples;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.event.AttemptFailed;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.Cancelled;
@@ -79,14 +78,20 @@ public class EventListenerExample implements ExecutionListener {
     @Override
     public void on(ExecutionEvent event) {
         switch (event) {
-            case Enqueued e -> log.debug("enqueued {} of {} by {}", e.executionId().value(), e.jobKey().value(), e.actor());
+            case Enqueued e ->
+                    log.debug("enqueued {} of {} by {}", e.executionId().value(), e.jobKey().value(), e.actor());
             case Started e -> log.debug("started {} attempt {}", e.executionId().value(), e.attempt());
-            case AttemptFailed e -> log.warn("attempt {} of {} failed: {}", e.attempt(), e.executionId().value(),
-                    e.error().toString());
-            case RetryScheduled e -> log.info("retry {} of {} at {}", e.nextAttempt(), e.executionId().value(), e.retryAt());
+            case AttemptFailed e -> log.warn(
+                    "attempt {} of {} failed: {}", e.attempt(), e.executionId().value(),
+                    e.error().toString()
+            );
+            case RetryScheduled e ->
+                    log.info("retry {} of {} at {}", e.nextAttempt(), e.executionId().value(), e.retryAt());
             case Succeeded e -> log.debug("succeeded {} on attempt {}", e.executionId().value(), e.attempt());
-            case Failed e -> log.error("terminally failed {} (attempts exhausted: {})", e.executionId().value(),
-                    e.attemptsExhausted());
+            case Failed e -> log.error(
+                    "terminally failed {} (attempts exhausted: {})", e.executionId().value(),
+                    e.attemptsExhausted()
+            );
             case Cancelled e -> log.info("cancelled {} on attempt {}", e.executionId().value(), e.attempt());
             case BatchCompleted e -> log.info("batch {} done: {}/{} succeeded", e.name(), e.succeeded(), e.total());
         }
@@ -107,7 +112,9 @@ public class EventListenerExample implements ExecutionListener {
         log.error("the nightly invoice run failed terminally: {}", event.executionId().value());
     }
 
-    /** No job filter: every terminal failure in the system, which is the usual anchor for an alert. */
+    /**
+     * No job filter: every terminal failure in the system, which is the usual anchor for an alert.
+     */
     @OnExecution(event = ExecutionEventType.FAILED)
     void anyTerminalFailure(Failed event) {
         log.error("terminal failure of {} on {}", event.jobKey().value(), event.executionId().value());

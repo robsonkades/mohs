@@ -27,19 +27,19 @@ import io.mohs.core.execution.Execution;
  * {@code JobKey}/{@code ExecutionId} directly, as in the {@code POST .../schedule} example.
  *
  * @param executionId the identity of the execution
- * @param jobKey the stable identity of the job
+ * @param jobKey      the stable identity of the job
  * @param scheduledAt the intended firing instant
- * @param actor the identity attributed to the operation
+ * @param actor       the identity attributed to the operation
  */
 public record AcceptedExecutionResponse(String executionId, String jobKey, Instant scheduledAt, String actor) {
 
     /**
-     * Creates a {@code AcceptedExecutionResponse} with the supplied values.
+     * Identifies the accepted execution, its scheduled time and the actor recorded at submission.
      *
      * @param executionId the identity of the execution
-     * @param jobKey the stable identity of the job
+     * @param jobKey      the stable identity of the job
      * @param scheduledAt the intended firing instant
-     * @param actor the identity attributed to the operation
+     * @param actor       the identity attributed to the operation
      */
     public AcceptedExecutionResponse {
         Objects.requireNonNull(executionId, "executionId");

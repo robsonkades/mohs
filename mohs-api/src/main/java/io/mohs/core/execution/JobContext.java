@@ -67,9 +67,8 @@ public interface JobContext {
     /**
      * Cooperative cancellation: becomes {@code true} when the job's timeout fires, when shutdown
      * escalates after the drain grace expires, or when a {@code POST /executions/{id}/cancel} is
-     * observed by the owning node (staleness of at most one loop interval — from
-     * {@code mohs.engine.poll-interval} to {@code mohs.engine.max-poll-interval}, depending on the
-     * backoff).
+     * observed by the owning node. The owner scans a bounded number of in-flight attempts per
+     * maintenance visit, so a manual request may take several rounds to reach this handler.
      *
      * <p>The handler decides when and how to stop: throwing after observing a manual cancel ends the
      * execution as {@code CANCELLED}, while completing normally records {@code SUCCEEDED} —

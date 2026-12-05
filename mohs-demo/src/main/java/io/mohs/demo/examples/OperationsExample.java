@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.ExecutionQuery;
 import io.mohs.core.JobSnapshot;
@@ -113,7 +112,7 @@ public class OperationsExample {
      * annotation too, or the change disappears at the next deploy.
      *
      * @param jobId the stable identity of the job
-     * @param zone the time zone used to evaluate the schedule
+     * @param zone  the time zone used to evaluate the schedule
      * @return the rescheduled job snapshot, or empty when the job does not exist
      */
     public Optional<JobSnapshot> moveToMidnight(String jobId, ZoneId zone) {
@@ -164,7 +163,9 @@ public class OperationsExample {
      * @return up to the requested limit of failed executions
      */
     public List<Execution> recentFailures(String jobId, int limit) {
-        return mohs.executions(new ExecutionQuery(JobKey.of(jobId), ExecutionState.FAILED, null, null, null, limit));
+        JobKey jobKey = JobKey.of(jobId);
+        var recentFailures = new ExecutionQuery(jobKey, ExecutionState.FAILED, null, null, null, limit);
+        return mohs.executions(recentFailures);
     }
 
     /**

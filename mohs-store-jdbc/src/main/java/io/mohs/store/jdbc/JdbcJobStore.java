@@ -15,14 +15,17 @@
  */
 package io.mohs.store.jdbc;
 
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,22 +33,22 @@ import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.stream.Stream;
-
 import javax.sql.DataSource;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-
-
+import io.mohs.core.JobExecutionStart;
+import io.mohs.core.TimePrecision;
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.IntervalSpec;
@@ -53,6 +56,8 @@ import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.core.schedule.Schedule;
 import io.mohs.core.execution.Execution;
+import io.mohs.engine.CatalogStore;
+import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.JobStore;
 import io.mohs.engine.JobBinding;
 import io.mohs.engine.NextFireCalculator;
@@ -72,7 +77,6 @@ import io.mohs.store.jdbc.delegate.JdbcDelegate;
  */
 public final class JdbcJobStore implements JobStore {
 
-    private static final Logger log = LoggerFactory.getLogger(JdbcJobStore.class);
 
     /**
      * No tick ceiling here, on purpose: the loop thread's two statements against this table are the
@@ -92,11 +96,14 @@ public final class JdbcJobStore implements JobStore {
      * Creates a {@code JdbcJobStore} with the supplied values.
      *
      * @param dataSource the configured database connection source
-     * @param clock the time source used by the component
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param clock      the time source used by the component
+     * @param delegate   the database-specific SQL and timestamp adapter
      */
     public JdbcJobStore(DataSource dataSource, Clock clock, JdbcDelegate delegate) {
-        this.jdbcTemplate = JdbcSupport.namedTemplateWithStreamFetchSize(Objects.requireNonNull(dataSource, "dataSource"));
+        this.jdbcTemplate = JdbcSupport.namedTemplateWithStreamFetchSize(Objects.requireNonNull(
+                dataSource,
+                "dataSource"
+        ));
         this.tickTemplate = JdbcSupport.tickTemplate(dataSource);
         this.transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.bindingTransaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
@@ -118,7 +125,9 @@ public final class JdbcJobStore implements JobStore {
     public StoredJob upsertBound(JobDefinition definition, JobBinding binding) {
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(binding, "binding");
-        if (!definition.key().equals(binding.key())) throw new IllegalArgumentException("binding key differs from definition");
+        if (!definition.key().equals(binding.key())) {
+            throw new IllegalArgumentException("binding key differs from definition");
+        }
         // A concurrent first insert is retried outside the savepoint: PostgreSQL must have a
         // healthy transaction before we read the winner and validate its ownership.
         for (int attempt = 0; ; attempt++) {
@@ -128,7 +137,9 @@ public final class JdbcJobStore implements JobStore {
                     return find(binding.key()).orElseThrow();
                 }));
             } catch (DuplicateKeyException conflict) {
-                if (attempt >= 2) throw conflict;
+                if (attempt >= 2) {
+                    throw conflict;
+                }
             }
         }
     }
@@ -136,7 +147,9 @@ public final class JdbcJobStore implements JobStore {
     private void writeBound(JobDefinition definition, JobBinding binding) {
         new JdbcCatalog(jdbcTemplate, delegate).requireExistingExecutable(binding.executableKey());
         definition = definition.withExecutableKey(binding.executableKey());
-        if (binding.input() != null) definition = definition.withInputContract(binding.input().inputContract());
+        if (binding.input() != null) {
+            definition = definition.withInputContract(binding.input().inputContract());
+        }
         new JdbcExecutionTransitions(jdbcTemplate, delegate).lockJobs(List.of(binding.key(), binding.executableKey()));
         if (!binding.key().equals(binding.executableKey())) {
             BindingOwner executable = lockBindingOwner(binding.executableKey()).orElse(null);
@@ -151,7 +164,9 @@ public final class JdbcJobStore implements JobStore {
         }
         BindingOwner owner = lockBindingOwner(binding.key()).orElse(null);
         if (owner != null) {
-            if (owner.retired()) throw new IllegalStateException("job is retired; use reactivate before updating it");
+            if (owner.retired()) {
+                throw new IllegalStateException("job is retired; use reactivate before updating it");
+            }
             requireInputContract(owner, definition);
             String previous = owner.executableKey();
             if (previous == null && !binding.key().equals(binding.executableKey())
@@ -164,7 +179,12 @@ public final class JdbcJobStore implements JobStore {
         ScheduleColumns schedule = ScheduleColumns.of(definition.schedule());
         NextFireDecision nextFire = upsertNextFire(definition, owner, now);
         var input = binding.input();
-        MapSqlParameterSource params = upsertParams(definition, schedule, nextFire, JdbcTimestamps.toUtcLocalDateTime(now))
+        MapSqlParameterSource params = upsertParams(
+                definition,
+                schedule,
+                nextFire,
+                JdbcTimestamps.toUtcLocalDateTime(now)
+        )
                 .addValue("executableKey", binding.executableKey().value())
                 .addValue("recurringPayload", input == null ? null : input.json())
                 .addValue("inputContract", definition.inputContract());
@@ -180,19 +200,25 @@ public final class JdbcJobStore implements JobStore {
 
     private static void requireInputContract(BindingOwner owner, JobDefinition incoming) {
         if (!owner.inputContract().equals(incoming.inputContract())) {
-            throw new IllegalArgumentException("input contract cannot be changed for a retained executable; use a new job ID");
+            throw new IllegalArgumentException(
+                    "input contract cannot be changed for a retained executable; use a new job ID");
         }
     }
 
     private Optional<BindingOwner> lockBindingOwner(JobKey key) {
-        return JdbcSupport.findOne(jdbcTemplate, delegate.lockBindingOwner(),
+        return JdbcSupport.findOne(
+                jdbcTemplate, delegate.lockBindingOwner(),
                 new MapSqlParameterSource("jobKey", key.value()),
-                rs -> new BindingOwner(DefinitionSource.valueOf(rs.getString("source")), rs.getString("executable_key"),
-                        rs.getBoolean("retired"), rs.getString("input_contract"), readSchedule(rs, key.value())));
+                rs -> new BindingOwner(
+                        DefinitionSource.valueOf(rs.getString("source")), rs.getString("executable_key"),
+                        rs.getBoolean("retired"), rs.getString("input_contract"), readSchedule(rs, key.value())
+                )
+        );
     }
 
     private record BindingOwner(DefinitionSource source, @Nullable String executableKey, boolean retired,
-            String inputContract, Schedule schedule) {}
+                                String inputContract, Schedule schedule) {
+    }
 
     @Override
     public Optional<JobBinding> findBinding(JobKey key) {
@@ -201,20 +227,26 @@ public final class JdbcJobStore implements JobStore {
 
     @Override
     public Optional<JobKey> findExecutableKey(JobKey key) {
-        return JdbcSupport.findOne(jdbcTemplate, delegate.findExecutableKey(),
-                new MapSqlParameterSource("jobKey", key.value()), rs -> JobKey.of(rs.getString("executable_key")));
+        return JdbcSupport.findOne(
+                jdbcTemplate, delegate.findExecutableKey(),
+                new MapSqlParameterSource("jobKey", key.value()), rs -> JobKey.of(rs.getString("executable_key"))
+        );
     }
 
     @Override
     public boolean hasActiveDependents(JobKey key) {
-        return Integer.valueOf(1).equals(jdbcTemplate.queryForObject(delegate.hasActiveJobDependents(),
-                new MapSqlParameterSource("jobKey", key.value()).addValue("retired", false), Integer.class));
+        return Integer.valueOf(1).equals(jdbcTemplate.queryForObject(
+                delegate.hasActiveJobDependents(),
+                new MapSqlParameterSource("jobKey", key.value()).addValue("retired", false), Integer.class
+        ));
     }
 
     @Override
     public List<JobBinding> bindings() {
-        return jdbcTemplate.query(delegate.findActiveJobBindings(), new MapSqlParameterSource("retired", false),
-                (rs, _) -> JdbcJobBindings.map(rs));
+        return jdbcTemplate.query(
+                delegate.findActiveJobBindings(), new MapSqlParameterSource("retired", false),
+                (rs, _) -> JdbcJobBindings.map(rs)
+        );
     }
 
     @Override
@@ -222,20 +254,24 @@ public final class JdbcJobStore implements JobStore {
         return writeExecutable(definition, false);
     }
 
-    void reconcileExecutable(JobDefinition incoming, io.mohs.engine.CatalogStore.Conflict conflict) {
+    void reconcileExecutable(JobDefinition incoming, CatalogStore.Conflict conflict) {
         BindingOwner owner = lockBindingOwner(incoming.key()).orElse(null);
         if (owner != null) {
             requireInputContract(owner, incoming);
             if (!incoming.key().value().equals(owner.executableKey())) {
                 throw new IllegalStateException("executable collides with a retained named recurrence: " + incoming.key().value());
             }
-            if (owner.retired()) return;
+            if (owner.retired()) {
+                return;
+            }
             var stored = find(incoming.key()).orElseThrow().definition();
             if (!stored.equals(incoming)) {
-                if (conflict == io.mohs.engine.CatalogStore.Conflict.FAIL) {
+                if (conflict == CatalogStore.Conflict.FAIL) {
                     throw new IllegalStateException("job '" + incoming.key().value() + "' definition diverged from the stored one");
                 }
-                if (conflict == io.mohs.engine.CatalogStore.Conflict.PRESERVE) return;
+                if (conflict == CatalogStore.Conflict.PRESERVE) {
+                    return;
+                }
             }
         }
         writeExecutable(incoming, true);
@@ -246,13 +282,19 @@ public final class JdbcJobStore implements JobStore {
         for (int attempt = 0; ; attempt++) {
             try {
                 return Objects.requireNonNull(bindingTransaction.execute(_ -> {
-                    if (!catalogRegistration) new JdbcCatalog(jdbcTemplate, delegate).requireExistingExecutable(definition.executableKey());
+                    if (!catalogRegistration) {
+                        new JdbcCatalog(jdbcTemplate, delegate).requireExistingExecutable(definition.executableKey());
+                    }
                     BindingOwner owner = lockBindingOwner(definition.key()).orElse(null);
-                    if (owner != null && owner.retired()) throw new IllegalStateException("job is retired; use reactivate before updating it");
+                    if (owner != null && owner.retired()) {
+                        throw new IllegalStateException("job is retired; use reactivate before updating it");
+                    }
                     if (owner != null && !owner.executableKey().equals(definition.executableKey().value())) {
                         throw new IllegalArgumentException("executable identity cannot be changed for a retained job");
                     }
-                    if (owner != null) requireInputContract(owner, definition);
+                    if (owner != null) {
+                        requireInputContract(owner, definition);
+                    }
                     Instant now = clock.instant();
                     ScheduleColumns columns = ScheduleColumns.of(definition.schedule());
                     NextFireDecision next = upsertNextFire(definition, owner, now);
@@ -267,7 +309,9 @@ public final class JdbcJobStore implements JobStore {
                     return definition;
                 }));
             } catch (DuplicateKeyException conflict) {
-                if (attempt >= 2) throw conflict;
+                if (attempt >= 2) {
+                    throw conflict;
+                }
             }
         }
     }
@@ -291,7 +335,10 @@ public final class JdbcJobStore implements JobStore {
                 .addValue("startPaused", definition.startPaused())
                 .addValue("maxConcurrentExecutions", definition.maxConcurrentExecutions())
                 .addValue("retries", definition.retries())
-                .addValue("timeout_micros", definition.timeout() == null ? null : io.mohs.core.TimePrecision.micros(definition.timeout()))
+                .addValue(
+                        "timeout_micros",
+                        definition.timeout() == null ? null : TimePrecision.micros(definition.timeout())
+                )
                 .addValue("retryPolicy", definition.retryPolicy())
                 .addValue("source", definition.source().name())
                 .addValue("executableKey", definition.executableKey().value())
@@ -307,14 +354,18 @@ public final class JdbcJobStore implements JobStore {
         return params;
     }
 
-    /** The locking projection is current even when a MySQL host retains an older consistent snapshot. */
+    /**
+     * The locking projection is current even when a MySQL host retains an older consistent snapshot.
+     */
     private NextFireDecision upsertNextFire(JobDefinition definition, @Nullable BindingOwner existing, Instant now) {
         return existing == null || existing.retired() || !existing.schedule().equals(definition.schedule())
                 ? new NextFireDecision.Write(initialNextFire(definition.schedule(), now))
                 : new NextFireDecision.Preserve();
     }
 
-    /** {@link #upsertNextFire}'s verdict: {@code Write} enters the UPDATE/INSERT; {@code Preserve} leaves the column out of the statement (see the lost-update comment in {@link #upsert}). */
+    /**
+     * {@link #upsertNextFire}'s verdict: {@code Write} enters the UPDATE/INSERT; {@code Preserve} leaves the column out of the statement (see the lost-update comment in {@link #upsert}).
+     */
     private sealed interface NextFireDecision {
         record Write(@Nullable Instant value) implements NextFireDecision {
         }
@@ -324,7 +375,7 @@ public final class JdbcJobStore implements JobStore {
     }
 
     private @Nullable Instant initialNextFire(Schedule schedule, Instant now) {
-        return nextFireCalculator.nextFireAfter(schedule, now).map(io.mohs.core.TimePrecision::eligible).orElse(null);
+        return nextFireCalculator.nextFireAfter(schedule, now).map(TimePrecision::eligible).orElse(null);
     }
 
     @Override
@@ -333,44 +384,57 @@ public final class JdbcJobStore implements JobStore {
         // job_key is UNIQUE — at most one row. retired stays out of every read (as a parameter, not a
         // literal: SQL Server's BIT does not accept FALSE): a retired job does not exist for the facade
         // or the claim, only the row remains for the foreign key.
-        Optional<StoredJob> result = JdbcSupport.findOne(jdbcTemplate, delegate.findJobByKey(),
+        Optional<StoredJob> result = JdbcSupport.findOne(
+                jdbcTemplate, delegate.findJobByKey(),
                 new MapSqlParameterSource("jobKey", key.value()).addValue("retired", false),
-                JdbcJobStore::mapRow);
+                JdbcJobStore::mapRow
+        );
         return result;
     }
 
     @Override
-    public boolean reactivate(JobKey key, io.mohs.engine.ExecutableCatalog catalog) {
+    public boolean reactivate(JobKey key, ExecutableCatalog catalog) {
         Objects.requireNonNull(key, "key");
         return Boolean.TRUE.equals(bindingTransaction.execute(_ -> {
             new JdbcCatalog(jdbcTemplate, delegate).join(catalog);
             var binding = findBinding(key).orElse(null);
-            if (binding == null) return false;
+            if (binding == null) {
+                return false;
+            }
             new JdbcExecutionTransitions(jdbcTemplate, delegate).lockJobs(List.of(key, binding.executableKey()));
             var stored = lockBindingOwner(key).orElse(null);
-            if (stored == null || !stored.retired()) return false;
+            if (stored == null || !stored.retired()) {
+                return false;
+            }
             catalog.require(binding.executableKey(), stored.inputContract());
             if (!key.equals(binding.executableKey())
                     && lockBindingOwner(binding.executableKey()).filter(owner -> !owner.retired()).isEmpty()) {
                 throw new IllegalStateException("reactivate the executable before its named recurrences");
             }
             Instant now = clock.instant();
-            jdbcTemplate.update("""
-                    UPDATE mohs_job_definitions SET retired = :active, schedule_revision = schedule_revision + 1,
-                        next_fire_at = :nextFireAt, updated_at = :now WHERE job_key = :key
-                    """, new MapSqlParameterSource("key", key.value()).addValue("active", false)
-                    .addValue("nextFireAt", JdbcTimestamps.toUtcLocalDateTimeOrNull(initialNextFire(stored.schedule(), now)))
-                    .addValue("now", JdbcTimestamps.toUtcLocalDateTime(now)));
+            jdbcTemplate.update(
+                    """
+                            UPDATE mohs_job_definitions SET retired = :active, schedule_revision = schedule_revision + 1,
+                                next_fire_at = :nextFireAt, updated_at = :now WHERE job_key = :key
+                            """, new MapSqlParameterSource("key", key.value()).addValue("active", false)
+                            .addValue(
+                                    "nextFireAt",
+                                    JdbcTimestamps.toUtcLocalDateTimeOrNull(initialNextFire(stored.schedule(), now))
+                            )
+                            .addValue("now", JdbcTimestamps.toUtcLocalDateTime(now))
+            );
             return true;
         }));
     }
 
     @Override
-    public List<StoredJob> findByKeys(java.util.Collection<JobKey> keys) {
+    public List<StoredJob> findByKeys(Collection<JobKey> keys) {
         var found = new ArrayList<StoredJob>();
         for (var chunk : JdbcSupport.chunksOf(keys.stream().map(JobKey::value).distinct().toList())) {
-            found.addAll(tickTemplate.query(delegate.findJobsByKeys(), new MapSqlParameterSource("jobKeys", chunk)
-                    .addValue("retired", false), (rs, _) -> mapRow(rs)));
+            found.addAll(tickTemplate.query(
+                    delegate.findJobsByKeys(), new MapSqlParameterSource("jobKeys", chunk)
+                            .addValue("retired", false), (rs, _) -> mapRow(rs)
+            ));
         }
         return List.copyOf(found);
     }
@@ -378,11 +442,13 @@ public final class JdbcJobStore implements JobStore {
     @Override
     public Optional<Instant> nextFireAfter(Instant now) {
         Objects.requireNonNull(now, "now");
-        return Optional.ofNullable(tickTemplate.queryForObject("""
-                SELECT MIN(next_fire_at) AS next_fire_at FROM mohs_job_definitions
-                WHERE retired = :inactive AND paused = :inactive AND next_fire_at > :now
-                """, new MapSqlParameterSource("inactive", false).addValue("now", delegate.splitTimestamp(now)),
-                (rs, _) -> JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("next_fire_at", LocalDateTime.class))));
+        return Optional.ofNullable(tickTemplate.queryForObject(
+                """
+                        SELECT MIN(next_fire_at) AS next_fire_at FROM mohs_job_definitions
+                        WHERE retired = :inactive AND paused = :inactive AND next_fire_at > :now
+                        """, new MapSqlParameterSource("inactive", false).addValue("now", delegate.splitTimestamp(now)),
+                (rs, _) -> JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("next_fire_at", LocalDateTime.class))
+        ));
     }
 
     @Override
@@ -404,13 +470,21 @@ public final class JdbcJobStore implements JobStore {
     @Override
     public DueJobs findDueRecurring(Instant horizon, int limit) {
         Objects.requireNonNull(horizon, "horizon");
-        if (limit < 1 || limit > 1000) throw new IllegalArgumentException("due page limit must be in [1, 1000]");
+        if (limit < 1 || limit > 1000) {
+            throw new IllegalArgumentException("due page limit must be in [1, 1000]");
+        }
         Instant sampled = JdbcDatabaseTime.now(tickTemplate, delegate);
-        Instant now = io.mohs.core.TimePrecision.observed(horizon.isBefore(sampled) ? horizon : sampled);
-        var jobs = tickTemplate.query(delegate.findDueRecurringJobs(),
+        Instant now = TimePrecision.observed(horizon.isBefore(sampled) ? horizon : sampled);
+        var jobs = tickTemplate.query(
+                delegate.findDueRecurringJobs(),
                 new MapSqlParameterSource("retired", false).addValue("paused", false)
-                        .addValue("now", delegate.splitTimestamp(now)).addValue("limit", (long) limit, java.sql.Types.BIGINT),
-                (rs, _) -> mapRow(rs));
+                        .addValue("now", delegate.splitTimestamp(now)).addValue(
+                                "limit",
+                                (long) limit,
+                                Types.BIGINT
+                        ),
+                (rs, _) -> mapRow(rs)
+        );
         return new DueJobs(now, jobs);
     }
 
@@ -427,7 +501,8 @@ public final class JdbcJobStore implements JobStore {
         ScheduleColumns columns = ScheduleColumns.of(schedule);
         Instant now = clock.instant();
         Instant nextFireAt = initialNextFire(schedule, now);
-        int updated = jdbcTemplate.update(delegate.rescheduleJob(),
+        int updated = jdbcTemplate.update(
+                delegate.rescheduleJob(),
                 new MapSqlParameterSource()
                         .addValue("jobKey", key.value())
                         .addValue("scheduleType", scheduleType(schedule))
@@ -437,7 +512,8 @@ public final class JdbcJobStore implements JobStore {
                         .addValue("intervalAfterFinish", columns.intervalAfterFinish())
                         .addValue("nextFireAt", JdbcTimestamps.toUtcLocalDateTimeOrNull(nextFireAt))
                         .addValue("updatedAt", JdbcTimestamps.toUtcLocalDateTime(now))
-                        .addValue("retired", false));
+                        .addValue("retired", false)
+        );
         return updated == 1;
     }
 
@@ -447,14 +523,18 @@ public final class JdbcJobStore implements JobStore {
 
     @Override
     public void pause(JobKey key) {
-        jdbcTemplate.update(delegate.setJobPaused(),
-                new MapSqlParameterSource("jobKey", key.value()).addValue("paused", true));
+        jdbcTemplate.update(
+                delegate.setJobPaused(),
+                new MapSqlParameterSource("jobKey", key.value()).addValue("paused", true)
+        );
     }
 
     @Override
     public void resume(JobKey key) {
-        jdbcTemplate.update(delegate.setJobPaused(),
-                new MapSqlParameterSource("jobKey", key.value()).addValue("paused", false));
+        jdbcTemplate.update(
+                delegate.setJobPaused(),
+                new MapSqlParameterSource("jobKey", key.value()).addValue("paused", false)
+        );
     }
 
     /**
@@ -468,9 +548,9 @@ public final class JdbcJobStore implements JobStore {
         Objects.requireNonNull(key, "key");
         transactionTemplate.executeWithoutResult(_ -> {
             // A retained REPEATABLE_READ snapshot can miss work accepted before this job lock.
-            jdbcTemplate.getJdbcTemplate().execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
-                if (connection.getTransactionIsolation() != java.sql.Connection.TRANSACTION_READ_COMMITTED) {
-                    throw new org.springframework.transaction.IllegalTransactionStateException(
+            jdbcTemplate.getJdbcTemplate().execute((ConnectionCallback<Void>) connection -> {
+                if (connection.getTransactionIsolation() != Connection.TRANSACTION_READ_COMMITTED) {
+                    throw new IllegalTransactionStateException(
                             "job retirement requires READ_COMMITTED; use that isolation for the host transaction or retire outside it");
                 }
                 return null;
@@ -490,10 +570,14 @@ public final class JdbcJobStore implements JobStore {
         });
     }
 
-    /** The queue entries this transaction took — the set the cancellation is allowed to touch. */
+    /**
+     * The queue entries this transaction took — the set the cancellation is allowed to touch.
+     */
     private List<String> drainQueue(JobKey key) {
-        List<String> queued = jdbcTemplate.queryForList(delegate.findQueuedExecutionIdsByJob(),
-                new MapSqlParameterSource("jobKey", key.value()), String.class);
+        List<String> queued = jdbcTemplate.queryForList(
+                delegate.findQueuedExecutionIdsByJob(),
+                new MapSqlParameterSource("jobKey", key.value()), String.class
+        );
         // Every live writer takes this job lock first; the locking read fixes the complete set.
         for (List<String> chunk : JdbcSupport.chunksOf(queued)) {
             int deleted = jdbcTemplate.update(delegate.readyDelete(), new MapSqlParameterSource("ids", chunk));
@@ -526,11 +610,15 @@ public final class JdbcJobStore implements JobStore {
     private SortedMap<String, Long> cancelDrained(List<String> drained, LocalDateTime now) {
         SortedMap<String, Long> cancelledPerBatch = new TreeMap<>();
         for (List<String> chunk : JdbcSupport.chunksOf(drained)) {
-            jdbcTemplate.update(delegate.cancelDrainedExecutions(),
-                    new MapSqlParameterSource("ids", chunk).addValue("now", now));
+            jdbcTemplate.update(
+                    delegate.cancelDrainedExecutions(),
+                    new MapSqlParameterSource("ids", chunk).addValue("now", now)
+            );
             for (Map<String, Object> member : drainedBatchMembers(chunk)) {
-                cancelledPerBatch.merge((String) member.get("batch_id"),
-                        ((Number) member.get("pending")).longValue(), Math::addExact);
+                cancelledPerBatch.merge(
+                        (String) member.get("batch_id"),
+                        ((Number) member.get("pending")).longValue(), Math::addExact
+                );
             }
         }
         return cancelledPerBatch;
@@ -545,10 +633,12 @@ public final class JdbcJobStore implements JobStore {
     }
 
     private void markRetired(JobKey key, LocalDateTime now) {
-        jdbcTemplate.update(delegate.retireJob(),
+        jdbcTemplate.update(
+                delegate.retireJob(),
                 new MapSqlParameterSource("jobKey", key.value())
                         .addValue("retired", true)
-                        .addValue("now", now));
+                        .addValue("now", now)
+        );
     }
 
     private static String scheduleType(Schedule schedule) {
@@ -565,45 +655,79 @@ public final class JdbcJobStore implements JobStore {
      * it already did in {@link #scheduleType}, instead of silently becoming four {@code null} columns.
      */
     private record ScheduleColumns(@Nullable String cronExpression, @Nullable String cronZone,
-                                    @Nullable Long intervalMicros, @Nullable Boolean intervalAfterFinish) {
+                                   @Nullable Long intervalMicros, @Nullable Boolean intervalAfterFinish) {
 
         static ScheduleColumns of(Schedule schedule) {
             return switch (schedule) {
                 case CronSpec cron -> new ScheduleColumns(cron.expression(), cron.zone().getId(), null, null);
-                case IntervalSpec interval -> new ScheduleColumns(null, null, io.mohs.core.TimePrecision.micros(interval.interval()), interval.afterFinish());
+                case IntervalSpec interval -> new ScheduleColumns(
+                        null,
+                        null,
+                        TimePrecision.micros(interval.interval()),
+                        interval.afterFinish()
+                );
                 case OnDemandSpec _ -> new ScheduleColumns(null, null, null, null);
             };
         }
     }
 
-    /** Reads metadata only; executable classes and input decoding belong to the frozen local catalog. */
+    /**
+     * Reads metadata only; executable classes and input decoding belong to the frozen local catalog.
+     */
     private static StoredJob mapRow(ResultSet rs) throws SQLException {
         String jobKey = rs.getString("job_key");
         Schedule schedule = readSchedule(rs, jobKey);
         Long timeoutValue = rs.getObject("timeout_micros", Long.class);
-        Duration timeout = timeoutValue == null ? null : io.mohs.core.TimePrecision.duration(timeoutValue);
+        Duration timeout = timeoutValue == null ? null : TimePrecision.duration(timeoutValue);
         JobDefinition definition = new JobDefinition(
-                JobKey.of(jobKey), rs.getString("name"), JobKey.of(rs.getString("executable_key")), schedule,
-                rs.getString("runner"), rs.getString("window_name"), rs.getString("rate_limit"),
-                Misfire.valueOf(rs.getString("misfire")), rs.getBoolean("start_paused"), rs.getInt("max_concurrent_executions"),
-                rs.getInt("retries"), timeout, rs.getString("retry_policy"),
-                DefinitionSource.valueOf(rs.getString("source")), rs.getString("input_contract"),
-                rs.getString("description"), rs.getString("owner"));
-        return new StoredJob(definition, rs.getBoolean("paused"),
-                JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("next_fire_at", LocalDateTime.class)), rs.getLong("schedule_revision"),
-                rs.getString("last_execution_id") == null ? null : new io.mohs.core.JobExecutionStart(
-                        io.mohs.core.execution.ExecutionId.of(rs.getString("last_execution_id")), rs.getInt("last_started_attempt"),
-                        Objects.requireNonNull(JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("last_started_at", LocalDateTime.class)))));
+                JobKey.of(jobKey),
+                rs.getString("name"),
+                JobKey.of(rs.getString("executable_key")),
+                schedule,
+                rs.getString("runner"),
+                rs.getString("window_name"),
+                rs.getString("rate_limit"),
+                Misfire.valueOf(rs.getString("misfire")),
+                rs.getBoolean("start_paused"),
+                rs.getInt("max_concurrent_executions"),
+                rs.getInt("retries"),
+                timeout,
+                rs.getString("retry_policy"),
+                DefinitionSource.valueOf(rs.getString("source")),
+                rs.getString("input_contract"),
+                rs.getString("description"),
+                rs.getString("owner")
+        );
+        return new StoredJob(
+                definition,
+                rs.getBoolean("paused"),
+                JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject("next_fire_at", LocalDateTime.class)),
+                rs.getLong("schedule_revision"),
+                rs.getString("last_execution_id") == null ? null : new JobExecutionStart(
+                        ExecutionId.of(rs.getString("last_execution_id")),
+                        rs.getInt("last_started_attempt"),
+                        Objects.requireNonNull(JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject(
+                                "last_started_at",
+                                LocalDateTime.class
+                        )))
+                )
+        );
     }
 
-    /** The inverse of {@link ScheduleColumns#of}: the four schedule columns back into the {@link Schedule} variant {@code schedule_type} names. */
+    /**
+     * The inverse of {@link ScheduleColumns#of}: the four schedule columns back into the {@link Schedule} variant {@code schedule_type} names.
+     */
     private static Schedule readSchedule(ResultSet rs, String jobKey) throws SQLException {
         String scheduleType = rs.getString("schedule_type");
         return switch (scheduleType) {
             case "CRON" -> new CronSpec(rs.getString("cron_expression"), ZoneId.of(rs.getString("cron_zone")));
-            case "INTERVAL" -> new IntervalSpec(io.mohs.core.TimePrecision.duration(rs.getLong("interval_micros")), rs.getBoolean("interval_after_finish"));
+            case "INTERVAL" -> new IntervalSpec(
+                    TimePrecision.duration(rs.getLong("interval_micros")),
+                    rs.getBoolean("interval_after_finish")
+            );
             case "ON_DEMAND" -> new OnDemandSpec();
-            default -> throw new IllegalStateException("unknown schedule_type '" + scheduleType + "' for job '" + jobKey + "'");
+            default ->
+                    throw new IllegalStateException("unknown schedule_type '" + scheduleType + "' for job '" + jobKey + "'");
         };
     }
 }

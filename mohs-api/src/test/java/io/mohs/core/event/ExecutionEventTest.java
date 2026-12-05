@@ -53,6 +53,7 @@ class ExecutionEventTest {
         assertThat(describe(new Enqueued(id, key, now, "application"))).isEqualTo("enqueued:welcome-email");
         assertThat(describe(new Failed(id, key, 3, new RuntimeException("boom"), true)))
                 .isEqualTo("failed:true");
-        assertThat(describe(new BatchCompleted("01991337-0000-7000-8000-00000000000e", "n", 1, 1, 0))).isEqualTo("batch-completed:01991337-0000-7000-8000-00000000000e");
+        assertThat(describe(new BatchCompleted("01991337-0000-7000-8000-00000000000e", "n", 1, 1, 0))).isEqualTo(
+                "batch-completed:01991337-0000-7000-8000-00000000000e");
     }
 }

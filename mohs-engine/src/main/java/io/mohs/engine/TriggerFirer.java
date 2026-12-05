@@ -19,7 +19,6 @@ import java.time.Instant;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.execution.Execution;
 import io.mohs.core.job.JobKey;
 
@@ -49,14 +48,14 @@ public interface TriggerFirer {
      * <p>{@code now} is the creation instant; each occurrence's
      * {@code scheduledAt} becomes the queue's {@code visible_at}.
      *
-     * @param key the stable identity of the job
-     * @param observedRevision the observed definition revision
+     * @param key                the stable identity of the job
+     * @param observedRevision   the observed definition revision
      * @param observedNextFireAt the trigger instant expected by the compare-and-set
-     * @param newNextFireAt the replacement trigger instant, or {@code null} to disarm it
-     * @param occurrences the firing occurrences to materialize
-     * @param now the current instant from the configured time source
+     * @param newNextFireAt      the replacement trigger instant, or {@code null} to disarm it
+     * @param occurrences        the firing occurrences to materialize
+     * @param now                the current instant from the configured time source
      * @return {@code true} if THIS call advanced the trigger (and inserted); {@code false} if another
-     *         node won the race — nothing was inserted.
+     * node won the race — nothing was inserted.
      */
     boolean fire(JobKey key, long observedRevision, Instant observedNextFireAt, @Nullable Instant newNextFireAt,
             List<Execution> occurrences, Instant now);

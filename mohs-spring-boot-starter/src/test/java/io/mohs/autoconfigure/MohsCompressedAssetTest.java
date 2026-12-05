@@ -60,7 +60,8 @@ class MohsCompressedAssetTest {
                 Arguments.of("*;q=0, identity;q=1", false, 200),
                 Arguments.of("gzip;q=0, identity;q=0", false, 406),
                 Arguments.of("*;q=0", false, 406),
-                Arguments.of("gzip;q=bogus", false, 200), Arguments.of("gzip;q=2", false, 200));
+                Arguments.of("gzip;q=bogus", false, 200), Arguments.of("gzip;q=2", false, 200)
+        );
     }
 
     @ParameterizedTest
@@ -69,16 +70,25 @@ class MohsCompressedAssetTest {
         runner.run(context -> {
             var mvc = MockMvcBuilders.webAppContextSetup(context).build();
             var request = get(ASSET);
-            if (acceptEncoding != null) request.header("Accept-Encoding", acceptEncoding);
+            if (acceptEncoding != null) {
+                request.header("Accept-Encoding", acceptEncoding);
+            }
             var response = mvc.perform(request).andExpect(status().is(expectedStatus))
                     .andExpect(header().string("Vary", containsString("Accept-Encoding"))).andReturn().getResponse();
-            if (expectedStatus != 200) return;
+            if (expectedStatus != 200) {
+                return;
+            }
             assertThat(response.getContentType()).contains("javascript");
-            assertThat(response.getHeader("Cache-Control")).contains("max-age=31536000", "immutable").doesNotContain("public");
+            assertThat(response.getHeader("Cache-Control")).contains("max-age=31536000", "immutable").doesNotContain(
+                    "public");
             byte[] bytes = response.getContentAsByteArray();
             assertThat(response.getContentLength()).isEqualTo(bytes.length);
             assertThat(response.getHeader("Content-Encoding")).isEqualTo(gzip ? "gzip" : null);
-            if (gzip) try (var input = new GZIPInputStream(new ByteArrayInputStream(bytes))) { bytes = input.readAllBytes(); }
+            if (gzip) {
+                try (var input = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+                    bytes = input.readAllBytes();
+                }
+            }
             assertThat(bytes).isEqualTo(new ClassPathResource("mohs-ui-webapp/assets/compressible-test.js").getContentAsByteArray());
         });
     }
@@ -93,11 +103,17 @@ class MohsCompressedAssetTest {
                     .andExpect(status().isOk()).andReturn().getResponse();
             mvc.perform(head(mount + ASSET).contextPath(mount).header("Accept-Encoding", "gzip"))
                     .andExpect(status().isOk()).andExpect(header().string("Content-Encoding", "gzip"))
-                    .andExpect(header().longValue("Content-Length", encoded.length)).andExpect(content().bytes(new byte[0]));
-            mvc.perform(get(mount + ASSET).contextPath(mount).header("Accept-Encoding", "gzip").header("Range", "bytes=0-9"))
+                    .andExpect(header().longValue(
+                            "Content-Length",
+                            encoded.length
+                    )).andExpect(content().bytes(new byte[0]));
+            mvc.perform(get(mount + ASSET).contextPath(mount).header("Accept-Encoding", "gzip").header(
+                            "Range",
+                            "bytes=0-9"
+                    ))
                     .andExpect(status().isPartialContent()).andExpect(header().string("Content-Encoding", "gzip"))
                     .andExpect(content().bytes(Arrays.copyOf(encoded, 10)));
-            for (String encoding : new String[] {"gzip", "identity"}) {
+            for (String encoding : new String[]{"gzip", "identity"}) {
                 mvc.perform(get(mount + ASSET).contextPath(mount).header("Accept-Encoding", encoding)
                                 .header("If-Modified-Since", response.getHeader("Last-Modified")))
                         .andExpect(status().isNotModified())
@@ -114,7 +130,10 @@ class MohsCompressedAssetTest {
                 chain.doFilter(request, response);
             }).build();
             var response = mvc.perform(get(ASSET).header("Accept-Encoding", "br", "gzip;q=0.8"))
-                    .andExpect(status().isOk()).andExpect(header().string("Content-Encoding", "gzip")).andReturn().getResponse();
+                    .andExpect(status().isOk()).andExpect(header().string(
+                            "Content-Encoding",
+                            "gzip"
+                    )).andReturn().getResponse();
             assertThat(String.join(",", response.getHeaders("Vary"))).contains("Origin", "Accept-Encoding");
         });
     }
@@ -127,7 +146,7 @@ class MohsCompressedAssetTest {
                     .andExpect(status().isOk()).andExpect(header().doesNotExist("Content-Encoding"));
             mvc.perform(get("/mohs-ui/assets/app-test.js").header("Accept-Encoding", "gzip, identity;q=0"))
                     .andExpect(status().isNotAcceptable());
-            for (String path : new String[] {"app-gone.js", "../index.html"}) {
+            for (String path : new String[]{"app-gone.js", "../index.html"}) {
                 mvc.perform(get("/mohs-ui/assets/" + path).header("Accept-Encoding", "gzip"))
                         .andExpect(status().isNotFound());
             }

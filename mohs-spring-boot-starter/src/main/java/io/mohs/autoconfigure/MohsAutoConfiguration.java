@@ -19,11 +19,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
 import com.zaxxer.hikari.HikariDataSource;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,10 +41,8 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.util.function.SingletonSupplier;
-
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.event.ExecutionInterceptor;
 import io.mohs.core.event.ExecutionListener;
@@ -54,6 +51,7 @@ import io.mohs.core.resource.ExecutionWindow;
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.resource.RateLimit;
 import io.mohs.engine.BatchStore;
+import io.mohs.engine.CatalogStore;
 import io.mohs.engine.CompletionBatcher;
 import io.mohs.engine.Dispatcher;
 import io.mohs.engine.Engine;
@@ -75,6 +73,7 @@ import io.mohs.engine.TriggerFirer;
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.DatabaseClock;
 import io.mohs.store.jdbc.JdbcBatchStore;
+import io.mohs.store.jdbc.JdbcCatalogStore;
 import io.mohs.store.jdbc.JdbcHistoryStore;
 import io.mohs.store.jdbc.JdbcJobStore;
 import io.mohs.store.jdbc.JdbcLeaseStore;
@@ -283,12 +282,14 @@ public class MohsAutoConfiguration {
      * Creates the {@code JobStore} bean for Mohs integration.
      *
      * @param dataSource the configured database connection source
-     * @param mohsClock the time source used by the component
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param mohsClock  the time source used by the component
+     * @param delegate   the database-specific SQL and timestamp adapter
      * @return the configured {@code JobStore} bean
      */
     @Bean
-    public JobStore mohsJobStore(DataSource dataSource, @Qualifier("mohsClock") Clock mohsClock, JdbcDelegate delegate) {
+    public JobStore mohsJobStore(DataSource dataSource,
+            @Qualifier("mohsClock") Clock mohsClock,
+            JdbcDelegate delegate) {
         return new JdbcJobStore(dataSource, mohsClock, delegate);
     }
 
@@ -296,7 +297,7 @@ public class MohsAutoConfiguration {
      * History reads stored JSON snapshots; {@link io.mohs.engine.InputCodec} owns their typed decoding.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      * @return the configured {@code HistoryStore} bean
      */
     @Bean
@@ -308,7 +309,7 @@ public class MohsAutoConfiguration {
      * Creates the {@code WorkQueue} bean for Mohs integration.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      * @return the configured {@code WorkQueue} bean
      */
     @Bean
@@ -320,7 +321,7 @@ public class MohsAutoConfiguration {
      * Creates the {@code LeaseStore} bean for Mohs integration.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      * @return the configured {@code LeaseStore} bean
      */
     @Bean
@@ -332,10 +333,14 @@ public class MohsAutoConfiguration {
      * The transactional boundary of the enqueue unit — NESTED: a savepoint inside the host's transaction, or a transaction of its own; {@link JdbcSubmissionStore} says why the savepoint is load-bearing.
      *
      * @param dataSource the configured database connection source
+     * @param delegate   the database-specific SQL and timestamp adapter
+     * @param properties the bound Mohs configuration properties
      * @return the configured {@code SubmissionStore} bean
      */
     @Bean
-    public JdbcSubmissionStore mohsSubmissionStore(DataSource dataSource, JdbcDelegate delegate, MohsProperties properties) {
+    public JdbcSubmissionStore mohsSubmissionStore(DataSource dataSource,
+            JdbcDelegate delegate,
+            MohsProperties properties) {
         return new JdbcSubmissionStore(dataSource, delegate, properties.engine().idempotencyRetention());
     }
 
@@ -343,15 +348,25 @@ public class MohsAutoConfiguration {
      * Creates the {@code NodeStore} bean for Mohs integration.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
+     * @param clock      time source for catalog reconciliation
      * @return the configured {@code NodeStore} bean
      */
     @Bean
-    @ConditionalOnMissingBean(io.mohs.engine.CatalogStore.class)
-    public io.mohs.engine.CatalogStore mohsCatalogStore(DataSource dataSource, @Qualifier("mohsClock") Clock clock, JdbcDelegate delegate) {
-        return new io.mohs.store.jdbc.JdbcCatalogStore(dataSource, clock, delegate);
+    @ConditionalOnMissingBean(CatalogStore.class)
+    public CatalogStore mohsCatalogStore(DataSource dataSource,
+            @Qualifier("mohsClock") Clock clock,
+            JdbcDelegate delegate) {
+        return new JdbcCatalogStore(dataSource, clock, delegate);
     }
 
+    /**
+     * Creates the node session store with the selected database dialect.
+     *
+     * @param dataSource data source for the scheduler tables
+     * @param delegate   SQL dialect for the configured database
+     * @return JDBC-backed node session store
+     */
     @Bean
     public NodeStore mohsNodeStore(DataSource dataSource, JdbcDelegate delegate) {
         return new JdbcNodeStore(dataSource, delegate);
@@ -372,7 +387,7 @@ public class MohsAutoConfiguration {
     /**
      * Built-in defaults, overrides and the name conflict between sources: {@link MohsRunners#assemble}.
      *
-     * @param properties the bound Mohs configuration properties
+     * @param properties      the bound Mohs configuration properties
      * @param mohsRunnerBeans the runner specifications declared as Spring beans
      * @return the configured {@code RunnerRegistry} bean
      */
@@ -385,7 +400,7 @@ public class MohsAutoConfiguration {
      * Creates the {@code RateLimitStore} bean for Mohs integration.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      * @return the configured {@code RateLimitStore} bean
      */
     @Bean
@@ -401,12 +416,13 @@ public class MohsAutoConfiguration {
      * malformed property brings the boot down early, naming the property that is missing.
      *
      * @param mohsRateLimitStore the persistence port for shared rate-limit buckets
-     * @param properties the bound Mohs configuration properties
+     * @param properties         the bound Mohs configuration properties
      * @param mohsRateLimitBeans the rate-limit specifications declared as Spring beans
      * @return the configured {@code SmartInitializingSingleton} bean
      */
     @Bean
-    public SmartInitializingSingleton mohsRateLimitRegistrar(RateLimitStore mohsRateLimitStore, MohsProperties properties,
+    public SmartInitializingSingleton mohsRateLimitRegistrar(RateLimitStore mohsRateLimitStore,
+            MohsProperties properties,
             List<RateLimit> mohsRateLimitBeans) {
         List<RateLimit> declared = MohsRateLimits.assemble(properties, mohsRateLimitBeans);
         return () -> MohsRateLimits.register(mohsRateLimitStore, properties.registration().onConflict(), declared);
@@ -424,11 +440,15 @@ public class MohsAutoConfiguration {
     }
 
 
-
     /**
      * Born empty — {@link MohsJobScanner} populates it in {@code afterSingletonsInstantiated}, before the {@link Engine} starts.
      * Rate-limit beans are resolved at policy validation, so their configuration may itself inject {@link Mohs}.
      *
+     * @param mohsRunnerRegistry          the registry of local execution resources
+     * @param mohsExecutionWindowRegistry the registry of firing exclusion windows
+     * @param mohsRetryPolicyRegistry     the registry of named retry policies
+     * @param properties                  the bound Mohs configuration properties
+     * @param mohsRateLimitBeans          the rate-limit specifications declared as Spring beans
      * @return the configured {@code HandlerRegistry} bean
      */
     @Bean
@@ -438,19 +458,24 @@ public class MohsAutoConfiguration {
         // Resolve once after bean construction, then reuse the immutable names on submissions.
         var rateNames = SingletonSupplier.of(() ->
                 MohsRateLimits.assemble(properties, mohsRateLimitBeans.orderedStream().toList()).stream()
-                        .map(RateLimit::name).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+                        .map(RateLimit::name).collect(Collectors.toUnmodifiableSet()));
         return new HandlerRegistry(definition -> {
             try {
                 mohsRunnerRegistry.resolve(definition.runner());
                 if (definition.window() != null && !mohsExecutionWindowRegistry.contains(definition.window())) {
                     throw new IllegalArgumentException("no execution window named '" + definition.window() + "'");
                 }
-                if (definition.retryPolicy() != null) mohsRetryPolicyRegistry.require(definition.retryPolicy());
+                if (definition.retryPolicy() != null) {
+                    mohsRetryPolicyRegistry.require(definition.retryPolicy());
+                }
                 if (definition.rateLimit() != null && !rateNames.obtain().contains(definition.rateLimit())) {
                     throw new IllegalArgumentException("no declared rate limit named '" + definition.rateLimit() + "'");
                 }
             } catch (RuntimeException e) {
-                throw new IllegalArgumentException("invalid policy for job '" + definition.key().value() + "': " + e.getMessage(), e);
+                throw new IllegalArgumentException(
+                        "invalid policy for job '" + definition.key().value() + "': " + e.getMessage(),
+                        e
+                );
             }
         });
     }
@@ -471,15 +496,15 @@ public class MohsAutoConfiguration {
     /**
      * Creates the {@code Dispatcher} bean for Mohs integration.
      *
-     * @param mohsLeaseStore the persistence port for execution ownership
-     * @param mohsJobStore the persistence port for job definitions and triggers
-     * @param mohsHandlerRegistry the registry of local job handlers and payload types
-     * @param mohsClock the time source used by the component
-     * @param interceptors the ordered interceptors surrounding handler invocation
-     * @param listeners the listeners receiving execution events
-     * @param mohsEventExecutor the executor that delivers execution events
-     * @param mohsEngineMetrics the engine metrics recorder
-     * @param mohsCompletionBatcher the component that groups completion writes
+     * @param mohsLeaseStore          the persistence port for execution ownership
+     * @param mohsJobStore            the persistence port for job definitions and triggers
+     * @param mohsHandlerRegistry     the registry of local job handlers and payload types
+     * @param mohsClock               the time source used by the component
+     * @param interceptors            the ordered interceptors surrounding handler invocation
+     * @param listeners               the listeners receiving execution events
+     * @param mohsEventExecutor       the executor that delivers execution events
+     * @param mohsEngineMetrics       the engine metrics recorder
+     * @param mohsCompletionBatcher   the component that groups completion writes
      * @param mohsRetryPolicyRegistry the registry of named retry policies
      * @return the configured {@code Dispatcher} bean
      */
@@ -496,8 +521,10 @@ public class MohsAutoConfiguration {
             ObjectProvider<CompletionBatcher> mohsCompletionBatcher,
             RetryPolicyRegistry mohsRetryPolicyRegistry
     ) {
-        return new Dispatcher(mohsLeaseStore, mohsJobStore, mohsHandlerRegistry, mohsClock, interceptors, listeners,
-                mohsEventExecutor, mohsEngineMetrics, mohsCompletionBatcher.getIfAvailable(), mohsRetryPolicyRegistry);
+        return new Dispatcher(
+                mohsLeaseStore, mohsJobStore, mohsHandlerRegistry, mohsClock, interceptors, listeners,
+                mohsEventExecutor, mohsEngineMetrics, mohsCompletionBatcher.getIfAvailable(), mohsRetryPolicyRegistry
+        );
     }
 
     /**
@@ -531,20 +558,20 @@ public class MohsAutoConfiguration {
     /**
      * Creates the {@code Engine} bean for Mohs integration.
      *
-     * @param mohsWorkQueue the persistence port for ready work
-     * @param mohsDispatcher the component that submits claimed executions to handlers
-     * @param mohsHistoryStore the persistence port for execution history
-     * @param mohsLeaseStore the persistence port for execution ownership
-     * @param mohsJobStore the persistence port for job definitions and triggers
-     * @param mohsNodeStore the persistence port for node heartbeats
-     * @param mohsTriggerFirer the atomic trigger-advance and enqueue operation
+     * @param mohsWorkQueue               the persistence port for ready work
+     * @param mohsDispatcher              the component that submits claimed executions to handlers
+     * @param mohsHistoryStore            the persistence port for execution history
+     * @param mohsLeaseStore              the persistence port for execution ownership
+     * @param mohsJobStore                the persistence port for job definitions and triggers
+     * @param mohsNodeStore               the persistence port for node heartbeats
+     * @param mohsTriggerFirer            the atomic trigger-advance and enqueue operation
      * @param mohsExecutionWindowRegistry the registry of firing exclusion windows
-     * @param mohsRateLimitStore the persistence port for shared rate-limit buckets
-     * @param mohsClock the time source used by the component
-     * @param properties the bound Mohs configuration properties
-     * @param mohsRunnerRegistry the registry of local execution resources
-     * @param mohsEngineMetrics the engine metrics recorder
-     * @param mohsRetryPolicyRegistry the registry of named retry policies
+     * @param mohsRateLimitStore          the persistence port for shared rate-limit buckets
+     * @param mohsClock                   the time source used by the component
+     * @param properties                  the bound Mohs configuration properties
+     * @param mohsRunnerRegistry          the registry of local execution resources
+     * @param mohsEngineMetrics           the engine metrics recorder
+     * @param mohsRetryPolicyRegistry     the registry of named retry policies
      * @return the configured {@code Engine} bean
      */
     @Bean
@@ -564,20 +591,51 @@ public class MohsAutoConfiguration {
             EngineMetrics mohsEngineMetrics,
             RetryPolicyRegistry mohsRetryPolicyRegistry
     ) {
-        MohsProperties.Engine engineProperties = properties.engine();
-        rejectNodeLeaseShorterThanTheTickCanRenew(engineProperties.nodeLeaseTtl());
-        EngineSettings settings = new EngineSettings(engineProperties.pollInterval(),engineProperties.maxPollInterval(),engineProperties.batchSize(),engineProperties.dispatchConcurrency(),engineProperties.claimRounds(),engineProperties.nodeLeaseTtl(),engineProperties.watchdogTimeout(),engineProperties.misfireThreshold(),engineProperties.historyRetention(),properties.lifecycle().startupDelay());
-        return new Engine(mohsWorkQueue, mohsDispatcher, mohsHistoryStore, mohsLeaseStore, mohsJobStore, mohsNodeStore,
-                mohsTriggerFirer, mohsExecutionWindowRegistry, mohsRateLimitStore, mohsClock, settings,
-                mohsRunnerRegistry, mohsEngineMetrics, mohsRetryPolicyRegistry);
+        return new Engine(
+                mohsWorkQueue,
+                mohsDispatcher,
+                mohsHistoryStore,
+                mohsLeaseStore,
+                mohsJobStore,
+                mohsNodeStore,
+                mohsTriggerFirer,
+                mohsExecutionWindowRegistry,
+                mohsRateLimitStore,
+                mohsClock,
+                engineSettings(properties),
+                mohsRunnerRegistry,
+                mohsEngineMetrics,
+                mohsRetryPolicyRegistry
+        );
     }
 
-    /** Query timeouts begin after acquisition: a pool wait must not consume the whole node lease. */
+    static EngineSettings engineSettings(MohsProperties properties) {
+        var engine = properties.engine();
+        rejectNodeLeaseShorterThanTheTickCanRenew(engine.nodeLeaseTtl());
+        return new EngineSettings(
+                engine.pollInterval(),
+                engine.maxPollInterval(),
+                engine.batchSize(),
+                engine.dispatchConcurrency(),
+                engine.claimRounds(),
+                engine.nodeLeaseTtl(),
+                engine.watchdogTimeout(),
+                engine.misfireThreshold(),
+                engine.historyRetention(),
+                properties.lifecycle().startupDelay()
+        );
+    }
+
+    /**
+     * Query timeouts begin after acquisition: a pool wait must not consume the whole node lease.
+     */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(name = "com.zaxxer.hikari.HikariDataSource")
     static class HikariPoolValidationConfiguration {
 
-        /** Runs before SmartLifecycle starts the engine; other pool implementations remain supported. */
+        /**
+         * Runs before SmartLifecycle starts the engine; other pool implementations remain supported.
+         */
         @Bean
         SmartInitializingSingleton mohsConnectionTimeoutValidation(DataSource dataSource, MohsProperties properties) {
             return () -> rejectPoolWaitThatOutlivesTheNodeLease(dataSource, properties.engine().nodeLeaseTtl());
@@ -631,9 +689,9 @@ public class MohsAutoConfiguration {
     /**
      * {@link SmartLifecycle} — see {@link MohsEngineLifecycle}'s Javadoc on the adaptation and on the lease-versus-timeout WARN.
      *
-     * @param mohsEngine the local execution engine
-     * @param properties the bound Mohs configuration properties
-     * @param mohsJobStore the persistence port for job definitions and triggers
+     * @param mohsEngine              the local execution engine
+     * @param properties              the bound Mohs configuration properties
+     * @param mohsJobStore            the persistence port for job definitions and triggers
      * @param mohsRetryPolicyRegistry the registry of named retry policies
      * @return the configured {@code SmartLifecycle} bean
      */
@@ -641,15 +699,17 @@ public class MohsAutoConfiguration {
     public SmartLifecycle mohsEngineLifecycle(Engine mohsEngine, MohsProperties properties, JobStore mohsJobStore,
             RetryPolicyRegistry mohsRetryPolicyRegistry) {
         boolean autoStartup = properties.lifecycle().startMode() == MohsProperties.Lifecycle.StartMode.AUTO;
-        return new MohsEngineLifecycle(mohsEngine, autoStartup, properties.lifecycle().shutdown().gracePeriod(),
-                mohsJobStore, properties.engine().watchdogTimeout(), mohsRetryPolicyRegistry);
+        return new MohsEngineLifecycle(
+                mohsEngine, autoStartup, properties.lifecycle().shutdown().gracePeriod(),
+                mohsJobStore, properties.engine().watchdogTimeout(), mohsRetryPolicyRegistry
+        );
     }
 
     /**
      * Creates the {@code BatchStore} bean for Mohs integration.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      * @return the configured {@code BatchStore} bean
      */
     @Bean
@@ -673,20 +733,20 @@ public class MohsAutoConfiguration {
     /**
      * Creates the {@code Mohs} bean for Mohs integration.
      *
-     * @param mohsJobStore the persistence port for job definitions and triggers
-     * @param mohsWorkQueue the persistence port for ready work
-     * @param mohsHistoryStore the persistence port for execution history
-     * @param mohsLeaseStore the persistence port for execution ownership
+     * @param mohsJobStore        the persistence port for job definitions and triggers
+     * @param mohsWorkQueue       the persistence port for ready work
+     * @param mohsHistoryStore    the persistence port for execution history
+     * @param mohsLeaseStore      the persistence port for execution ownership
      * @param mohsSubmissionStore the transaction boundary shared by store operations
-     * @param mohsNodeStore the persistence port for node heartbeats
-     * @param mohsRateLimitStore the persistence port for shared rate-limit buckets
+     * @param mohsNodeStore       the persistence port for node heartbeats
+     * @param mohsRateLimitStore  the persistence port for shared rate-limit buckets
      * @param mohsHandlerRegistry the registry of local job handlers and payload types
-     * @param mohsClock the time source used by the component
-     * @param mohsEngine the local execution engine
-     * @param mohsBatchStore the persistence port for batch counters
-     * @param mohsRunnerRegistry the registry of local execution resources
-     * @param listeners the listeners receiving execution events
-     * @param mohsEventExecutor the executor that delivers execution events
+     * @param mohsClock           the time source used by the component
+     * @param mohsEngine          the local execution engine
+     * @param mohsBatchStore      the persistence port for batch counters
+     * @param mohsRunnerRegistry  the registry of local execution resources
+     * @param listeners           the listeners receiving execution events
+     * @param mohsEventExecutor   the executor that delivers execution events
      * @return the configured {@code Mohs} bean
      */
     @Bean
@@ -698,10 +758,12 @@ public class MohsAutoConfiguration {
             List<ExecutionListener> listeners, @Qualifier("mohsEventExecutor") AsyncTaskExecutor mohsEventExecutor) {
         // The same listeners and executor the dispatcher publishes to: Enqueued is born on the
         // facade's side and must reach the same observers as every other event
-        return new MohsImpl(mohsJobStore, mohsWorkQueue, mohsHistoryStore, mohsLeaseStore, mohsSubmissionStore,
+        return new MohsImpl(
+                mohsJobStore, mohsWorkQueue, mohsHistoryStore, mohsLeaseStore, mohsSubmissionStore,
                 mohsNodeStore, mohsRateLimitStore, mohsHandlerRegistry,
                 mohsClock, mohsEngine, mohsBatchStore, mohsRunnerRegistry,
-                mohsEngine::signalWorkScheduled, listeners, mohsEventExecutor);
+                mohsEngine::signalWorkScheduled, listeners, mohsEventExecutor
+        );
     }
 
     /**
@@ -711,20 +773,27 @@ public class MohsAutoConfiguration {
      * {@code ObjectProvider} on all three parameters for the same reason as on
      * {@link MohsJobScanner}'s side: see its class Javadoc.
      *
-     * @param mohsHandlerRegistry the registry of local job handlers and payload types
-     * @param mohsJobStore the persistence port for job definitions and triggers
-     * @param properties the bound Mohs configuration properties
+     * @param mohsHandlerRegistry     the registry of local job handlers and payload types
+     * @param mohsJobStore            the persistence port for job definitions and triggers
+     * @param properties              the bound Mohs configuration properties
      * @param mohsOnExecutionRegistry the registry of annotated execution-event callbacks
+     * @param mohsCatalogStore        store used to reconcile the executable catalog at startup
      * @return the configured {@code MohsJobScanner} bean
      */
     @Bean
     public static MohsJobScanner mohsJobScanner(
             ObjectProvider<HandlerRegistry> mohsHandlerRegistry,
             ObjectProvider<JobStore> mohsJobStore,
-            ObjectProvider<io.mohs.engine.CatalogStore> mohsCatalogStore,
+            ObjectProvider<CatalogStore> mohsCatalogStore,
             ObjectProvider<MohsProperties> properties,
             ObjectProvider<OnExecutionRegistry> mohsOnExecutionRegistry
     ) {
-        return new MohsJobScanner(mohsHandlerRegistry, mohsJobStore, mohsCatalogStore, properties, mohsOnExecutionRegistry);
+        return new MohsJobScanner(
+                mohsHandlerRegistry,
+                mohsJobStore,
+                mohsCatalogStore,
+                properties,
+                mohsOnExecutionRegistry
+        );
     }
 }

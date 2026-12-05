@@ -2,15 +2,19 @@ package io.mohs.store.jdbc;
 
 import java.time.Instant;
 import java.util.List;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.engine.LeaseStore;
 import io.mohs.engine.WorkQueue;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Cancellation is arbitrated at commit, even if the worker/reaper computed a retry earlier. */
+/**
+ * Cancellation is arbitrated at commit, even if the worker/reaper computed a retry earlier.
+ */
 class JdbcCancellationProtocolTest {
     private static final Instant NOW = Instant.parse("2026-09-09T12:00:00Z");
 
@@ -42,7 +46,13 @@ class JdbcCancellationProtocolTest {
         var f = fixture(backend);
         var lease = claim(f);
         f.queue.cancel(lease.executionId(), NOW);
-        f.queue.requeue(List.of(new WorkQueue.Requeue(lease.executionId(), lease.nodeId(), lease.claimToken(), 1, NOW)));
+        f.queue.requeue(List.of(new WorkQueue.Requeue(
+                lease.executionId(),
+                lease.nodeId(),
+                lease.claimToken(),
+                1,
+                NOW
+        )));
         assertCancelled(f, lease.executionId());
     }
 
@@ -52,8 +62,10 @@ class JdbcCancellationProtocolTest {
         var f = fixture(backend);
         var lease = claim(f);
         f.queue.cancel(lease.executionId(), NOW);
-        var success = new LeaseStore.CompletionResult(lease.executionId(), lease.jobKey(), lease.nodeId(),
-                lease.claimToken(), 1, NOW, NOW, ExecutionState.SUCCEEDED, null, null, null);
+        var success = new LeaseStore.CompletionResult(
+                lease.executionId(), lease.jobKey(), lease.nodeId(),
+                lease.claimToken(), 1, NOW, NOW, ExecutionState.SUCCEEDED, null, null, null
+        );
         assertThat(f.leases.complete(List.of(success)).get(lease.executionId()).owned()).isTrue();
         assertThat(f.history.find(lease.executionId(), NOW).orElseThrow().state()).isEqualTo(ExecutionState.SUCCEEDED);
     }
@@ -75,7 +87,10 @@ class JdbcCancellationProtocolTest {
         assertThat(completion.owned()).isTrue();
         assertThat(completion.result().terminalState()).isEqualTo(ExecutionState.FAILED);
         assertThat(f.history.find(lease.executionId(), NOW).orElseThrow().state()).isEqualTo(ExecutionState.FAILED);
-        assertThat(f.jdbc.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'", Integer.class)).isZero();
+        assertThat(f.jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'",
+                Integer.class
+        )).isZero();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -84,7 +99,13 @@ class JdbcCancellationProtocolTest {
         var f = fixture(backend);
         var lease = claim(f);
         f.jobs.remove(lease.jobKey());
-        f.queue.requeue(List.of(new WorkQueue.Requeue(lease.executionId(), lease.nodeId(), lease.claimToken(), 1, NOW)));
+        f.queue.requeue(List.of(new WorkQueue.Requeue(
+                lease.executionId(),
+                lease.nodeId(),
+                lease.claimToken(),
+                1,
+                NOW
+        )));
         assertCancelled(f, lease.executionId());
     }
 
@@ -95,13 +116,23 @@ class JdbcCancellationProtocolTest {
     }
 
     private static LeaseStore.CompletionResult retry(LeaseStore.Lease lease) {
-        return new LeaseStore.CompletionResult(lease.executionId(), lease.jobKey(), lease.nodeId(), lease.claimToken(),
-                1, NOW, NOW, ExecutionState.FAILED, "ControlledFailure", "failed before cancel", NOW);
+        return new LeaseStore.CompletionResult(
+                lease.executionId(), lease.jobKey(), lease.nodeId(), lease.claimToken(),
+                1, NOW, NOW, ExecutionState.FAILED, "ControlledFailure", "failed before cancel", NOW
+        );
     }
 
     private static void assertCancelled(JdbcOwnershipProtocolTest.Fixture f, ExecutionId id) {
         assertThat(f.history.find(id, NOW).orElseThrow().state()).isEqualTo(ExecutionState.CANCELLED);
-        assertThat(f.jdbc.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY' AND  execution_id = ?", Integer.class, id.value())).isZero();
-        assertThat(f.jdbc.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'LEASED' AND  execution_id = ?", Integer.class, id.value())).isZero();
+        assertThat(f.jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY' AND  execution_id = ?",
+                Integer.class,
+                id.value()
+        )).isZero();
+        assertThat(f.jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'LEASED' AND  execution_id = ?",
+                Integer.class,
+                id.value()
+        )).isZero();
     }
 }

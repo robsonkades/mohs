@@ -63,15 +63,20 @@ import java.util.Set;
  * @param throughput             the terminal counts over the requested window
  * @param recent                 an independent short-window reading for the recent completion rate
  */
-public record OverviewSnapshot(Map<ExecutionState, Long> executionCountsByState, ThroughputReading throughput, ThroughputReading recent) {
+public record OverviewSnapshot(Map<ExecutionState, Long> executionCountsByState, ThroughputReading throughput,
+                               ThroughputReading recent) {
 
     /**
      * The states the map always carries — the live work.
      */
-    private static final Set<ExecutionState> ACTIVE_STATES = Set.of(ExecutionState.ENQUEUED, ExecutionState.RUNNING, ExecutionState.RETRY_WAITING);
+    private static final Set<ExecutionState> ACTIVE_STATES = Set.of(
+            ExecutionState.ENQUEUED,
+            ExecutionState.RUNNING,
+            ExecutionState.RETRY_WAITING
+    );
 
     /**
-     * Creates a {@code OverviewSnapshot} with the supplied values.
+     * Copies the live-state counts in declaration order and fills missing states with zero.
      *
      * @param executionCountsByState counts of live executions by state, including zero-valued states
      * @param throughput             the terminal counts over the requested window

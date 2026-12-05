@@ -34,12 +34,17 @@ import org.springframework.web.servlet.resource.AbstractResourceResolver;
 import org.springframework.web.servlet.resource.HttpResource;
 import org.springframework.web.servlet.resource.ResourceResolverChain;
 
-/** Streams build-time gzip variants without a resource cache or runtime compression. */
+/**
+ * Streams build-time gzip variants without a resource cache or runtime compression.
+ */
 final class PrecompressedAssetResolver extends AbstractResourceResolver {
     private static final Pattern QUALITY = Pattern.compile("(?:0(?:\\.\\d{0,3})?|1(?:\\.0{0,3})?)");
 
     @Override
-    protected Resource resolveResourceInternal(HttpServletRequest request, String requestPath, List<? extends Resource> locations, ResourceResolverChain chain) {
+    protected Resource resolveResourceInternal(HttpServletRequest request,
+            String requestPath,
+            List<? extends Resource> locations,
+            ResourceResolverChain chain) {
         Resource original = chain.resolveResource(request, requestPath, locations);
         if (original == null || request == null || !(requestPath.endsWith(".js") || requestPath.endsWith(".css"))) {
             return original;
@@ -53,9 +58,13 @@ final class PrecompressedAssetResolver extends AbstractResourceResolver {
         if (gzip > 0 && (identity == null || gzip >= identity)) {
             // Both paths pass through the same PathResourceResolver confinement checks.
             Resource encoded = chain.resolveResource(request, requestPath + ".gz", locations);
-            if (encoded != null) return new GzipResource(original, encoded);
+            if (encoded != null) {
+                return new GzipResource(original, encoded);
+            }
         }
-        if (!identityAllowed) throw new ResponseStatusException(HttpStatus.NOT_ACCEPTABLE);
+        if (!identityAllowed) {
+            throw new ResponseStatusException(HttpStatus.NOT_ACCEPTABLE);
+        }
         return original;
     }
 
@@ -66,8 +75,12 @@ final class PrecompressedAssetResolver extends AbstractResourceResolver {
             for (String token : headers.nextElement().split(",")) {
                 String[] parts = token.trim().toLowerCase(Locale.ROOT).split(";", -1);
                 String coding = parts[0].trim();
-                if (coding.equals("x-gzip")) coding = "gzip";
-                if (!coding.equals("gzip") && !coding.equals("identity") && !coding.equals("*")) continue;
+                if (coding.equals("x-gzip")) {
+                    coding = "gzip";
+                }
+                if (!coding.equals("gzip") && !coding.equals("identity") && !coding.equals("*")) {
+                    continue;
+                }
                 double quality = 1;
                 if (parts.length > 1) {
                     String parameter = parts[1].trim();
@@ -82,11 +95,15 @@ final class PrecompressedAssetResolver extends AbstractResourceResolver {
     }
 
     @Override
-    protected @Nullable String resolveUrlPathInternal(String resourceUrlPath, List<? extends Resource> locations, ResourceResolverChain chain) {
+    protected @Nullable String resolveUrlPathInternal(String resourceUrlPath,
+            List<? extends Resource> locations,
+            ResourceResolverChain chain) {
         return chain.resolveUrlPath(resourceUrlPath, locations);
     }
 
-    /** Keeps the original filename for MIME detection while streaming the selected representation. */
+    /**
+     * Keeps the original filename for MIME detection while streaming the selected representation.
+     */
     private static final class GzipResource extends AbstractResource implements HttpResource {
         private final Resource original;
         private final Resource encoded;
@@ -96,16 +113,37 @@ final class PrecompressedAssetResolver extends AbstractResourceResolver {
             this.encoded = encoded;
         }
 
-        @Override public InputStream getInputStream() throws IOException { return encoded.getInputStream(); }
-        @Override public long contentLength() throws IOException { return encoded.contentLength(); }
-        @Override public long lastModified() throws IOException { return encoded.lastModified(); }
-        @Override public String getFilename() { return original.getFilename(); }
-        @Override public String getDescription() { return encoded.getDescription(); }
+        @Override
+        public InputStream getInputStream() throws IOException {
+            return encoded.getInputStream();
+        }
+
+        @Override
+        public long contentLength() throws IOException {
+            return encoded.contentLength();
+        }
+
+        @Override
+        public long lastModified() throws IOException {
+            return encoded.lastModified();
+        }
+
+        @Override
+        public String getFilename() {
+            return original.getFilename();
+        }
+
+        @Override
+        public String getDescription() {
+            return encoded.getDescription();
+        }
 
         @Override
         public HttpHeaders getResponseHeaders() {
             HttpHeaders headers = new HttpHeaders();
-            if (original instanceof HttpResource httpResource) headers.addAll(httpResource.getResponseHeaders());
+            if (original instanceof HttpResource httpResource) {
+                headers.addAll(httpResource.getResponseHeaders());
+            }
             headers.set(HttpHeaders.CONTENT_ENCODING, "gzip");
             return headers;
         }

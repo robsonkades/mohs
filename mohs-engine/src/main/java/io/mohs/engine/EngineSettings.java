@@ -20,16 +20,33 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
+import io.mohs.core.TimePrecision;
+
 /**
  * Runtime loop configuration. Session expiry uses nodeLeaseTtl and the database clock.
  * Zero history retention disables history pruning. Idempotency expiry is fixed by acceptance,
  * independently of history. All callers use this single constructor.
+ *
+ * @param pollInterval        base interval between polls
+ * @param maxPollInterval     maximum idle polling interval
+ * @param batchSize           maximum work claimed in a round
+ * @param dispatchConcurrency maximum concurrent dispatches on this node
+ * @param claimRounds         maximum claim rounds per tick
+ * @param nodeLeaseTtl        database-clock lifetime of the node session between renewals
+ * @param watchdogTimeout     elapsed time from dispatch, including runner queue time, before ownership recovery;
+ *                            null disables the watchdog
+ * @param misfireThreshold    lateness threshold used for misfire handling
+ * @param historyRetention    age at which terminal history may be pruned, or zero to disable pruning
+ * @param startupDelay        delay before the engine starts polling
  */
 public record EngineSettings(Duration pollInterval, Duration maxPollInterval, int batchSize, int dispatchConcurrency,
-        int claimRounds, Duration nodeLeaseTtl, @Nullable Duration watchdogTimeout,
-        Duration misfireThreshold, Duration historyRetention, Duration startupDelay) {
+                             int claimRounds, Duration nodeLeaseTtl, @Nullable Duration watchdogTimeout,
+                             Duration misfireThreshold, Duration historyRetention, Duration startupDelay) {
     public static final Duration DEFAULT_MISFIRE_THRESHOLD = Duration.ofSeconds(60);
 
+    /**
+     * Validates polling, lease, dispatch and retention settings before the engine starts.
+     */
     public EngineSettings {
         Objects.requireNonNull(startupDelay, "startupDelay");
         if (startupDelay.isNegative()) {
@@ -46,7 +63,7 @@ public record EngineSettings(Duration pollInterval, Duration maxPollInterval, in
         requireNanoBudget(pollInterval, "poll-interval");
         requireNanoBudget(maxPollInterval, "max-poll-interval");
         requireNanoBudget(nodeLeaseTtl, "node-lease-ttl");
-        io.mohs.core.TimePrecision.micros(nodeLeaseTtl);
+        TimePrecision.micros(nodeLeaseTtl);
         Objects.requireNonNull(misfireThreshold, "misfireThreshold");
         Objects.requireNonNull(historyRetention, "historyRetention");
         if (batchSize <= 0) {
@@ -90,7 +107,10 @@ public record EngineSettings(Duration pollInterval, Duration maxPollInterval, in
         try {
             value.toNanos();
         } catch (ArithmeticException failure) {
-            throw new IllegalArgumentException("mohs.engine." + field + " is too large for a monotonic runtime budget", failure);
+            throw new IllegalArgumentException(
+                    "mohs.engine." + field + " is too large for a monotonic runtime budget",
+                    failure
+            );
         }
     }
 

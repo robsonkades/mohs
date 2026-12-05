@@ -15,18 +15,25 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.Priority;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.engine.Shards;
 import io.mohs.engine.SubmissionStore;
 
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -35,9 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-
 import tools.jackson.databind.json.JsonMapper;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.execution.ExecutionId;
@@ -47,6 +52,7 @@ import io.mohs.engine.HistoryStore;
 import io.mohs.engine.LeaseStore;
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
+import io.mohs.test.InputFixtures;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -65,7 +71,9 @@ class TickStatementTimeoutTest {
     private static final Instant NOW = Instant.parse("2026-09-04T12:00:00Z");
     private static final String NODE = "01991337-0000-7000-8000-000000000065";
 
-    /** One record per prepared statement, in order — the key is the statement, not its SQL text, so two preparations of the same text with different ceilings cannot mask each other. */
+    /**
+     * One record per prepared statement, in order — the key is the statement, not its SQL text, so two preparations of the same text with different ceilings cannot mask each other.
+     */
     private final List<Prepared> prepared = new ArrayList<>();
 
     private static final class Prepared {
@@ -98,15 +106,15 @@ class TickStatementTimeoutTest {
         leaseStore = new JdbcLeaseStore(recording, delegate);
         workQueue = new JdbcWorkQueue(recording, delegate);
         historyStore = new JdbcHistoryStore(recording, delegate);
-        triggerFirer = new JdbcSubmissionStore(recording, delegate, java.time.Duration.ofDays(7));
+        triggerFirer = new JdbcSubmissionStore(recording, delegate, Duration.ofDays(7));
         jobStore = new JdbcJobStore(recording, clock, delegate);
-        TestSessions.seed(recording, delegate, NODE, EngineState.RUNNING, java.time.Duration.ofMinutes(5));
+        TestSessions.seed(recording, delegate, NODE, EngineState.RUNNING, Duration.ofMinutes(5));
         forgetSetupStatements();
     }
 
     @Test
     void theHeartbeatAndThePeersReadAreBounded() {
-        nodeStore.renew(NODE, EngineState.RUNNING, java.time.Duration.ofSeconds(15));
+        nodeStore.renew(NODE, EngineState.RUNNING, Duration.ofSeconds(15));
         nodeStore.findAll();
 
         assertEveryStatementIsBounded();
@@ -115,7 +123,7 @@ class TickStatementTimeoutTest {
     @Test
     void theLeaseReadsTheTickIssuesAreBounded() {
         leaseStore.findByNodes(List.of(NODE));
-        leaseStore.findOrphaned( 10);
+        leaseStore.findOrphaned(10);
         leaseStore.findCancelRequested(List.of(ExecutionId.of("01991337-0000-7000-8000-00000000001b")));
 
         assertEveryStatementIsBounded();
@@ -133,8 +141,10 @@ class TickStatementTimeoutTest {
         nodeStore.stop(NODE);
         forgetSetupStatements();
 
-        leaseStore.reclaim(List.of(new LeaseStore.CompletionResult(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), NODE, claimToken, 1,
-                NOW, NOW, ExecutionState.FAILED, "java.lang.IllegalStateException", "reaped", null)));
+        leaseStore.reclaim(List.of(new LeaseStore.CompletionResult(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), NODE, claimToken, 1,
+                NOW, NOW, ExecutionState.FAILED, "java.lang.IllegalStateException", "reaped", null
+        )));
 
         // The batch-counter template has no separate ceiling: it inherits this transaction's deadline.
         assertThat(prepared).extracting(statement -> statement.sql)
@@ -147,21 +157,29 @@ class TickStatementTimeoutTest {
     void theReapersRecurringRearmInheritsItsTransactionDeadline() {
         var key = JobKey.of("job-a");
         var id = ExecutionId.of("01991337-0000-7000-8000-00000000001b");
-        var interval = java.time.Duration.ofSeconds(60);
-        jobStore.upsert(JobDefinition.of(key.value(), new io.mohs.core.schedule.IntervalSpec(interval, true),
-                io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        var interval = Duration.ofSeconds(60);
+        jobStore.upsert(JobDefinition.of(
+                key.value(), new IntervalSpec(interval, true),
+                JobOptions.defaults(), Misfire.IGNORE, false
+        ));
         var observed = jobStore.find(key).orElseThrow();
         Instant started = observed.nextFireAt();
-        assertThat(triggerFirer.fire(key, observed.scheduleRevision(), started, null,
-                List.of(io.mohs.core.execution.Execution.enqueued(id, key, started,
-                        io.mohs.core.execution.Execution.SCHEDULER_ACTOR, io.mohs.core.execution.Priority.NORMAL)), started)).isTrue();
-        var grant = workQueue.claim(io.mohs.engine.Shards.of(id), NODE, 1, List.of(), started).getFirst();
+        assertThat(triggerFirer.fire(
+                key, observed.scheduleRevision(), started, null,
+                List.of(Execution.enqueued(
+                        id, key, started,
+                        Execution.SCHEDULER_ACTOR, Priority.NORMAL
+                )), started
+        )).isTrue();
+        var grant = workQueue.claim(Shards.of(id), NODE, 1, List.of(), started).getFirst();
         nodeStore.stop(NODE);
         forgetSetupStatements();
 
         Instant finished = started.plusSeconds(1);
-        leaseStore.reclaim(List.of(new LeaseStore.CompletionResult(id, key, NODE, grant.claimToken(), 1,
-                started, finished, ExecutionState.FAILED, "java.lang.IllegalStateException", "reaped", null)));
+        leaseStore.reclaim(List.of(new LeaseStore.CompletionResult(
+                id, key, NODE, grant.claimToken(), 1,
+                started, finished, ExecutionState.FAILED, "java.lang.IllegalStateException", "reaped", null
+        )));
 
         assertThat(prepared).extracting(statement -> statement.sql)
                 .anyMatch(sql -> sql.contains("e.schedule_revision = d.schedule_revision"))
@@ -171,13 +189,17 @@ class TickStatementTimeoutTest {
         assertThat(jobStore.find(key).orElseThrow().nextFireAt()).isEqualTo(finished.plus(interval));
     }
 
-    /** The flusher's completion also bounds the entire transaction, including a group commit. */
+    /**
+     * The flusher's completion also bounds the entire transaction, including a group commit.
+     */
     @Test
     void theFlushersCompletionAlsoHasATransactionDeadline() {
         claimOneExecution(null);
 
-        leaseStore.complete(List.of(new LeaseStore.CompletionResult(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), NODE, claimToken, 1,
-                NOW, NOW, ExecutionState.SUCCEEDED, null, null, null)));
+        leaseStore.complete(List.of(new LeaseStore.CompletionResult(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), NODE, claimToken, 1,
+                NOW, NOW, ExecutionState.SUCCEEDED, null, null, null
+        )));
 
         assertEveryStatementIsBounded();
     }
@@ -191,15 +213,52 @@ class TickStatementTimeoutTest {
 
     @Test
     void theClaimTheProbeAndTheRequeueAreBounded() {
-        jobStore.upsert(JobDefinition.of("job-a", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        TestWork.history(recording, new H2JdbcDelegate(), List.of(new SubmissionStore.NewExecution(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), 0, 20,
-                NOW, NOW, "test", null, null, io.mohs.test.InputFixtures.encode(JobKey.of("job-a"), "payload"), io.mohs.engine.SubmissionStore.Origin.MANUAL, null)));
-        TestWork.ready(recording, new H2JdbcDelegate(), List.of(new WorkQueue.ReadyEntry(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), 0, 20, 1, NOW)));
+        jobStore.upsert(JobDefinition.of(
+                "job-a",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        TestWork.history(
+                recording, new H2JdbcDelegate(), List.of(new SubmissionStore.NewExecution(
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001b"),
+                        JobKey.of("job-a"),
+                        0,
+                        20,
+                        NOW,
+                        NOW,
+                        "test",
+                        null,
+                        null,
+                        InputFixtures.encode(JobKey.of("job-a"), "payload"),
+                        SubmissionStore.Origin.MANUAL,
+                        null
+                ))
+        );
+        TestWork.ready(
+                recording,
+                new H2JdbcDelegate(),
+                List.of(new WorkQueue.ReadyEntry(
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001b"),
+                        JobKey.of("job-a"),
+                        0,
+                        20,
+                        1,
+                        NOW
+                ))
+        );
         forgetSetupStatements();
 
         workQueue.hasVisibleWork(List.of(0), NOW);
         List<WorkQueue.ClaimedWork> claimed = workQueue.claim(0, NODE, 10, List.of(), NOW);
-        int requeued = workQueue.requeue(List.of(new WorkQueue.Requeue(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), NODE, claimed.getFirst().claimToken(), 1, NOW)));
+        int requeued = workQueue.requeue(List.of(new WorkQueue.Requeue(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001b"),
+                NODE,
+                claimed.getFirst().claimToken(),
+                1,
+                NOW
+        )));
 
         assertThat(claimed).hasSize(1);
         assertThat(requeued).isEqualTo(1);
@@ -208,11 +267,32 @@ class TickStatementTimeoutTest {
 
     @Test
     void completeAcceptanceBoundsEveryWriteByOneDeadline() {
-        jobStore.upsert(JobDefinition.of("job-a", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        jobStore.upsert(JobDefinition.of(
+                "job-a",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         forgetSetupStatements();
 
-        triggerFirer.accept(List.of(new SubmissionStore.NewExecution(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), 0, 20,
-                NOW, NOW, "test", null, "acceptance-key", io.mohs.test.InputFixtures.encode(JobKey.of("job-a"), "payload"), io.mohs.engine.SubmissionStore.Origin.MANUAL, null)), null, () -> {});
+        triggerFirer.accept(
+                List.of(new SubmissionStore.NewExecution(
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001b"),
+                        JobKey.of("job-a"),
+                        0,
+                        20,
+                        NOW,
+                        NOW,
+                        "test",
+                        null,
+                        "acceptance-key",
+                        InputFixtures.encode(JobKey.of("job-a"), "payload"),
+                        SubmissionStore.Origin.MANUAL,
+                        null
+                )), null, () -> {
+                }
+        );
         assertEveryStatementIsBounded();
     }
 
@@ -238,14 +318,24 @@ class TickStatementTimeoutTest {
         workQueue.findCandidateJobs(0, null, 128, NOW);
         assertEveryStatementIsBounded();
         prepared.clear();
-        try (var all = jobStore.findAll()) { all.toList(); }
+        try (var all = jobStore.findAll()) {
+            all.toList();
+        }
         assertNoStatementIsBounded();
     }
 
-    /** Registration takes job locks and must leave enough time for heartbeat and completion traffic. */
+    /**
+     * Registration takes job locks and must leave enough time for heartbeat and completion traffic.
+     */
     @Test
     void theDefinitionUpsertHasATransactionDeadline() {
-        jobStore.upsert(JobDefinition.of("job-a", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        jobStore.upsert(JobDefinition.of(
+                "job-a",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         assertEveryStatementIsBounded();
     }
 
@@ -260,17 +350,52 @@ class TickStatementTimeoutTest {
         assertThat(prepared).allSatisfy(statement -> assertThat(statement.timeout).as(statement.sql).isNull());
     }
 
-    /** The setup's statements are the fixture, not the subject — they leave the record before the assertions. */
+    /**
+     * The setup's statements are the fixture, not the subject — they leave the record before the assertions.
+     */
     private void forgetSetupStatements() {
         prepared.clear();
     }
 
-    /** One execution of {@code job-a}, enqueued and claimed by {@link #NODE} as attempt 1 — the fixture every completion test starts from. */
+    /**
+     * One execution of {@code job-a}, enqueued and claimed by {@link #NODE} as attempt 1 — the fixture every completion test starts from.
+     */
     private void claimOneExecution(@Nullable String batchId) {
-        jobStore.upsert(JobDefinition.of("job-a", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        TestWork.history(recording, new H2JdbcDelegate(), List.of(new SubmissionStore.NewExecution(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), 0, 20,
-                NOW, NOW, "test", batchId, null, io.mohs.test.InputFixtures.encode(JobKey.of("job-a"), "payload"), io.mohs.engine.SubmissionStore.Origin.MANUAL, null)));
-        TestWork.ready(recording, new H2JdbcDelegate(), List.of(new WorkQueue.ReadyEntry(ExecutionId.of("01991337-0000-7000-8000-00000000001b"), JobKey.of("job-a"), 0, 20, 1, NOW)));
+        jobStore.upsert(JobDefinition.of(
+                "job-a",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        TestWork.history(
+                recording, new H2JdbcDelegate(), List.of(new SubmissionStore.NewExecution(
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001b"),
+                        JobKey.of("job-a"),
+                        0,
+                        20,
+                        NOW,
+                        NOW,
+                        "test",
+                        batchId,
+                        null,
+                        InputFixtures.encode(JobKey.of("job-a"), "payload"),
+                        SubmissionStore.Origin.MANUAL,
+                        null
+                ))
+        );
+        TestWork.ready(
+                recording,
+                new H2JdbcDelegate(),
+                List.of(new WorkQueue.ReadyEntry(
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001b"),
+                        JobKey.of("job-a"),
+                        0,
+                        20,
+                        1,
+                        NOW
+                ))
+        );
         claimToken = workQueue.claim(0, NODE, 10, List.of(), NOW).getFirst().claimToken();
         forgetSetupStatements();
     }
@@ -281,15 +406,18 @@ class TickStatementTimeoutTest {
      * {@code JdbcJobStoreTest}'s SQL recorder, one level deeper).
      */
     private DataSource recordingDataSource(DataSource target) {
-        return (DataSource) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{DataSource.class},
+        return (DataSource) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{DataSource.class},
                 (_, method, args) -> {
                     Object result = method.invoke(target, args);
                     return result instanceof Connection connection ? recordingConnection(connection) : result;
-                });
+                }
+        );
     }
 
     private Connection recordingConnection(Connection target) {
-        return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Connection.class},
+        return (Connection) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{Connection.class},
                 (_, method, args) -> {
                     if (method.getName().equals("createStatement")) {
                         throw new AssertionError("a static Statement bypasses this record — every store prepares");
@@ -302,17 +430,20 @@ class TickStatementTimeoutTest {
                         return recordingStatement(statement, record);
                     }
                     return result;
-                });
+                }
+        );
     }
 
     private PreparedStatement recordingStatement(PreparedStatement target, Prepared record) {
-        return (PreparedStatement) Proxy.newProxyInstance(getClass().getClassLoader(),
+        return (PreparedStatement) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
                 new Class<?>[]{PreparedStatement.class}, (_, method, args) -> {
                     if (method.getName().equals("setQueryTimeout") && args[0] instanceof Integer seconds) {
                         record.timeout = seconds;
                     }
                     return method.invoke(target, args);
-                });
+                }
+        );
     }
 
     private static DataSource freshH2DataSource() {

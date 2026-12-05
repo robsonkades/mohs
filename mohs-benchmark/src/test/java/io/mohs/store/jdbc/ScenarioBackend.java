@@ -17,7 +17,6 @@ package io.mohs.store.jdbc;
 
 import java.util.Locale;
 import java.util.function.Supplier;
-
 import javax.sql.DataSource;
 
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
@@ -50,7 +49,9 @@ enum ScenarioBackend {
     SQLSERVER(SqlServerTestSupport::freshSchema, SqlServerJdbcDelegate::new),
     MYSQL(MySqlTestSupport::freshSchema, MySqlJdbcDelegate::new);
 
-    /** The property a run overrides; absent means the reference dialect, so an unqualified run keeps measuring what it always measured. */
+    /**
+     * The property a run overrides; absent means the reference dialect, so an unqualified run keeps measuring what it always measured.
+     */
     static final String PROPERTY = "mohs.scenario.backend";
 
     private final Supplier<DataSource> freshSchema;
@@ -66,12 +67,16 @@ enum ScenarioBackend {
         try {
             return valueOf(selected.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("-D" + PROPERTY + "=" + selected
-                    + " is not a scenario backend — use postgres, sqlserver or mysql", e);
+            throw new IllegalArgumentException(
+                    "-D" + PROPERTY + "=" + selected
+                            + " is not a scenario backend — use postgres, sqlserver or mysql", e
+            );
         }
     }
 
-    /** A schema of its own per call, like every scenario already assumed: a bench that inherits rows measures the previous run. */
+    /**
+     * A schema of its own per call, like every scenario already assumed: a bench that inherits rows measures the previous run.
+     */
     DataSource freshSchema() {
         return freshSchema.get();
     }

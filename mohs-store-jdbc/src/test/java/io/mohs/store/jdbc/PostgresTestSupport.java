@@ -65,15 +65,17 @@ final class PostgresTestSupport {
     static DataSource freshEmptyDatabase(String name) {
         new JdbcTemplate(dataSource()).execute("DROP DATABASE IF EXISTS " + name + "; CREATE DATABASE " + name);
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
-        dataSource.setServerNames(new String[] { CONTAINER.getHost() });
-        dataSource.setPortNumbers(new int[] { CONTAINER.getMappedPort(5432) });
+        dataSource.setServerNames(new String[]{CONTAINER.getHost()});
+        dataSource.setPortNumbers(new int[]{CONTAINER.getMappedPort(5432)});
         dataSource.setDatabaseName(name);
         dataSource.setUser(CONTAINER.getUsername());
         dataSource.setPassword(CONTAINER.getPassword());
         return dataSource;
     }
 
-    /** Clears every table — the schema was applied once, when the container started. */
+    /**
+     * Clears every table — the schema was applied once, when the container started.
+     */
     static DataSource freshSchema() {
         DataSource dataSource = dataSource();
         new JdbcTemplate(dataSource).execute(

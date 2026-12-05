@@ -27,7 +27,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -38,7 +37,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
-
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.resource.RateLimit;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
@@ -58,7 +56,10 @@ class JdbcRateLimitStoreTest {
     void setUp() {
         clock = new MutableClock(NOW, ZoneId.of("UTC"));
         dataSource = freshH2DataSource();
-        store = new JdbcRateLimitStore(dataSource, io.mohs.store.jdbc.TestDatabaseClock.at(new H2JdbcDelegate(), clock));
+        store = new JdbcRateLimitStore(
+                dataSource,
+                TestDatabaseClock.at(new H2JdbcDelegate(), clock)
+        );
     }
 
     private static DataSource freshH2DataSource() {
@@ -85,7 +86,11 @@ class JdbcRateLimitStoreTest {
 
         store.upsert(new RateLimit("smtp", 250, Duration.ofSeconds(30)));
 
-        assertThat(store.find("smtp").map(RateLimitSnapshot::rateLimit)).contains(new RateLimit("smtp", 250, Duration.ofSeconds(30)));
+        assertThat(store.find("smtp").map(RateLimitSnapshot::rateLimit)).contains(new RateLimit(
+                "smtp",
+                250,
+                Duration.ofSeconds(30)
+        ));
     }
 
     @Test
@@ -99,7 +104,10 @@ class JdbcRateLimitStoreTest {
         store.upsert(new RateLimit("partner-api", 50, Duration.ofSeconds(10)));
 
         try (var all = store.findAll()) {
-            assertThat(all.map(snapshot -> snapshot.rateLimit().name())).containsExactlyInAnyOrder("smtp", "partner-api");
+            assertThat(all.map(snapshot -> snapshot.rateLimit().name())).containsExactlyInAnyOrder(
+                    "smtp",
+                    "partner-api"
+            );
         }
     }
 
@@ -133,7 +141,9 @@ class JdbcRateLimitStoreTest {
         assertThat(store.charge("smtp", 10)).isTrue();
     }
 
-    /** One token every window/max (600ms for 100/min): half an interval yields no token at all. */
+    /**
+     * One token every window/max (600ms for 100/min): half an interval yields no token at all.
+     */
     @Test
     void theBucketRefillsOneTokenPerIntervalAndNotBefore() {
         store.upsert(new RateLimit("smtp", 100, Duration.ofMinutes(1)));
@@ -177,7 +187,9 @@ class JdbcRateLimitStoreTest {
         assertThat(store.find("smtp")).get().extracting(RateLimitSnapshot::available).isEqualTo(100);
     }
 
-    /** A clock running backwards delays the release; it never releases twice as much. */
+    /**
+     * A clock running backwards delays the release; it never releases twice as much.
+     */
     @Test
     void aClockGoingBackwardsRefillsNothing() {
         store.upsert(new RateLimit("smtp", 100, Duration.ofMinutes(1)));
@@ -187,7 +199,9 @@ class JdbcRateLimitStoreTest {
         assertThat(store.charge("smtp", 1)).isFalse();
     }
 
-    /** The fail-safe: a nonexistent name grants zero rather than letting work through with no limit. */
+    /**
+     * The fail-safe: a nonexistent name grants zero rather than letting work through with no limit.
+     */
     @Test
     void anUnknownRateLimitGrantsNothingAndChargesNothing() {
         assertThat(store.available("ghost")).isZero();
@@ -243,12 +257,17 @@ class JdbcRateLimitStoreTest {
     @Test
     void numericWindowRoundTripsExactly() {
         store.upsert(new RateLimit("smtp", 100, Duration.ofMinutes(1)));
-        assertThat(new JdbcTemplate(dataSource).queryForObject("SELECT window_micros FROM mohs_rate_limits WHERE name = 'smtp'", Long.class)).isEqualTo(60_000_000L);
+        assertThat(new JdbcTemplate(dataSource).queryForObject(
+                "SELECT window_micros FROM mohs_rate_limits WHERE name = 'smtp'",
+                Long.class
+        )).isEqualTo(60_000_000L);
 
         assertThat(store.charge("smtp", 1)).isTrue();
     }
 
-    /** A read is pure: checking the balance must neither consume nor move the bucket. */
+    /**
+     * A read is pure: checking the balance must neither consume nor move the bucket.
+     */
     @Test
     void findDoesNotConsumeTokens() {
         store.upsert(new RateLimit("smtp", 100, Duration.ofMinutes(1)));
@@ -300,7 +319,9 @@ class JdbcRateLimitStoreTest {
         }
     }
 
-    /** CONC-2 — ver JdbcJobStoreTest.upsertHandlesConcurrentFirstTimeInsertWithoutThrowing. */
+    /**
+     * CONC-2 — ver JdbcJobStoreTest.upsertHandlesConcurrentFirstTimeInsertWithoutThrowing.
+     */
     @Test
     void upsertHandlesConcurrentFirstTimeInsertWithoutThrowing() throws Exception {
         RateLimit rateLimit = new RateLimit("smtp", 100, Duration.ofMinutes(1));

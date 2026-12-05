@@ -1,8 +1,10 @@
 package io.mohs.store.jdbc;
 
+import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.List;
 import java.util.concurrent.*;
+
 import io.mohs.core.*;
 import io.mohs.core.definition.*;
 import io.mohs.core.execution.*;
@@ -14,8 +16,10 @@ import io.mohs.test.MutableClock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -86,7 +90,11 @@ class AttemptStartJdbcTest {
         assertThat(f.leases.start(request).outcome()).isEqualTo(LeaseStore.StartOutcome.CANCEL_REQUESTED);
         assertThat(f.jobs.find(JOB).orElseThrow().lastExecution()).isNull();
         assertThat(f.history.find(OLDER, NOW).orElseThrow().lastStartedAttempt()).isNull();
-        f.jdbc.update("UPDATE mohs_nodes SET expires_at = ? WHERE node_id = ?", JdbcTimestamps.toUtcLocalDateTime(NOW), NODE);
+        f.jdbc.update(
+                "UPDATE mohs_nodes SET expires_at = ? WHERE node_id = ?",
+                JdbcTimestamps.toUtcLocalDateTime(NOW),
+                NODE
+        );
         assertThat(f.leases.start(request).outcome()).isEqualTo(LeaseStore.StartOutcome.FENCED_OUT);
         new JdbcNodeStore(backend.dataSource(), backend.delegate()).revokeExpired(NODE);
         assertThat(f.leases.start(request).outcome()).isEqualTo(LeaseStore.StartOutcome.FENCED_OUT);
@@ -101,8 +109,14 @@ class AttemptStartJdbcTest {
         var barrier = new CyclicBarrier(2);
         var workers = Executors.newVirtualThreadPerTaskExecutor();
         try {
-            var a = workers.submit(() -> { barrier.await(5, TimeUnit.SECONDS); return f.leases.start(request); });
-            var b = workers.submit(() -> { barrier.await(5, TimeUnit.SECONDS); return f.leases.start(later); });
+            var a = workers.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                return f.leases.start(request);
+            });
+            var b = workers.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                return f.leases.start(later);
+            });
             var results = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
             assertThat(results).extracting(LeaseStore.StartResult::outcome).containsExactlyInAnyOrder(
                     LeaseStore.StartOutcome.STARTED, LeaseStore.StartOutcome.ALREADY_STARTED);
@@ -119,13 +133,15 @@ class AttemptStartJdbcTest {
     void cancellationAndRevocationCommittedBeforeTheStartGateWin(JdbcJobBindingTest.Backend backend) throws Exception {
         var f = new Fixture(backend);
         var request = f.claim(OLDER, NOW);
-        for (boolean revoke : new boolean[] {false, true}) {
+        for (boolean revoke : new boolean[]{false, true}) {
             var entered = new CountDownLatch(1);
             var release = new CountDownLatch(1);
             var dialect = mock(JdbcDelegate.class, delegatesTo(backend.delegate()));
             doAnswer(_ -> {
                 entered.countDown();
-                if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("gate was not released");
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    throw new AssertionError("gate was not released");
+                }
                 return backend.delegate().lockNode();
             }).when(dialect).lockNode();
             var gated = new JdbcLeaseStore(backend.dataSource(), dialect);
@@ -133,8 +149,11 @@ class AttemptStartJdbcTest {
             try {
                 var future = worker.submit(() -> gated.start(request));
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-                if (revoke) new JdbcNodeStore(backend.dataSource(), backend.delegate()).stop(NODE);
-                else f.queue.cancel(OLDER, NOW);
+                if (revoke) {
+                    new JdbcNodeStore(backend.dataSource(), backend.delegate()).stop(NODE);
+                } else {
+                    f.queue.cancel(OLDER, NOW);
+                }
                 release.countDown();
                 assertThat(future.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(revoke
                         ? LeaseStore.StartOutcome.FENCED_OUT : LeaseStore.StartOutcome.CANCEL_REQUESTED);
@@ -153,10 +172,12 @@ class AttemptStartJdbcTest {
         var f = new Fixture(backend);
         var request = f.claim(OLDER, NOW);
         var work = f.jdbc.queryForMap("SELECT * FROM mohs_work");
-        for (String name : List.of("last_execution_id", "last_started_attempt", "last_started_at"))
+        for (String name : List.of("last_execution_id", "last_started_attempt", "last_started_at")) {
             f.jdbc.execute("ALTER TABLE mohs_job_definitions DROP COLUMN " + name);
-        for (String name : List.of("started_at", "started_attempt", "started_claim_token"))
+        }
+        for (String name : List.of("started_at", "started_attempt", "started_claim_token")) {
             f.jdbc.execute("ALTER TABLE mohs_execution DROP COLUMN " + name);
+        }
         new ResourceDatabasePopulator(new ClassPathResource("schema-changes/attempt-start/" + backend.name() + ".sql"))
                 .execute(backend.dataSource());
         assertThat(f.jdbc.queryForMap("SELECT * FROM mohs_work")).isEqualTo(work);
@@ -183,8 +204,13 @@ class AttemptStartJdbcTest {
         assertThat(f.history.find(OLDER, NOW).orElseThrow().context().attemptStartRecorded()).isFalse();
         f.leases.start(first);
         f.finish(first, ExecutionState.FAILED);
-        f.jobs.upsert(JobDefinition.of(JOB.value(), new OnDemandSpec(),
-                JobOptions.defaults().withName("Conciliação atual").withRunner("different-runner"), Misfire.IGNORE, false));
+        f.jobs.upsert(JobDefinition.of(
+                JOB.value(),
+                new OnDemandSpec(),
+                JobOptions.defaults().withName("Conciliação atual").withRunner("different-runner"),
+                Misfire.IGNORE,
+                false
+        ));
         var finished = f.history.find(OLDER, NOW).orElseThrow().context();
         assertThat(finished.jobName()).isEqualTo("Conciliação atual");
         assertThat(finished.startedRunner()).isEqualTo("cpu");
@@ -192,7 +218,11 @@ class AttemptStartJdbcTest {
         assertThat(finished.attemptStartRecorded()).isTrue();
         assertThat(finished.activeAttemptNumber()).isNull();
         assertThat(finished.finishedAt()).isEqualTo(NOW.plusMillis(10));
-        assertThat(finished.lastFinishedAttempt()).isEqualTo(new AttemptFinish(1, NOW.plusMillis(10), ExecutionState.FAILED));
+        assertThat(finished.lastFinishedAttempt()).isEqualTo(new AttemptFinish(
+                1,
+                NOW.plusMillis(10),
+                ExecutionState.FAILED
+        ));
         assertThat(f.queue.rearmForManualRetry(OLDER, NOW.plusSeconds(10))).isTrue();
         var waiting = f.history.find(OLDER, NOW).orElseThrow();
         assertThat(waiting.state()).isEqualTo(ExecutionState.RETRY_WAITING);
@@ -202,9 +232,23 @@ class AttemptStartJdbcTest {
         assertThat(waiting.context().lastFinishedAttempt()).isEqualTo(finished.lastFinishedAttempt());
         assertThat(waiting.context().finishedAt()).isNull();
         var secondNode = NEWER.value();
-        TestSessions.seed(backend.dataSource(), backend.delegate(), secondNode, EngineState.RUNNING, Duration.ofMinutes(5));
+        TestSessions.seed(
+                backend.dataSource(),
+                backend.delegate(),
+                secondNode,
+                EngineState.RUNNING,
+                Duration.ofMinutes(5)
+        );
         var retry = f.queue.claim(0, secondNode, 1, List.of(), NOW.plusSeconds(10)).getFirst();
-        var request = new LeaseStore.StartRequest(OLDER, JOB, secondNode, retry.claimToken(), 2, NOW.plusSeconds(11), "io");
+        var request = new LeaseStore.StartRequest(
+                OLDER,
+                JOB,
+                secondNode,
+                retry.claimToken(),
+                2,
+                NOW.plusSeconds(11),
+                "io"
+        );
         assertThat(f.leases.start(request).outcome()).isEqualTo(LeaseStore.StartOutcome.STARTED);
         var restarted = new JdbcHistoryStore(backend.dataSource(), backend.delegate());
         var running = restarted.find(OLDER, NOW.plusSeconds(12)).orElseThrow();
@@ -227,11 +271,17 @@ class AttemptStartJdbcTest {
         var claim = f.claim(OLDER, NOW);
         var first = new LeaseStore.StartRequest(OLDER, JOB, NODE, claim.claimToken(), 1, NOW, "cpu");
         f.leases.start(first);
-        assertThat(f.leases.start(new LeaseStore.StartRequest(OLDER, JOB, NODE, claim.claimToken(), 1,
-                NOW.plusSeconds(1), "other")).outcome()).isEqualTo(LeaseStore.StartOutcome.ALREADY_STARTED);
+        assertThat(f.leases.start(new LeaseStore.StartRequest(
+                OLDER, JOB, NODE, claim.claimToken(), 1,
+                NOW.plusSeconds(1), "other"
+        )).outcome()).isEqualTo(LeaseStore.StartOutcome.ALREADY_STARTED);
         assertThat(f.history.find(OLDER, NOW).orElseThrow().context().startedRunner()).isEqualTo("cpu");
         // Same number alone is insufficient: a different acquisition must not borrow this start.
-        f.jdbc.update("UPDATE mohs_execution SET started_claim_token = ? WHERE execution_id = ?", NEWER.value(), OLDER.value());
+        f.jdbc.update(
+                "UPDATE mohs_execution SET started_claim_token = ? WHERE execution_id = ?",
+                NEWER.value(),
+                OLDER.value()
+        );
         assertThat(f.history.find(OLDER, NOW).orElseThrow().context().attemptStartRecorded()).isFalse();
         assertThat(f.history.find(OLDER, NOW).orElseThrow().context().startedRunner()).isNull();
         assertThat(f.history.find(OLDER, NOW).orElseThrow().context().startedNodeId()).isNull();
@@ -274,11 +324,14 @@ class AttemptStartJdbcTest {
         f.jdbc.execute("ALTER TABLE mohs_execution DROP COLUMN started_context_token");
         String script;
         try (var input = new ClassPathResource("schema-changes/execution-context/" + backend.name() + ".sql").getInputStream()) {
-            script = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            script = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
         var statements = script.replaceAll("(?m)^--.*$", "").trim().split(";");
         f.jdbc.execute(statements[0]); // interruption after the first DDL; resume only the missing column
-        assertThatThrownBy(() -> f.history.find(OLDER, NOW)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> f.history.find(
+                OLDER,
+                NOW
+        )).isInstanceOf(DataAccessException.class);
         f.jdbc.execute(statements[1]);
         f.jdbc.execute(statements[2]);
         var restarted = new JdbcHistoryStore(backend.dataSource(), backend.delegate());
@@ -289,7 +342,15 @@ class AttemptStartJdbcTest {
         assertThat(legacy.context().startedRunner()).isNull();
         assertThat(legacy.context().startedNodeId()).isNull();
         assertThat(f.jdbc.queryForMap("SELECT * FROM mohs_work")).isEqualTo(work);
-        f.leases.start(new LeaseStore.StartRequest(NEWER, JOB, NODE, pending.claimToken(), 1, NOW.plusSeconds(2), "io"));
+        f.leases.start(new LeaseStore.StartRequest(
+                NEWER,
+                JOB,
+                NODE,
+                pending.claimToken(),
+                1,
+                NOW.plusSeconds(2),
+                "io"
+        ));
         assertThat(restarted.find(NEWER, NOW.plusSeconds(3)).orElseThrow().context().startedRunner()).isEqualTo("io");
     }
 
@@ -300,6 +361,7 @@ class AttemptStartJdbcTest {
         final JdbcHistoryStore history;
         final JdbcLeaseStore leases;
         final JdbcWorkQueue queue;
+
         Fixture(JdbcJobBindingTest.Backend backend) {
             this.backend = backend;
             jdbc = new JdbcTemplate(backend.dataSource());
@@ -308,25 +370,53 @@ class AttemptStartJdbcTest {
             leases = new JdbcLeaseStore(backend.dataSource(), backend.delegate());
             queue = new JdbcWorkQueue(backend.dataSource(), backend.delegate());
             jobs.upsert(definition());
-            TestSessions.seed(backend.dataSource(), backend.delegate(), NODE, EngineState.RUNNING, Duration.ofMinutes(5));
+            TestSessions.seed(
+                    backend.dataSource(),
+                    backend.delegate(),
+                    NODE,
+                    EngineState.RUNNING,
+                    Duration.ofMinutes(5)
+            );
         }
+
         LeaseStore.StartRequest claim(ExecutionId id, Instant at) {
-            jdbc.update("""
-                    INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, payload, input_contract)
-                    VALUES (?, ?, 'PENDING', ?, ?, 'test', '{}', 'java.lang.Object')
-                    """, id.value(), JOB.value(), JdbcTimestamps.toUtcLocalDateTime(NOW), JdbcTimestamps.toUtcLocalDateTime(NOW));
-            TestWork.ready(backend.dataSource(), backend.delegate(), List.of(new WorkQueue.ReadyEntry(id, JOB, 0, 20, 1, NOW)));
+            jdbc.update(
+                    """
+                            INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, payload, input_contract)
+                            VALUES (?, ?, 'PENDING', ?, ?, 'test', '{}', 'java.lang.Object')
+                            """,
+                    id.value(),
+                    JOB.value(),
+                    JdbcTimestamps.toUtcLocalDateTime(NOW),
+                    JdbcTimestamps.toUtcLocalDateTime(NOW)
+            );
+            TestWork.ready(
+                    backend.dataSource(),
+                    backend.delegate(),
+                    List.of(new WorkQueue.ReadyEntry(id, JOB, 0, 20, 1, NOW))
+            );
             return claimExisting(at);
         }
+
         LeaseStore.StartRequest claimExisting(Instant at) {
             var claim = queue.claim(0, NODE, 1, List.of(), NOW).getFirst();
-            return new LeaseStore.StartRequest(claim.executionId(), JOB, NODE, claim.claimToken(), claim.attemptNumber(), at);
+            return new LeaseStore.StartRequest(
+                    claim.executionId(),
+                    JOB,
+                    NODE,
+                    claim.claimToken(),
+                    claim.attemptNumber(),
+                    at
+            );
         }
+
         void finish(LeaseStore.StartRequest r, ExecutionState outcome) {
-            var result = new LeaseStore.CompletionResult(r.executionId(), JOB, NODE, r.claimToken(), r.attemptNumber(),
+            var result = new LeaseStore.CompletionResult(
+                    r.executionId(), JOB, NODE, r.claimToken(), r.attemptNumber(),
                     r.startedAt(), r.startedAt().plusMillis(10), outcome,
                     outcome == ExecutionState.FAILED ? "java.lang.IllegalStateException" : null,
-                    outcome == ExecutionState.FAILED ? "test failure" : null, null);
+                    outcome == ExecutionState.FAILED ? "test failure" : null, null
+            );
             assertThat(leases.complete(List.of(result)).get(r.executionId()).owned()).isTrue();
         }
     }

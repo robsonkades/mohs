@@ -9,20 +9,25 @@
 package io.mohs.engine;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
+import java.util.function.Supplier;
+
 import org.jspecify.annotations.Nullable;
 import io.github.robsonkades.uuidv7.UUIDv7;
 import io.mohs.core.EngineState;
 
-/** Owns this process's session; handlers retain the immutable identity of their own acquisition. */
+/**
+ * Owns this process's session; handlers retain the immutable identity of their own acquisition.
+ */
 final class NodeMembership {
     private final NodeStore nodes;
     private final Duration ttl;
-    private final java.util.function.Supplier<ExecutableCatalog> catalog;
+    private final Supplier<ExecutableCatalog> catalog;
     private volatile String nodeId = UUIDv7.randomUUIDString();
     private @Nullable StoredNode confirmed;
 
-    NodeMembership(NodeStore nodes, Duration ttl, java.util.function.Supplier<ExecutableCatalog> catalog) {
+    NodeMembership(NodeStore nodes, Duration ttl, Supplier<ExecutableCatalog> catalog) {
         this.nodes = Objects.requireNonNull(nodes, "nodes");
         this.ttl = Objects.requireNonNull(ttl, "ttl");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
@@ -32,11 +37,13 @@ final class NodeMembership {
         return nodeId;
     }
 
-    java.time.Instant observedAt() {
+    Instant observedAt() {
         return Objects.requireNonNull(confirmed, "session heartbeat has not been confirmed").lastHeartbeatAt();
     }
 
-    /** Serialized by the engine lifecycle/tick owner. A timeout never fabricates confirmation. */
+    /**
+     * Serialized by the engine lifecycle/tick owner. A timeout never fabricates confirmation.
+     */
     void heartbeat(EngineState state) {
         if (confirmed != null) {
             var renewed = nodes.renew(nodeId, state, ttl);

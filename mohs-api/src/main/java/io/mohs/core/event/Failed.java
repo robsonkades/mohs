@@ -47,10 +47,11 @@ import java.util.Objects;
  * log.info("{}", event). Execution deliberately does not carry the payload; that discipline is lost
  * through the error-message door, and whoever writes the handler needs to know it.
  */
-public record Failed(ExecutionId executionId, JobKey jobKey, int attempt, Throwable error, boolean attemptsExhausted) implements ExecutionEvent {
+public record Failed(ExecutionId executionId, JobKey jobKey, int attempt, Throwable error,
+                     boolean attemptsExhausted) implements ExecutionEvent {
 
     /**
-     * Creates a {@code Failed} with the supplied values.
+     * Requires a terminal error and the one-based attempt on which the execution failed.
      *
      * @param executionId       the identity of the execution
      * @param jobKey            the stable identity of the job

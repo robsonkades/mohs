@@ -17,6 +17,8 @@ package io.mohs.core;
 
 import java.time.Duration;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The engine's lifecycle on this node — not to be confused with pausing a job, which is
  * cluster-wide and per-job, through {@link Mohs} or REST.
@@ -30,8 +32,14 @@ public interface MohsLifecycle {
      */
     EngineState state();
 
-    /** Session identity of this process when available. */
-    default @org.jspecify.annotations.Nullable String localNodeId() { return null; }
+    /**
+     * Session identity of this process when available.
+     *
+     * @return local session identity, or null when no session is available
+     */
+    default @Nullable String localNodeId() {
+        return null;
+    }
 
     /**
      * Starts this engine from its created state without blocking the caller. A configured startup

@@ -25,7 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 import io.mohs.core.definition.RecurringJob;
 import io.mohs.core.resource.ExecutionWindow;
 
@@ -77,7 +76,8 @@ public class ExecutionWindowExample {
                 .excludeDaily(LocalTime.of(8, 0), LocalTime.of(20, 0))
                 .excludeDates(List.of(
                         LocalDate.of(2026, Month.DECEMBER, 31),
-                        LocalDate.of(2027, Month.JANUARY, 1)))
+                        LocalDate.of(2027, Month.JANUARY, 1)
+                ))
                 .build();
     }
 

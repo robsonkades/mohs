@@ -33,10 +33,11 @@ import java.util.Objects;
  * @param scheduledAt the intended firing instant
  * @param actor       the identity attributed to the operation
  */
-public record Enqueued(ExecutionId executionId, JobKey jobKey, Instant scheduledAt, String actor) implements ExecutionEvent {
+public record Enqueued(ExecutionId executionId, JobKey jobKey, Instant scheduledAt,
+                       String actor) implements ExecutionEvent {
 
     /**
-     * Creates a {@code Enqueued} with the supplied values.
+     * Rounds the requested firing time up to a representable microsecond when necessary.
      *
      * @param executionId the identity of the execution
      * @param jobKey      the stable identity of the job

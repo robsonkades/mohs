@@ -43,7 +43,9 @@ import io.mohs.core.execution.ExecutionId;
  */
 public final class Shards {
 
-    /** Fixed by decision — not a knob. */
+    /**
+     * Fixed by decision — not a knob.
+     */
     public static final int SHARD_COUNT = 64;
 
     private static final int FNV_OFFSET_BASIS = 0x811c9dc5;
@@ -77,7 +79,7 @@ public final class Shards {
      * owns ALL shards — the safe degenerate case: a temporary overlap is the pre-shard behaviour,
      * whereas "owning nothing" would leave the queue stalled.
      *
-     * @param nodeId the identity of the engine node
+     * @param nodeId          the identity of the engine node
      * @param eligibleNodeIds the nodes eligible to own shards
      * @return the shard indices assigned to this node
      */

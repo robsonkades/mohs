@@ -1,11 +1,13 @@
 package io.mohs.store.jdbc;
 
 import java.time.Instant;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.core.io.ClassPathResource;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ActivityHistoryJdbcTest {
@@ -22,15 +24,17 @@ class ActivityHistoryJdbcTest {
         migration.execute(backend.dataSource());
         Instant end = marker.plusSeconds(86400);
         Instant start = end.minusSeconds(3600);
-        var times = new Instant[] {start.minusNanos(1000), start, start.plusSeconds(150),
+        var times = new Instant[]{start.minusNanos(1000), start, start.plusSeconds(150),
                 end.minusNanos(1000), end, end.minusSeconds(1)};
-        var states = new String[] {"SUCCEEDED", "SUCCEEDED", "FAILED", "SUCCEEDED", "FAILED", "CANCELLED"};
+        var states = new String[]{"SUCCEEDED", "SUCCEEDED", "FAILED", "SUCCEEDED", "FAILED", "CANCELLED"};
         for (int i = 0; i < times.length; i++) {
             var stamp = backend.delegate().splitTimestamp(times[i]);
-            jdbc.update("""
-                    INSERT INTO mohs_execution (execution_id,job_key,state,scheduled_at,created_at,finished_at,actor,payload,input_contract)
-                    VALUES (?, 'history', ?, ?, ?, ?, 'test', '{}', 'test')
-                    """, "00000000-0000-7000-8000-%012d".formatted(i), states[i], stamp, stamp, stamp);
+            jdbc.update(
+                    """
+                            INSERT INTO mohs_execution (execution_id,job_key,state,scheduled_at,created_at,finished_at,actor,payload,input_contract)
+                            VALUES (?, 'history', ?, ?, ?, ?, 'test', '{}', 'test')
+                            """, "00000000-0000-7000-8000-%012d".formatted(i), states[i], stamp, stamp, stamp
+            );
         }
         var one = store.activityHistory(1, end);
         assertThat(one.coveredSince()).isEqualTo(marker);
@@ -41,7 +45,7 @@ class ActivityHistoryJdbcTest {
         assertThat(one.buckets().getFirst().succeeded()).isOne();
         assertThat(one.buckets().get(1).failed()).isOne();
         assertThat(one.buckets().getLast().succeeded()).isOne();
-        for (int hours : new int[] {1, 6, 24}) {
+        for (int hours : new int[]{1, 6, 24}) {
             var buckets = store.activityHistory(hours, end).buckets();
             assertThat(buckets.getFirst().start()).isEqualTo(end.minusSeconds(hours * 3600L));
             assertThat(buckets.getLast().end()).isEqualTo(end);

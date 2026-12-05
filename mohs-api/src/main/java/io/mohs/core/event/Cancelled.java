@@ -31,7 +31,7 @@ import java.util.Objects;
 public record Cancelled(ExecutionId executionId, JobKey jobKey, int attempt) implements ExecutionEvent {
 
     /**
-     * Creates a {@code Cancelled} with the supplied values.
+     * Identifies the execution and one-based attempt whose cancellation was recorded.
      *
      * @param executionId the identity of the execution
      * @param jobKey      the stable identity of the job

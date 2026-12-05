@@ -28,7 +28,7 @@ import io.mohs.core.GeneratedId;
 public record ExecutionId(String value) {
 
     /**
-     * Creates a {@code ExecutionId} with the supplied values.
+     * Accepts the canonical 36-character lowercase representation of a UUIDv7.
      *
      * @param value the serialized identity value
      */

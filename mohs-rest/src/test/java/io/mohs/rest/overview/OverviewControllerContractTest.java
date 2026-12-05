@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +31,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-
+import io.mohs.core.ActivityHistory;
 import io.mohs.core.EngineState;
 import io.mohs.core.Mohs;
 import io.mohs.core.NodeSnapshot;
@@ -49,11 +50,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** See {@link io.mohs.rest.job.JobsControllerContractTest}'s Javadoc — the same test pattern. */
+/**
+ * See {@link io.mohs.rest.job.JobsControllerContractTest}'s Javadoc — the same test pattern.
+ */
 @WebMvcTest(properties = "mohs.enabled=false")
 class OverviewControllerContractTest {
 
-    /** The overview's short reading — fixed; these tests verify the long one. */
+    /**
+     * The overview's short reading — fixed; these tests verify the long one.
+     */
     private static final ThroughputReading RECENT = new ThroughputReading(Duration.ofSeconds(10), 0L, 0L);
 
     private static final Instant NOW = Instant.parse("2026-08-17T12:00:00Z");
@@ -85,10 +90,17 @@ class OverviewControllerContractTest {
 
     @Test
     void historicalWindowReturnsItsOwnBucketsAndRejectsUnsupportedDurations() throws Exception {
-        var buckets = java.util.stream.IntStream.range(0, 24).mapToObj(i ->
-                new io.mohs.core.ActivityHistory.Bucket(NOW.minusSeconds((24 - i) * 900L),
-                        NOW.minusSeconds((23 - i) * 900L), i > 0, i, 1)).toList();
-        when(mohs.activityHistory(6)).thenReturn(new io.mohs.core.ActivityHistory(6, NOW, buckets.get(1).start(), buckets));
+        var buckets = IntStream.range(0, 24).mapToObj(i ->
+                new ActivityHistory.Bucket(
+                        NOW.minusSeconds((24 - i) * 900L),
+                        NOW.minusSeconds((23 - i) * 900L), i > 0, i, 1
+                )).toList();
+        when(mohs.activityHistory(6)).thenReturn(new ActivityHistory(
+                6,
+                NOW,
+                buckets.get(1).start(),
+                buckets
+        ));
         mockMvc.perform(get(ApiPaths.V1 + "/overview/activity").queryParam("window", "6h"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.hours").value(6))
                 .andExpect(jsonPath("$.succeeded").value(276)).andExpect(jsonPath("$.failed").value(24))
@@ -99,13 +111,16 @@ class OverviewControllerContractTest {
                 .andExpect(status().isUnprocessableEntity());
     }
 
-    /** The response is the flat form of OverviewSnapshot: only live states in the map (always all three, zeros included), with the window travelling alongside the throughput. */
+    /**
+     * The response is the flat form of OverviewSnapshot: only live states in the map (always all three, zeros included), with the window travelling alongside the throughput.
+     */
     @Test
     void overviewReturnsLiveCountsAndTheWindowedThroughput() throws Exception {
         when(mohs.overview(OverviewController.DEFAULT_THROUGHPUT_WINDOW)).thenReturn(new OverviewSnapshot(
                 Map.of(ExecutionState.ENQUEUED, 12L, ExecutionState.RUNNING, 3L),
                 new ThroughputReading(Duration.ofSeconds(60), 240L, 5L),
-                new ThroughputReading(Duration.ofSeconds(10), 47L, 3L)));
+                new ThroughputReading(Duration.ofSeconds(10), 47L, 3L)
+        ));
 
         mockMvc.perform(get(ApiPaths.V1 + "/overview"))
                 .andExpect(status().isOk())
@@ -127,7 +142,9 @@ class OverviewControllerContractTest {
                 .andExpect(jsonPath("$.recent.ratePerSecond").value(5.0));
     }
 
-    /** {@code ?window=} in Boot's simple style: 15m becomes PT15M at the facade and travels back in the response. */
+    /**
+     * {@code ?window=} in Boot's simple style: 15m becomes PT15M at the facade and travels back in the response.
+     */
     @Test
     void windowParameterSelectsTheThroughputWindow() throws Exception {
         when(mohs.overview(Duration.ofMinutes(15))).thenReturn(new OverviewSnapshot(
@@ -139,7 +156,9 @@ class OverviewControllerContractTest {
                 .andExpect(jsonPath("$.throughput.succeeded").value(900));
     }
 
-    /** The clamp protects "cheap by construction": above the ceiling, the applied window is the ceiling — and the client SEES it in the response. */
+    /**
+     * The clamp protects "cheap by construction": above the ceiling, the applied window is the ceiling — and the client SEES it in the response.
+     */
     @Test
     void windowParameterIsClampedToTheMax() throws Exception {
         when(mohs.overview(OverviewController.MAX_THROUGHPUT_WINDOW)).thenReturn(new OverviewSnapshot(
@@ -150,7 +169,9 @@ class OverviewControllerContractTest {
                 .andExpect(jsonPath("$.throughput.window").value("PT1H"));
     }
 
-    /** An unparseable window is a 422 that teaches (problem+json naming the field), never a 500 — an explicit parse, not the host's binder. */
+    /**
+     * An unparseable window is a 422 that teaches (problem+json naming the field), never a 500 — an explicit parse, not the host's binder.
+     */
     @Test
     void anUnparseableWindowIsA422ThatTeaches() throws Exception {
         mockMvc.perform(get(ApiPaths.V1 + "/overview").queryParam("window", "banana"))
@@ -159,13 +180,19 @@ class OverviewControllerContractTest {
                 .andExpect(jsonPath("$.detail").value(containsString("15m")));
     }
 
-    /** The SSE snapshot stream: subscribing already delivers the initial snapshot — one named event per type, so a client subscribes only to what it consumes. */
+    /**
+     * The SSE snapshot stream: subscribing already delivers the initial snapshot — one named event per type, so a client subscribes only to what it consumes.
+     */
     @Test
     void streamEmitsTheInitialSnapshotAsNamedEvents() throws Exception {
         when(mohs.overview(OverviewController.DEFAULT_THROUGHPUT_WINDOW)).thenReturn(new OverviewSnapshot(
                 Map.of(ExecutionState.ENQUEUED, 4L), new ThroughputReading(Duration.ofSeconds(60), 7L, 1L), RECENT));
         when(mohs.jobs()).thenReturn(List.of());
-        when(mohs.nodes()).thenReturn(List.of(new NodeSnapshot("01991337-0000-7000-8000-000000000064", EngineState.RUNNING, NOW)));
+        when(mohs.nodes()).thenReturn(List.of(new NodeSnapshot(
+                "01991337-0000-7000-8000-000000000064",
+                EngineState.RUNNING,
+                NOW
+        )));
         when(mohs.executions(any())).thenReturn(List.of());
 
         MvcResult result = mockMvc.perform(get(ApiPaths.V1 + "/overview/stream"))
