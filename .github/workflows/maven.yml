@@ -26,6 +26,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check published documentation links
+        run: python3 -I .github/scripts/check_document_links.py
+
       - name: Test release trust boundaries offline
         run: |
           python3 -I .github/scripts/test_release.py

@@ -7,7 +7,7 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
 Mohs has no process of its own. It runs **inside** the host application's JVM, on the host's
 `DataSource`, on the host's web server. Each node has a platform thread named `mohs-engine-loop`, bounded job runners,
 completion flushing and event publication. The optional REST stream adds its own
-snapshot scheduler. See the [thread inventory](../04-engineering/concurrency.md#thread-inventory).
+snapshot scheduler. See [how the engine coordinates local work](../04-engineering/concurrency.md#local-ownership).
 
 ```mermaid
 flowchart TB

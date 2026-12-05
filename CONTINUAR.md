@@ -2,163 +2,163 @@
 
 ## Entrega local validada — 04/12/2026
 
-O Maven concluiu os 12 módulos e os 1.418 testes Java passaram. O frontend foi compilado separadamente. Passaram 38 testes unitários da interface, 13 do coletor e 171 no Chromium. Nenhum teste foi pulado. Os 124 arquivos do frontend conferem com os do JAR e o SHA-256 do JAR gerado é idêntico ao da prévia na porta 8085. [Resultados por módulo e pacote](docs/reviews/performance/trace-factorial/release-verification.json) · [Prévia local](http://127.0.0.1:8085/mohs-ui/).
+O Maven concluiu os 12 módulos e os 1.418 testes Java passaram. O frontend foi compilado separadamente. Passaram 38 testes unitários da interface, 13 do coletor e 171 no Chromium. Nenhum teste foi pulado. Os 124 arquivos do frontend conferem com os do JAR e o SHA-256 do JAR gerado é idêntico ao da prévia na porta 8085. Resultados por módulo e pacote (arquivo local `docs/reviews/performance/trace-factorial/release-verification.json`) · [Prévia local](http://127.0.0.1:8085/mohs-ui/).
 
 ## Agendamento simultâneo no JAR corrigido — 04/12/2026
 
-Os modos imediato, por atraso e por horário absoluto passaram em H2, PostgreSQL, MySQL e SQL Server. Em cada cenário, cinco pedidos paralelos com a mesma chave e um reenvio após a conclusão produziram uma execução. Os 72 pedidos válidos geraram 12 execuções, todas concluídas na primeira tentativa. O painel móvel mostrou a transição do agendamento por horário nos quatro bancos. [Prévia local](http://127.0.0.1:8085/mohs-ui/) · [Relatório](docs/reviews/performance/trace-factorial/README.md#agendamentos-simultâneos-com-a-mesma-chave).
+Os modos imediato, por atraso e por horário absoluto passaram em H2, PostgreSQL, MySQL e SQL Server. Em cada cenário, cinco pedidos paralelos com a mesma chave e um reenvio após a conclusão produziram uma execução. Os 72 pedidos válidos geraram 12 execuções, todas concluídas na primeira tentativa. O painel móvel mostrou a transição do agendamento por horário nos quatro bancos. [Prévia local](http://127.0.0.1:8085/mohs-ui/) · Relatório (arquivo local `docs/reviews/performance/trace-factorial/README.md#agendamentos-simultâneos-com-a-mesma-chave`).
 
 ## Prévia local do agendamento corrigido — 04/12/2026
 
-O JAR corrigido está em execução na porta 8085 com H2 em memória. O fluxo do botão Executar job até os detalhes da execução passou no Chromium a 1440 e 390 px. No teste móvel, o servidor aceitou o primeiro pedido e o navegador simulou a perda da resposta. O reenvio pela interface devolveu o mesmo ID e o mesmo `Location`, e o histórico ganhou uma única execução. Os dois jobs de demonstração concluíram. No Diagnóstico operacional, as medidas do gráfico e dos cartões permaneceram estáveis em 36 atualizações ao vivo nas larguras de 320, 390 e 1440 px. [Abrir prévia corrigida](http://127.0.0.1:8085/mohs-ui/) · [Verificação dos agendamentos](target/submit-lookup-01/preview-flow.json) · [Medidas do layout](target/submit-lookup-01/live-layout.json).
+O JAR corrigido está em execução na porta 8085 com H2 em memória. O fluxo do botão Executar job até os detalhes da execução passou no Chromium a 1440 e 390 px. No teste móvel, o servidor aceitou o primeiro pedido e o navegador simulou a perda da resposta. O reenvio pela interface devolveu o mesmo ID e o mesmo `Location`, e o histórico ganhou uma única execução. Os dois jobs de demonstração concluíram. No Diagnóstico operacional, as medidas do gráfico e dos cartões permaneceram estáveis em 36 atualizações ao vivo nas larguras de 320, 390 e 1440 px. [Abrir prévia corrigida](http://127.0.0.1:8085/mohs-ui/) · Verificação dos agendamentos (arquivo local `target/submit-lookup-01/preview-flow.json`) · Medidas do layout (arquivo local `target/submit-lookup-01/live-layout.json`).
 
 ## P95 após a retirada de uma leitura no agendamento — 04/12/2026
 
-Em quatro pares de JVMs com PostgreSQL, o p95 de submissão diminuiu em três. A variação estimada foi −5,5%, com intervalo de 90% de −23,0% a +16,1%. As oito rodadas confirmaram uma leitura a menos por submissão na versão corrigida. Foram 1.200 submissões medidas e 1.800 jobs concluídos na primeira tentativa incluindo o aquecimento. [Método e resultados](docs/reviews/performance/trace-factorial/README.md#comparação-do-p95-após-a-retirada-da-leitura).
+Em quatro pares de JVMs com PostgreSQL, o p95 de submissão diminuiu em três. A variação estimada foi −5,5%, com intervalo de 90% de −23,0% a +16,1%. As oito rodadas confirmaram uma leitura a menos por submissão na versão corrigida. Foram 1.200 submissões medidas e 1.800 jobs concluídos na primeira tentativa incluindo o aquecimento. Método e resultados (arquivo local `docs/reviews/performance/trace-factorial/README.md#comparação-do-p95-após-a-retirada-da-leitura`).
 
 ## Uma leitura a menos ao agendar um job pela API — 04/12/2026
 
-O controlador REST passou a confirmar a existência em separado somente quando a busca pela referência executável falha. No PostgreSQL, cada uma das 150 submissões medidas fez oito chamadas SQL frente às nove das gravações anteriores. Os 225 jobs concluíram na primeira tentativa. O JAR passou na verificação de idempotência com H2 e a prévia na porta 8084 segue com o pacote anterior. [Análise e validação](docs/reviews/performance/trace-factorial/README.md#consultas-sql-na-submissão) · [JAR verificado](target/submit-lookup-01/candidate.jar).
+O controlador REST passou a confirmar a existência em separado somente quando a busca pela referência executável falha. No PostgreSQL, cada uma das 150 submissões medidas fez oito chamadas SQL frente às nove das gravações anteriores. Os 225 jobs concluíram na primeira tentativa. O JAR passou na verificação de idempotência com H2 e a prévia na porta 8084 segue com o pacote anterior. Análise e validação (arquivo local `docs/reviews/performance/trace-factorial/README.md#consultas-sql-na-submissão`) · JAR verificado (arquivo local `target/submit-lookup-01/candidate.jar`).
 
 ## Recorrência da espera antes do filtro HTTP — 04/12/2026
 
-Em uma nova JVM com PostgreSQL e rastreamento local, nenhuma das 150 submissões medidas atingiu os 7,1532 ms anteriores. O máximo foi 3,0039 ms e o p95 foi 0,4506 ms. A análise complementar do escalonamento encontrou pelo menos 2,778 ms com a thread pronta e fora da CPU no pedido do máximo. Quatro dos seis controles permitiram alinhar os relógios. [Resultados e limites](docs/reviews/performance/trace-factorial/dispatch-recurrence.json).
+Em uma nova JVM com PostgreSQL e rastreamento local, nenhuma das 150 submissões medidas atingiu os 7,1532 ms anteriores. O máximo foi 3,0039 ms e o p95 foi 0,4506 ms. A análise complementar do escalonamento encontrou pelo menos 2,778 ms com a thread pronta e fora da CPU no pedido do máximo. Quatro dos seis controles permitiram alinhar os relógios. Resultados e limites (arquivo local `docs/reviews/performance/trace-factorial/dispatch-recurrence.json`).
 
 ## Submissões mais lentas nas gravações locais de PostgreSQL — 04/12/2026
 
-Das 1.200 submissões correlacionadas após aquecimento, a análise acompanhou as oito mais lentas em cada uma das oito JVMs instrumentadas. O filtro HTTP concentrou mais da metade da duração em 62 de 64 pedidos. Nos outros dois, houve uma espera após a saída do servidor com 5,74 ms da thread do cliente fora da CPU, e uma espera de 7,15 ms no servidor antes do filtro. A análise descreve as gravações novas, com os 19 alertas históricos ainda sem atribuição causal. [Relatório e requisições](docs/reviews/performance/trace-factorial/README.md#onde-as-submissões-mais-lentas-passaram-tempo).
+Das 1.200 submissões correlacionadas após aquecimento, a análise acompanhou as oito mais lentas em cada uma das oito JVMs instrumentadas. O filtro HTTP concentrou mais da metade da duração em 62 de 64 pedidos. Nos outros dois, houve uma espera após a saída do servidor com 5,74 ms da thread do cliente fora da CPU, e uma espera de 7,15 ms no servidor antes do filtro. A análise descreve as gravações novas, com os 19 alertas históricos ainda sem atribuição causal. Relatório e requisições (arquivo local `docs/reviews/performance/trace-factorial/README.md#onde-as-submissões-mais-lentas-passaram-tempo`).
 
 ## Conclusão da medição de Jobs no desktop — 04/12/2026
 
-O teste consultava o título acessível durante a troca de tela e interferia no tempo de renderização. Com a consulta após a medição, o JAR atual da porta 8084 abriu Jobs em 62,9–63,3 ms no desktop e 394,7–460,8 ms no perfil móvel. Os limites eram 500 e 1000 ms. Os 24 carregamentos e as 150 interações da versão atual atenderam aos orçamentos. Passaram também os 13 testes do coletor. [Prévia atual](http://127.0.0.1:8084/mohs-ui/) · [Comparação dos dois pacotes e limitações](docs/reviews/performance/jobs-navigation/desktop.md).
+O teste consultava o título acessível durante a troca de tela e interferia no tempo de renderização. Com a consulta após a medição, o JAR atual da porta 8084 abriu Jobs em 62,9–63,3 ms no desktop e 394,7–460,8 ms no perfil móvel. Os limites eram 500 e 1000 ms. Os 24 carregamentos e as 150 interações da versão atual atenderam aos orçamentos. Passaram também os 13 testes do coletor. [Prévia atual](http://127.0.0.1:8084/mohs-ui/) · Comparação dos dois pacotes e limitações (arquivo local `docs/reviews/performance/jobs-navigation/desktop.md`).
 
 ## Navegação móvel de Execuções para Jobs — 04/12/2026
 
-O título principal e o estilo da página agora acompanham a tabela exibida durante o carregamento de outra rota. A matriz final com o JAR da porta 8084 registrou 691,1, 856,5 e 857,7 ms para abrir Jobs no perfil móvel após acumular 128 execuções. O limite é de 1000 ms. Os 24 carregamentos e as 150 interações ficaram dentro dos orçamentos. No desktop, o mesmo percurso levou 145,9–163,0 ms, acima da medição anterior e dentro do limite de 500 ms. [Prévia atual](http://127.0.0.1:8084/mohs-ui/) · [Comparação, limitações e resultados](docs/reviews/performance/jobs-navigation/README.md).
+O título principal e o estilo da página agora acompanham a tabela exibida durante o carregamento de outra rota. A matriz final com o JAR da porta 8084 registrou 691,1, 856,5 e 857,7 ms para abrir Jobs no perfil móvel após acumular 128 execuções. O limite é de 1000 ms. Os 24 carregamentos e as 150 interações ficaram dentro dos orçamentos. No desktop, o mesmo percurso levou 145,9–163,0 ms, acima da medição anterior e dentro do limite de 500 ms. [Prévia atual](http://127.0.0.1:8084/mohs-ui/) · Comparação, limitações e resultados (arquivo local `docs/reviews/performance/jobs-navigation/README.md`).
 
 ## Horário de próximos disparos e medição do pacote final — 04/12/2026
 
-A prévia atual roda na porta 8083. A posição do relógio em “Próximos disparos” variava até 46,84 px no desktop. Com o início do horário fixo na coluna, o navegador registrou zero deslocamentos em 36 atualizações reais distribuídas entre 320, 390 e 1440 px. Passaram os 170 cenários Chromium, os 38 testes unitários do frontend e os 16 testes Java selecionados. [Abrir prévia](http://127.0.0.1:8083/mohs-ui/) · [JAR](target/diagnostics-clock/candidate.jar).
+A prévia atual roda na porta 8083. A posição do relógio em “Próximos disparos” variava até 46,84 px no desktop. Com o início do horário fixo na coluna, o navegador registrou zero deslocamentos em 36 atualizações reais distribuídas entre 320, 390 e 1440 px. Passaram os 170 cenários Chromium, os 38 testes unitários do frontend e os 16 testes Java selecionados. [Abrir prévia](http://127.0.0.1:8083/mohs-ui/) · JAR (arquivo local `target/diagnostics-clock/candidate.jar`).
 
-Os 24 carregamentos e 149 das 150 interações atenderam aos orçamentos. Na terceira rodada móvel, a navegação do histórico com 128 linhas para Jobs levou 1057 ms frente ao limite de 1000 ms. O mesmo percurso registrou 1057,5 ms na versão anterior. O alerta segue aberto e os registros preservam as duas rodadas. Nas seis aberturas frias móveis adicionais, o maior LCP foi 2392 ms. [Resultados e investigação da rota Jobs](docs/reviews/frontend-parity/diagnostics-refresh/runtime.md).
+Os 24 carregamentos e 149 das 150 interações atenderam aos orçamentos. Na terceira rodada móvel, a navegação do histórico com 128 linhas para Jobs levou 1057 ms frente ao limite de 1000 ms. O mesmo percurso registrou 1057,5 ms na versão anterior. O alerta segue aberto e os registros preservam as duas rodadas. Nas seis aberturas frias móveis adicionais, o maior LCP foi 2392 ms. Resultados e investigação da rota Jobs (arquivo local `docs/reviews/frontend-parity/diagnostics-refresh/runtime.md`).
 
 ## Diagnóstico operacional e calibração final do rastreamento — 04/12/2026
 
-O usuário aceitou a correção do Diagnóstico operacional. A revisão técnica de Jobs, Execuções e Capacidade foi concluída em seis larguras. As 18 verificações na prévia com H2 passaram, incluindo atualização manual, abertura e fechamento dos detalhes e navegação para o diagnóstico de runners. [Revisão visual e resultados](docs/reviews/frontend-parity/diagnostics-refresh/README.md).
+O usuário aceitou a correção do Diagnóstico operacional. A revisão técnica de Jobs, Execuções e Capacidade foi concluída em seis larguras. As 18 verificações na prévia com H2 passaram, incluindo atualização manual, abertura e fechamento dos detalhes e navegação para o diagnóstico de runners. Revisão visual e resultados (arquivo local `docs/reviews/frontend-parity/diagnostics-refresh/README.md`).
 
-O gráfico de atividade mantinha menos espaço para a legenda enquanto as filas estavam vazias. Ao chegar trabalho, seu traçado se deslocava até 92 px no celular. Os cartões também mudavam de largura no desktop e de altura ao atualizar horários no celular. A correção manteve a geometria em seis larguras de 320 a 1920 px. O fluxo real e a atualização manual passaram na prévia local com H2. [Abrir a versão corrigida](http://127.0.0.1:8082/mohs-ui/) · [Relatório e medidas](docs/reviews/frontend-parity/diagnostics-refresh/README.md) · [JAR](target/diagnostics-refresh/candidate.jar).
+O gráfico de atividade mantinha menos espaço para a legenda enquanto as filas estavam vazias. Ao chegar trabalho, seu traçado se deslocava até 92 px no celular. Os cartões também mudavam de largura no desktop e de altura ao atualizar horários no celular. A correção manteve a geometria em seis larguras de 320 a 1920 px. O fluxo real e a atualização manual passaram na prévia local com H2. [Abrir a versão corrigida](http://127.0.0.1:8082/mohs-ui/) · Relatório e medidas (arquivo local `docs/reviews/frontend-parity/diagnostics-refresh/README.md`) · JAR (arquivo local `target/diagnostics-refresh/candidate.jar`).
 
-A calibração completou 16 JVMs com PostgreSQL, 6.416 requisições válidas e 3.600 execuções bem-sucedidas. A variação estimada do p95 de submissão com rastreamento completo foi de −5,42%, com intervalo de 90% de −22,64% a +15,64%. A campanha encerrou no tamanho registrado. A decisão local é medir latências de referência com os coletores opcionais desligados e usar o rastreamento completo para diagnóstico por requisição. Os registros dos 19 alertas antigos são insuficientes para atribuir suas causas. [Resultados e protocolo](docs/reviews/performance/trace-factorial/README.md).
+A calibração completou 16 JVMs com PostgreSQL, 6.416 requisições válidas e 3.600 execuções bem-sucedidas. A variação estimada do p95 de submissão com rastreamento completo foi de −5,42%, com intervalo de 90% de −22,64% a +15,64%. A campanha encerrou no tamanho registrado. A decisão local é medir latências de referência com os coletores opcionais desligados e usar o rastreamento completo para diagnóstico por requisição. Os registros dos 19 alertas antigos são insuficientes para atribuir suas causas. Resultados e protocolo (arquivo local `docs/reviews/performance/trace-factorial/README.md`).
 
 ## Captura ETW e calibração PostgreSQL concluídas — 04/12/2026
 
-O WPR funcionou neste computador ao executar a coleta com o privilégio de perfil. As duas gravações sob carga tiveram zero eventos e zero buffers perdidos. Os quatro blocos concluíram 900 jobs e 1.604 requisições válidas. O p95 de submissão variou −11,41% e −5,37% com o rastreamento ligado em relação ao controle pareado. O primeiro par saiu da faixa de ±10% definida antes da coleta. A captura local permite investigar requisições novas. A variação entre as rodadas ainda impede uma conclusão de equivalência de desempenho ou de causalidade para os 19 alertas antigos. [Resultados da calibração e do escalonamento](docs/reviews/performance/local-scheduling/README.md).
+O WPR funcionou neste computador ao executar a coleta com o privilégio de perfil. As duas gravações sob carga tiveram zero eventos e zero buffers perdidos. Os quatro blocos concluíram 900 jobs e 1.604 requisições válidas. O p95 de submissão variou −11,41% e −5,37% com o rastreamento ligado em relação ao controle pareado. O primeiro par saiu da faixa de ±10% definida antes da coleta. A captura local permite investigar requisições novas. A variação entre as rodadas ainda impede uma conclusão de equivalência de desempenho ou de causalidade para os 19 alertas antigos. Resultados da calibração e do escalonamento (arquivo local `docs/reviews/performance/local-scheduling/README.md`).
 
-No lote B1 de 30 s, quatro consultas levaram 28,61–29,74 ms no cliente. Após a saída da válvula Tomcat, a thread principal do Node permaneceu 20,10–22,49 ms fora da CPU após trocas em estado `Ready`. No lote correspondente de B2, a janela inteira entre a saída da válvula e o callback ficou entre 1,29 e 3,93 ms. [Correlação por pedido e thread](docs/reviews/performance/local-scheduling/scheduling.json).
+No lote B1 de 30 s, quatro consultas levaram 28,61–29,74 ms no cliente. Após a saída da válvula Tomcat, a thread principal do Node permaneceu 20,10–22,49 ms fora da CPU após trocas em estado `Ready`. No lote correspondente de B2, a janela inteira entre a saída da válvula e o callback ficou entre 1,29 e 3,93 ms. Correlação por pedido e thread (arquivo local `docs/reviews/performance/local-scheduling/scheduling.json`).
 
 ## Gráfico alinhado e validado em 320 e 390 px — 04/12/2026
 
-O início do gráfico da Visão geral ficou a 0,55 px da referência em 320 px e a 0,73 px em 390 px. Nas 18 aberturas frias dessas duas larguras, o LCP ficou entre 2.208 e 2.452 ms. O aviso de cobertura parcial, os alvos de 44 × 44 px e a navegação por teclado passaram. A matriz completou 150 interações, e passaram 166 cenários Chromium. A [prévia deste JAR](http://127.0.0.1:8081/mohs-ui/) usa H2 em memória. A porta 8080 conserva a prévia anterior. [Relatório e capturas](docs/reviews/frontend-parity/overview-chart-alignment/README.md) · [JAR verificado](target/chart-alignment/candidate.jar).
+O início do gráfico da Visão geral ficou a 0,55 px da referência em 320 px e a 0,73 px em 390 px. Nas 18 aberturas frias dessas duas larguras, o LCP ficou entre 2.208 e 2.452 ms. O aviso de cobertura parcial, os alvos de 44 × 44 px e a navegação por teclado passaram. A matriz completou 150 interações, e passaram 166 cenários Chromium. A [prévia deste JAR](http://127.0.0.1:8081/mohs-ui/) usa H2 em memória. A porta 8080 conserva a prévia anterior. Relatório e capturas (arquivo local `docs/reviews/frontend-parity/overview-chart-alignment/README.md`) · JAR verificado (arquivo local `target/chart-alignment/candidate.jar`).
 
 Na sessão sem elevação, o WPR recusou a captura ETW. A coleta elevada posterior está registrada acima. O alinhamento do gráfico encerra a pendência geométrica móvel. O aceite visual integral das quatro telas segue aberto.
 
 ## Visão geral e investigação de latência — 04/12/2026
 
-O carregamento sob demanda dos subconjuntos de fonte reduziu a folha CSS comprimida de 57.465 para 25.048 bytes no ensaio isolado. Nas duas JVMs de cada versão, o LCP móvel da Visão geral ficou entre 2.444 e 2.612 ms no controle e entre 2.300 e 2.368 ms com a alteração. As 54 referências de fonte mantiveram o mesmo conteúdo. O [JAR com a legenda e os botões de período de 44 × 44 px](target/overview-delivery/release.jar) tem SHA-256 `8f2d6d7ba4a2b90ef08dca1951514ecf23c44df07e707bf2970257e138f76303`. O build conferiu 124 arquivos web, e passaram 166 cenários Chromium, 38 testes de frontend e 16 testes Java selecionados. [Relatório](docs/reviews/frontend-parity/overview-delivery/README.md).
+O carregamento sob demanda dos subconjuntos de fonte reduziu a folha CSS comprimida de 57.465 para 25.048 bytes no ensaio isolado. Nas duas JVMs de cada versão, o LCP móvel da Visão geral ficou entre 2.444 e 2.612 ms no controle e entre 2.300 e 2.368 ms com a alteração. As 54 referências de fonte mantiveram o mesmo conteúdo. O JAR com a legenda e os botões de período de 44 × 44 px (arquivo local `target/overview-delivery/release.jar`) tem SHA-256 `8f2d6d7ba4a2b90ef08dca1951514ecf23c44df07e707bf2970257e138f76303`. O build conferiu 124 arquivos web, e passaram 166 cenários Chromium, 38 testes de frontend e 16 testes Java selecionados. Relatório (arquivo local `docs/reviews/frontend-parity/overview-delivery/README.md`).
 
-A [revisão dos 19 alertas](docs/reviews/performance/polling-peaks/README.md) localizou os 15 máximos de polling em seis lotes e relacionou as pilhas JDBC aos respectivos controladores. A investigação de causa segue limitada pela ausência das marcas nas requisições originais. O WPR recusou uma nova captura em 04/12 com `0xc5585011`.
+A revisão dos 19 alertas (arquivo local `docs/reviews/performance/polling-peaks/README.md`) localizou os 15 máximos de polling em seis lotes e relacionou as pilhas JDBC aos respectivos controladores. A investigação de causa segue limitada pela ausência das marcas nas requisições originais. O WPR recusou uma nova captura em 04/12 com `0xc5585011`.
 
-O LCP da Visão geral ficou entre 2.132 e 2.372 ms nas 12 aberturas frias do JAR final no perfil móvel. A matriz de 24 cargas e 150 interações ficou dentro dos orçamentos, com CLS máximo de 0,044. Nos 20 ciclos seguidos de 330 s de estabilização, o heap retido cresceu 3,23 MiB e permaneceu dentro da margem de 5 MiB. [Medidas do JAR e dos controles](docs/reviews/frontend-parity/overview-delivery/measurements.json).
+O LCP da Visão geral ficou entre 2.132 e 2.372 ms nas 12 aberturas frias do JAR final no perfil móvel. A matriz de 24 cargas e 150 interações ficou dentro dos orçamentos, com CLS máximo de 0,044. Nos 20 ciclos seguidos de 330 s de estabilização, o heap retido cresceu 3,23 MiB e permaneceu dentro da margem de 5 MiB. Medidas do JAR e dos controles (arquivo local `docs/reviews/frontend-parity/overview-delivery/measurements.json`).
 
-A [prévia local](http://127.0.0.1:8080/mohs-ui/) usa o JAR acima com H2 em memória. O health retornou `UP`, e o painel, a API de jobs e o JavaScript retornaram HTTP 200. O hash do JavaScript servido coincide com o inventário do JAR. Na comparação com o protótipo, o gráfico ainda começa 40,0 px mais abaixo em 320 px e 43,7 px em 390 px. O aceite visual integral continua aberto. [Galeria das quatro telas em seis larguras](target/overview-delivery/release-visual/index.html).
+A [prévia local](http://127.0.0.1:8080/mohs-ui/) usa o JAR acima com H2 em memória. O health retornou `UP`, e o painel, a API de jobs e o JavaScript retornaram HTTP 200. O hash do JavaScript servido coincide com o inventário do JAR. Na comparação com o protótipo, o gráfico ainda começa 40,0 px mais abaixo em 320 px e 43,7 px em 390 px. O aceite visual integral continua aberto. Galeria das quatro telas em seis larguras (arquivo local `target/overview-delivery/release-visual/index.html`).
 
-A suíte Java do aplicativo e de suas dependências completou 1.413 testes aprovados. A primeira rodada encontrou uma recusa de conexão com o Ryuk no último módulo. Os dois testes desse módulo passaram ao usar a porta publicada no loopback. Os três testes adicionais do rastreamento HTTP também passaram. [Resultados Java](docs/reviews/frontend-parity/overview-delivery/java-tests.json).
+A suíte Java do aplicativo e de suas dependências completou 1.413 testes aprovados. A primeira rodada encontrou uma recusa de conexão com o Ryuk no último módulo. Os dois testes desse módulo passaram ao usar a porta publicada no loopback. Os três testes adicionais do rastreamento HTTP também passaram. Resultados Java (arquivo local `docs/reviews/frontend-parity/overview-delivery/java-tests.json`).
 
 ## Oito execuções no histórico de desktop — 03/12/2026
 
-O [histórico de Execuções](docs/reviews/frontend-parity/executions-desktop-density/README.md) passou de seis para oito linhas completas em 1.024 × 900 e 1.440 × 900 px. A primeira começa 40 px mais acima nas duas larguras. A oitava termina a 880 e 876 px, respectivamente. As capturas de 320, 390 e 768 px coincidem com as anteriores. O teste de regressão compara a quantidade de linhas com a referência nas seis larguras.
+O histórico de Execuções (arquivo local `docs/reviews/frontend-parity/executions-desktop-density/README.md`) passou de seis para oito linhas completas em 1.024 × 900 e 1.440 × 900 px. A primeira começa 40 px mais acima nas duas larguras. A oitava termina a 880 e 876 px, respectivamente. As capturas de 320, 390 e 768 px coincidem com as anteriores. O teste de regressão compara a quantidade de linhas com a referência nas seis larguras.
 
-O [JAR local verificado](target/execution-desktop/candidate.jar) tem SHA-256 `38e808a10275cc3713cdcad5f9bcf4d504fd2c5796b5d42a40aa4a628c7378cd`. A verificação em H2 abriu por teclado a oitava execução nas duas larguras. A instância da porta 8080 continua com o pacote iniciado antes das correções de Capacidade e do histórico de desktop.
+O JAR local verificado (arquivo local `target/execution-desktop/candidate.jar`) tem SHA-256 `38e808a10275cc3713cdcad5f9bcf4d504fd2c5796b5d42a40aa4a628c7378cd`. A verificação em H2 abriu por teclado a oitava execução nas duas larguras. A instância da porta 8080 continua com o pacote iniciado antes das correções de Capacidade e do histórico de desktop.
 
-O LCP móvel da Visão geral continua em aberto. No [último ensaio do indicador de ocupação](docs/reviews/frontend-parity/overview-occupancy/verification.json), uma das três aberturas frias excedeu 2.500 ms. A próxima verificação de desempenho pode reproduzir essa entrada direta em 390 × 844 px e identificar o elemento de LCP e o intervalo que varia entre as amostras. A atribuição dos alertas históricos de backend também segue aberta.
+O LCP móvel da Visão geral continua em aberto. No último ensaio do indicador de ocupação (arquivo local `docs/reviews/frontend-parity/overview-occupancy/verification.json`), uma das três aberturas frias excedeu 2.500 ms. A próxima verificação de desempenho pode reproduzir essa entrada direta em 390 × 844 px e identificar o elemento de LCP e o intervalo que varia entre as amostras. A atribuição dos alertas históricos de backend também segue aberta.
 
 ## Nome e estado do nó em Capacidade — 03/12/2026
 
-O [cartão do nó em Capacidade](docs/reviews/frontend-parity/capacity-node-mobile/README.md) exibe `test-worker-01` em uma linha a 320 × 740 px, com horário e fuso legíveis e o estado abaixo. “Distribuição de trabalho” começa a 590,8 px, contra 590,7 px no protótipo. A verificação inclui um identificador de 96 caracteres, um nome com separadores e a ausência de identidade. As capturas entre 768 e 1.920 px coincidem com as anteriores.
+O cartão do nó em Capacidade (arquivo local `docs/reviews/frontend-parity/capacity-node-mobile/README.md`) exibe `test-worker-01` em uma linha a 320 × 740 px, com horário e fuso legíveis e o estado abaixo. “Distribuição de trabalho” começa a 590,8 px, contra 590,7 px no protótipo. A verificação inclui um identificador de 96 caracteres, um nome com separadores e a ausência de identidade. As capturas entre 768 e 1.920 px coincidem com as anteriores.
 
-O [JAR local verificado](target/capacity-node/candidate.jar) tem SHA-256 `115fbbcb35f2d303fde5508b287842df7cf9ae0c73322affd59bce799ee1d4d1`. A [comparação atualizada das quatro telas em seis larguras](target/capacity-node/visual/index.html) inclui 24 pares e suas diferenças. O servidor iniciado antes desta revisão na porta 8080 usa o pacote de Visão geral.
+O JAR local verificado (arquivo local `target/capacity-node/candidate.jar`) tem SHA-256 `115fbbcb35f2d303fde5508b287842df7cf9ae0c73322affd59bce799ee1d4d1`. A comparação atualizada das quatro telas em seis larguras (arquivo local `target/capacity-node/visual/index.html`) inclui 24 pares e suas diferenças. O servidor iniciado antes desta revisão na porta 8080 usa o pacote de Visão geral.
 
-Para continuar a revisão visual, medir por que o histórico de Execuções mostra seis linhas completas em 1.024 × 900 e 1.440 × 900 px, frente a oito na referência. Os [registros da tabela](docs/reviews/frontend-parity/executions-mobile-density/README.md) contêm as contagens e posições iniciais. O LCP móvel da Visão geral e a atribuição dos alertas históricos do backend seguem abertos.
+Para continuar a revisão visual, medir por que o histórico de Execuções mostra seis linhas completas em 1.024 × 900 e 1.440 × 900 px, frente a oito na referência. Os registros da tabela (arquivo local `docs/reviews/frontend-parity/executions-mobile-density/README.md`) contêm as contagens e posições iniciais. O LCP móvel da Visão geral e a atribuição dos alertas históricos do backend seguem abertos.
 
 ## Ocupação do nó em uma linha na Visão geral — 03/12/2026
 
-A [comparação da ocupação e do gráfico](docs/reviews/frontend-parity/overview-occupancy/README.md) confirma a leitura de 18 de 106 em uma linha nas seis larguras. O gráfico começa 39 px mais acima em 320 × 740 px e 40 px mais acima em 768 × 1.024 px. Nas outras quatro larguras, começa na mesma posição. O indicador também comporta valores de dez dígitos em até duas linhas, com acesso à página Capacidade por teclado.
+A comparação da ocupação e do gráfico (arquivo local `docs/reviews/frontend-parity/overview-occupancy/README.md`) confirma a leitura de 18 de 106 em uma linha nas seis larguras. O gráfico começa 39 px mais acima em 320 × 740 px e 40 px mais acima em 768 × 1.024 px. Nas outras quatro larguras, começa na mesma posição. O indicador também comporta valores de dez dígitos em até duas linhas, com acesso à página Capacidade por teclado.
 
-O [JAR local verificado](target/overview-occupancy/candidate.jar) tem SHA-256 `75e7a13ee45500da1c044c4d22fa5f7feba2dc3994e88905d7d3643296549793`. Uma das três aberturas frias da Visão geral a 390 px excedeu a meta de LCP, com 2.536 ms. [Amostras do pacote](docs/reviews/frontend-parity/overview-occupancy/verification.json).
+O JAR local verificado (arquivo local `target/overview-occupancy/candidate.jar`) tem SHA-256 `75e7a13ee45500da1c044c4d22fa5f7feba2dc3994e88905d7d3643296549793`. Uma das três aberturas frias da Visão geral a 390 px excedeu a meta de LCP, com 2.536 ms. Amostras do pacote (arquivo local `docs/reviews/frontend-parity/overview-occupancy/verification.json`).
 
-A próxima diferença visual registrada está em Capacidade a 320 px. A [revisão das seis larguras](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md) observou a quebra do nome do nó ao lado do estado. Reproduzir com a mesma fixture e com um identificador longo, e verificar a legibilidade do nome completo, do estado e do horário da leitura. O LCP móvel da Visão geral e a atribuição dos alertas históricos do backend continuam em aberto.
+A próxima diferença visual registrada está em Capacidade a 320 px. A revisão das seis larguras (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`) observou a quebra do nome do nó ao lado do estado. Reproduzir com a mesma fixture e com um identificador longo, e verificar a legibilidade do nome completo, do estado e do horário da leitura. O LCP móvel da Visão geral e a atribuição dos alertas históricos do backend continuam em aberto.
 
 ## Quatro jobs completos no viewport de 320 px — 03/12/2026
 
-A [lista móvel de Jobs](docs/reviews/frontend-parity/jobs-mobile-density/README.md) mostra quatro linhas completas a 320 × 740 px e seis a 390 × 844 px, como na referência. Antes, cabiam três e cinco. A chave completa quebra dentro da célula. Os testes verificam nomes e chaves longos, ícones de estado, opções por teclado e retorno do foco à ação de linha após cancelar. As capturas entre 768 e 1.920 px coincidem com as anteriores.
+A lista móvel de Jobs (arquivo local `docs/reviews/frontend-parity/jobs-mobile-density/README.md`) mostra quatro linhas completas a 320 × 740 px e seis a 390 × 844 px, como na referência. Antes, cabiam três e cinco. A chave completa quebra dentro da célula. Os testes verificam nomes e chaves longos, ícones de estado, opções por teclado e retorno do foco à ação de linha após cancelar. As capturas entre 768 e 1.920 px coincidem com as anteriores.
 
-O [JAR local verificado](target/jobs-density/candidate.jar) tem SHA-256 `4ff4befee29d15be139e7a1fe5720d3644a5f54c5045e3c988180602d35ee0c9`. A lista do demo trouxe 27 jobs com H2 em `/tenant`, e o navegador confirmou quatro linhas completas a 320 px.
+O JAR local verificado (arquivo local `target/jobs-density/candidate.jar`) tem SHA-256 `4ff4befee29d15be139e7a1fe5720d3644a5f54c5045e3c988180602d35ee0c9`. A lista do demo trouxe 27 jobs com H2 em `/tenant`, e o navegador confirmou quatro linhas completas a 320 px.
 
-A próxima pendência visual registrada é o indicador de ocupação da Visão geral. Na [comparação das seis larguras](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md), o denominador 106 quebrou a linha em 320 e 768 px e deslocou o gráfico. Comparar ambas as larguras com a mesma fixture e conferir o espaço do gráfico e a leitura de valores maiores. O LCP móvel da Visão geral e a atribuição dos alertas históricos do backend continuam em aberto.
+A próxima pendência visual registrada é o indicador de ocupação da Visão geral. Na comparação das seis larguras (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`), o denominador 106 quebrou a linha em 320 e 768 px e deslocou o gráfico. Comparar ambas as larguras com a mesma fixture e conferir o espaço do gráfico e a leitura de valores maiores. O LCP móvel da Visão geral e a atribuição dos alertas históricos do backend continuam em aberto.
 
 ## Quatro execuções completas no viewport de 320 px — 03/12/2026
 
-A [correção de densidade da lista de Execuções](docs/reviews/frontend-parity/executions-mobile-density/README.md) foi aplicada ao frontend do produto. Em 320 × 740 px, a primeira linha começa em 469 px e a quarta termina em 729 px. Antes, uma única linha aparecia parcialmente. Em 390 × 844 px cabem cinco linhas completas, frente a três antes. As quatro capturas entre 768 e 1.920 px coincidem com as da aplicação anterior. O teste cobre filtros, ordenação e opções por teclado. O aceite é específico da lista móvel de Execuções.
+A correção de densidade da lista de Execuções (arquivo local `docs/reviews/frontend-parity/executions-mobile-density/README.md`) foi aplicada ao frontend do produto. Em 320 × 740 px, a primeira linha começa em 469 px e a quarta termina em 729 px. Antes, uma única linha aparecia parcialmente. Em 390 × 844 px cabem cinco linhas completas, frente a três antes. As quatro capturas entre 768 e 1.920 px coincidem com as da aplicação anterior. O teste cobre filtros, ordenação e opções por teclado. O aceite é específico da lista móvel de Execuções.
 
-O [novo JAR candidato local](target/execution-density/candidate.jar) tem SHA-256 `a4510ac493fa2b3fe39880caa5f9f0b2cfbecf2e4fe70fc170d4c35e3950667b`. A verificação a 320 px passou com H2 e contexto `/tenant`. A 390 px, reservar espaço para as linhas durante a primeira consulta reduziu o CLS observado de 0,132 para menos de 0,001. Nas três aberturas frias, o LCP de Execuções ficou entre 2.300 e 2.308 ms. A Visão geral excedeu 2.500 ms nas três aberturas. [Medições dos pacotes](docs/reviews/frontend-parity/executions-mobile-density/verification.json).
+O novo JAR candidato local (arquivo local `target/execution-density/candidate.jar`) tem SHA-256 `a4510ac493fa2b3fe39880caa5f9f0b2cfbecf2e4fe70fc170d4c35e3950667b`. A verificação a 320 px passou com H2 e contexto `/tenant`. A 390 px, reservar espaço para as linhas durante a primeira consulta reduziu o CLS observado de 0,132 para menos de 0,001. Nas três aberturas frias, o LCP de Execuções ficou entre 2.300 e 2.308 ms. A Visão geral excedeu 2.500 ms nas três aberturas. Medições dos pacotes (arquivo local `docs/reviews/frontend-parity/executions-mobile-density/verification.json`).
 
-No G-VISUAL, a [revisão de Jobs](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md) também registrou perda de linhas a 320 px. A próxima comparação pode medir os controles acima da tabela de Jobs com a fixture existente, conferindo nomes longos, chaves e acesso às ações. A Visão geral móvel e a atribuição dos alertas históricos de backend continuam abertas.
+No G-VISUAL, a revisão de Jobs (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`) também registrou perda de linhas a 320 px. A próxima comparação pode medir os controles acima da tabela de Jobs com a fixture existente, conferindo nomes longos, chaves e acesso às ações. A Visão geral móvel e a atribuição dos alertas históricos de backend continuam abertas.
 
 ## Montagem das contagens por intervalo avaliada — 03/12/2026
 
-O [experimento com a tabela recolhida](docs/reviews/performance/overview-interval-rows/README.md) terminou com 24 aberturas frias em oito JVMs. Os dois pacotes usaram a consulta antecipada da rodada anterior. Montar as 24 linhas ao expandir aumentou o tempo de abertura por teclado em todos os 12 pares. O ganho mediano de LCP mudou de +12 para −8 ms com cobertura parcial e de +24 para −16 ms com cobertura completa. Teclado, horários e contagens passaram nas verificações. A alteração ficou na cópia experimental e o JAR de produto continua sendo o da entrada direta de Execuções.
+O experimento com a tabela recolhida (arquivo local `docs/reviews/performance/overview-interval-rows/README.md`) terminou com 24 aberturas frias em oito JVMs. Os dois pacotes usaram a consulta antecipada da rodada anterior. Montar as 24 linhas ao expandir aumentou o tempo de abertura por teclado em todos os 12 pares. O ganho mediano de LCP mudou de +12 para −8 ms com cobertura parcial e de +24 para −16 ms com cobertura completa. Teclado, horários e contagens passaram nas verificações. A alteração ficou na cópia experimental e o JAR de produto continua sendo o da entrada direta de Execuções.
 
-A pendência visual prioritária é a densidade de Execuções a 320 px. A [revisão visual](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md) registrou uma execução visível antes da rolagem, frente a quatro na referência. Reproduzir o viewport com os mesmos dados, medir o espaço de filtros e controles acima da tabela e verificar o acesso por teclado ao experimentar uma disposição mais compacta. G-WEB da Visão geral e a atribuição dos alertas históricos de backend continuam abertos.
+A pendência visual prioritária é a densidade de Execuções a 320 px. A revisão visual (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`) registrou uma execução visível antes da rolagem, frente a quatro na referência. Reproduzir o viewport com os mesmos dados, medir o espaço de filtros e controles acima da tabela e verificar o acesso por teclado ao experimentar uma disposição mais compacta. G-WEB da Visão geral e a atribuição dos alertas históricos de backend continuam abertos.
 
 ## Consulta antecipada da Visão geral testada — 03/12/2026
 
-O [ensaio com cobertura parcial e completa](docs/reviews/performance/overview-activity-prefetch/README.md) terminou com 24 aberturas móveis e 8 JVMs. O JAR experimental revisado fez um GET por abertura para 1, 6 ou 24 h. Com cobertura parcial, os ganhos medianos de LCP foram de 120 e 184 ms. Com cobertura completa, o título atrasou 60 e 12 ms. Na primeira réplica completa, as cinco linhas recentes atrasaram 48,6 ms e a tela pronta atrasou 59,7 ms. A antecipação ficou na cópia experimental. O candidato de produto continua sendo o JAR da entrada direta de Execuções.
+O ensaio com cobertura parcial e completa (arquivo local `docs/reviews/performance/overview-activity-prefetch/README.md`) terminou com 24 aberturas móveis e 8 JVMs. O JAR experimental revisado fez um GET por abertura para 1, 6 ou 24 h. Com cobertura parcial, os ganhos medianos de LCP foram de 120 e 184 ms. Com cobertura completa, o título atrasou 60 e 12 ms. Na primeira réplica completa, as cinco linhas recentes atrasaram 48,6 ms e a tela pronta atrasou 59,7 ms. A antecipação ficou na cópia experimental. O candidato de produto continua sendo o JAR da entrada direta de Execuções.
 
 Para continuar G-WEB, isolar o custo da primeira renderização quando a atividade já está em cache. Uma hipótese testável é montar as linhas de “Contagens por intervalo” ao expandir o controle. Repetir as duas coberturas, conferir abertura por teclado e contagens após troca de período, e medir título, aviso, lista recente e prontidão da página. Os traces deste ensaio delimitam o intervalo de avaliação da rota até a pintura.
 
 ## Visão geral medida entre a resposta de atividade e o LCP — 03/12/2026
 
-O [diagnóstico da pintura do aviso](docs/reviews/performance/overview-response-paint/README.md) reanalisou seis traces e testou em outras 12 aberturas o efeito de separar a entrega dos dados de “Últimas execuções”. O intervalo da resposta de atividade ao LCP caiu 34,3 e 40,3 ms nas medianas pareadas. Quatro de seis aberturas ainda excederam 2.500 ms em cada condição e a prontidão completa piorou nas duas medianas. O produto segue com a entrega normal da lista.
+O diagnóstico da pintura do aviso (arquivo local `docs/reviews/performance/overview-response-paint/README.md`) reanalisou seis traces e testou em outras 12 aberturas o efeito de separar a entrega dos dados de “Últimas execuções”. O intervalo da resposta de atividade ao LCP caiu 34,3 e 40,3 ms nas medianas pareadas. Quatro de seis aberturas ainda excederam 2.500 ms em cada condição e a prontidão completa piorou nas duas medianas. O produto segue com a entrega normal da lista.
 
-Para continuar G-WEB, testar a antecipação da consulta de atividade na entrada direta da Visão geral, usando o período salvo e compartilhando o resultado com o painel. Comparar o LCP, a prontidão das últimas execuções, o número de pedidos e os estados de cobertura parcial e completa. O intervalo pós-resposta e a disputa com a lista já têm [medidas por abertura](docs/reviews/performance/overview-response-paint/measurements.json).
+Para continuar G-WEB, testar a antecipação da consulta de atividade na entrada direta da Visão geral, usando o período salvo e compartilhando o resultado com o painel. Comparar o LCP, a prontidão das últimas execuções, o número de pedidos e os estados de cobertura parcial e completa. O intervalo pós-resposta e a disputa com a lista já têm medidas por abertura (arquivo local `docs/reviews/performance/overview-response-paint/measurements.json`).
 
 ## Entrada direta de Execuções implementada e medida — 03/12/2026
 
-O [JAR candidato local](target/parity-packaged-executions-2026-12-03/candidate.jar) antecipa os nove módulos da entrada direta de Execuções. As duas réplicas tiveram ganhos medianos pareados de LCP de 168 e 192 ms, com máximo frio de 2.320 ms e zero bytes de JS e fontes nas recargas. A atualização reaproveitou os nove módulos em cache. A verificação autenticada passou na raiz e em `/tenant` sob a CSP do host. A comparação usou um controle reconstruído antes da alteração, com os 32 JS idênticos ao pacote histórico. [Relatório, limites e evidências](docs/reviews/performance/packaged-executions-preload/README.md).
+O JAR candidato local (arquivo local `target/parity-packaged-executions-2026-12-03/candidate.jar`) antecipa os nove módulos da entrada direta de Execuções. As duas réplicas tiveram ganhos medianos pareados de LCP de 168 e 192 ms, com máximo frio de 2.320 ms e zero bytes de JS e fontes nas recargas. A atualização reaproveitou os nove módulos em cache. A verificação autenticada passou na raiz e em `/tenant` sob a CSP do host. A comparação usou um controle reconstruído antes da alteração, com os 32 JS idênticos ao pacote histórico. Relatório, limites e evidências (arquivo local `docs/reviews/performance/packaged-executions-preload/README.md`).
 
-O próximo ponto de G-WEB é a Visão geral. Cinco de seis aberturas frias excederam 2.500 ms em cada pacote. O [diagnóstico do elemento de LCP](docs/reviews/performance/mobile-lcp/README.md) identificou o aviso de cobertura parcial. Investigar o intervalo entre a resposta de atividade e a pintura desse aviso antes de escolher uma alteração. A densidade da tabela de Execuções a 320 px e a atribuição dos alertas históricos de backend continuam abertas.
+O próximo ponto de G-WEB é a Visão geral. Cinco de seis aberturas frias excederam 2.500 ms em cada pacote. O diagnóstico do elemento de LCP (arquivo local `docs/reviews/performance/mobile-lcp/README.md`) identificou o aviso de cobertura parcial. Investigar o intervalo entre a resposta de atividade e a pintura desse aviso antes de escolher uma alteração. A densidade da tabela de Execuções a 320 px e a atribuição dos alertas históricos de backend continuam abertas.
 
 ## Dependências estáticas medidas no perfil móvel — 03/12/2026
 
-O [ensaio de 36 aberturas frias](docs/reviews/performance/dependency-preload/README.md) comparou o produto atual, a antecipação só da página e a antecipação de sua árvore de imports estáticos. Execuções atingiu os critérios para implementação com nove módulos, ganho mediano de LCP de 182 ms, prontidão 190 ms mais cedo e máximo de 2.352 ms. Na Visão geral o ganho mediano foi 132 ms, mas dois dos seis LCPs excederam 2.500 ms. Em Execuções, o fim da avaliação do entrypoint atrasou 302 ms na mediana. Coleta, verificação do grafo e análise concluídas em `target/parity-dependency-preload-2026-12-03`.
+O ensaio de 36 aberturas frias (arquivo local `docs/reviews/performance/dependency-preload/README.md`) comparou o produto atual, a antecipação só da página e a antecipação de sua árvore de imports estáticos. Execuções atingiu os critérios para implementação com nove módulos, ganho mediano de LCP de 182 ms, prontidão 190 ms mais cedo e máximo de 2.352 ms. Na Visão geral o ganho mediano foi 132 ms, mas dois dos seis LCPs excederam 2.500 ms. Em Execuções, o fim da avaliação do entrypoint atrasou 302 ms na mediana. Coleta, verificação do grafo e análise concluídas em `target/parity-dependency-preload-2026-12-03`.
 
 O incremento de produto elegível é aplicar a antecipação apenas na entrada direta de Execuções, gerando as URLs a partir do build. Preservar o contexto de montagem e a CSP do host. Comparar o pacote candidato com o JAR congelado e verificar cache aquecido e demais rotas. No pacote distribuído atual, a antecipação ainda depende do coletor de teste. A Visão geral, a densidade da tabela de Execuções a 320 px e a atribuição dos alertas históricos de backend seguem abertas.
 
 ## Antecipação isolada do módulo da rota avaliada — 03/12/2026
 
-O [experimento de LCP com e sem modulepreload](docs/reviews/performance/route-preload/README.md) terminou no JAR congelado. O módulo foi pedido cerca de 1,5 s antes nos oito pares. O ganho mediano de LCP foi de 0 ms em Execuções e 2 ms na Visão geral, abaixo dos 100 ms previstos. A Visão geral com antecipação ainda atingiu 2.540 ms. A decisão foi manter o carregamento atual. As coletas do piloto e da rodada principal terminaram em `target/parity-route-preload-2026-12-03`.
+O experimento de LCP com e sem modulepreload (arquivo local `docs/reviews/performance/route-preload/README.md`) terminou no JAR congelado. O módulo foi pedido cerca de 1,5 s antes nos oito pares. O ganho mediano de LCP foi de 0 ms em Execuções e 2 ms na Visão geral, abaixo dos 100 ms previstos. A Visão geral com antecipação ainda atingiu 2.540 ms. A decisão foi manter o carregamento atual. As coletas do piloto e da rodada principal terminaram em `target/parity-route-preload-2026-12-03`.
 
-Para continuar G-WEB, os [traces por abertura](docs/reviews/performance/route-preload/measurements.json) mostram outros arquivos ainda chegando imediatamente antes da avaliação da página. Um próximo contraste pode antecipar, por rota, também as dependências estáticas necessárias no primeiro render e medir o efeito sobre o entrypoint, o LCP e a prontidão. A decisão sobre essa alternativa permanece aberta. A pendência visual de Execuções a 320 px e a atribuição dos alertas de backend seguem no registro de 03/12.
+Para continuar G-WEB, os traces por abertura (arquivo local `docs/reviews/performance/route-preload/measurements.json`) mostram outros arquivos ainda chegando imediatamente antes da avaliação da página. Um próximo contraste pode antecipar, por rota, também as dependências estáticas necessárias no primeiro render e medir o efeito sobre o entrypoint, o LCP e a prontidão. A decisão sobre essa alternativa permanece aberta. A pendência visual de Execuções a 320 px e a atribuição dos alertas de backend seguem no registro de 03/12.
 
 ## Elementos do LCP identificados — 03/12/2026
 
-Concluído o [diagnóstico das duas rotas móveis](docs/reviews/performance/mobile-lcp/README.md) no JAR congelado. Em Execuções, o aviso da lista foi pintado 113–121 ms antes do fim da resposta de paginação. Na Visão geral, o título deu lugar ao texto de cobertura parcial 64–66 ms após o fim da resposta de atividade. Duas das seis aberturas instrumentadas excederam 2,5 s. Os resultados históricos e as pendências visuais e de backend continuam descritos abaixo.
+Concluído o diagnóstico das duas rotas móveis (arquivo local `docs/reviews/performance/mobile-lcp/README.md`) no JAR congelado. Em Execuções, o aviso da lista foi pintado 113–121 ms antes do fim da resposta de paginação. Na Visão geral, o título deu lugar ao texto de cobertura parcial 64–66 ms após o fim da resposta de atividade. Duas das seis aberturas instrumentadas excederam 2,5 s. Os resultados históricos e as pendências visuais e de backend continuam descritos abaixo.
 
-O próximo experimento de G-WEB pode comparar a descoberta antecipada do módulo da rota com o carregamento atual, mantendo as duas rotas frias, os textos operacionais e a mesma fixture. O pedido atual do módulo começa entre 1,66 e 1,69 s nestas aberturas. Os [tempos de cada evento](docs/reviews/performance/mobile-lcp/measurements.json) e os traces existentes em `target/parity-lcp-2026-12-03` servem de referência.
+O próximo experimento de G-WEB pode comparar a descoberta antecipada do módulo da rota com o carregamento atual, mantendo as duas rotas frias, os textos operacionais e a mesma fixture. O pedido atual do módulo começa entre 1,66 e 1,69 s nestas aberturas. Os tempos de cada evento (arquivo local `docs/reviews/performance/mobile-lcp/measurements.json`) e os traces existentes em `target/parity-lcp-2026-12-03` servem de referência.
 
 ## JAR final medido — 03/12/2026
 
-As coletas previstas na pausa de 02/12 terminaram. O [relatório integrado](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md) reúne os tempos por bloco, os alertas, a revisão dos 24 pares visuais e a distribuição dos 19 alertas históricos do backend. As [medições e hashes](docs/reviews/frontend-parity/e3-e6-overview-capacity/evidence/browser-runtime.json) identificam os brutos de cada rodada.
+As coletas previstas na pausa de 02/12 terminaram. O relatório integrado (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`) reúne os tempos por bloco, os alertas, a revisão dos 24 pares visuais e a distribuição dos 19 alertas históricos do backend. As medições e hashes (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/evidence/browser-runtime.json`) identificam os brutos de cada rodada.
 
 No JAR final, a abertura fria móvel de Execuções e Visão geral excedeu o orçamento de LCP de 2,5 s em seis de seis medições com o Node 22 do projeto. Uma rodada adicional com a versão da medição intermediária (Node 25.6.1) registrou quatro violações em seis. Todos os desktops passaram e o CLS ficou dentro do orçamento em ambas as rodadas. A CPU do host compartilhado variou entre as rodadas. Depois de 20 ciclos e da espera completa de 330 s, o heap pós-GC ficou em 12,328 MiB, crescimento de 3,276 MiB sobre a base aquecida e abaixo do limite de 5 MiB de crescimento.
 
@@ -166,7 +166,7 @@ Próximo incremento de G-WEB: identificar o elemento do LCP e alinhar download d
 
 ## Pausa a pedido do usuário — 02/12/2026 às 23h02
 
-Retomar pela medição do **JAR final** em `target/parity-final-2026-12-02/release/application.jar`. As verificações de funcionamento, segurança, recuperação nos quatro bancos, reconexão e cache terminaram. Os 24 pares de capturas estão em `target/parity-final-2026-12-02/release/visual/index.html`. A [validação integrada](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md) contém as evidências concluídas.
+Retomar pela medição do **JAR final** em `target/parity-final-2026-12-02/release/application.jar`. As verificações de funcionamento, segurança, recuperação nos quatro bancos, reconexão e cache terminaram. Os 24 pares de capturas estão em `target/parity-final-2026-12-02/release/visual/index.html`. A validação integrada (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`) contém as evidências concluídas.
 
 A comparação intermediária registrou oito alertas móveis. A nova versão carrega a busca e o calendário sob demanda e reserva a altura dos indicadores. Seus tempos e memória ainda precisam ser medidos. O coletor intermediário completou 20 ciclos de navegação e foi encerrado durante a espera de 330 segundos, a pedido do usuário. Preservar os dados parciais, sem tratá-los como resultado de retenção. A medição do primeiro pacote em `web-lifecycle` terminou e atendeu aos limites. A fila automática da versão final foi cancelada.
 
@@ -184,9 +184,9 @@ node $collector --mode=lifecycle --heap-snapshots=true "--output=$release/lifecy
 
 Visão geral, Jobs, Execuções e Capacidade operam com a API real. O histórico de 1h/6h/24h, os indicadores, a atenção e as execuções recentes estão integrados. Capacidade identifica o nó que respondeu e separa slots ocupados da fila. As rotas diretas de runners e políticas seguem disponíveis.
 
-O [relatório integrado](docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md) reúne 1.412 testes Java, 37 unitários do frontend e 159 Chromium aprovados. O JAR local em `target/parity-final-2026-12-02/release/application.jar` tem SHA-256 `0f494b518c0a758ed69d23dd5aac1687ca2dfbbd3d651f3869cef115450b55fe` e 112 recursos web conferidos. O pacote foi exercitado com login, permissões, CSRF, sessão expirada, reenvio idempotente, vencimento do recibo, atualização com cache anterior, reconexão SSE e mudança externa do estado. A atribuição do retry foi observada em dois nós.
+O relatório integrado (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/README.md`) reúne 1.412 testes Java, 37 unitários do frontend e 159 Chromium aprovados. O JAR local em `target/parity-final-2026-12-02/release/application.jar` tem SHA-256 `0f494b518c0a758ed69d23dd5aac1687ca2dfbbd3d651f3869cef115450b55fe` e 112 recursos web conferidos. O pacote foi exercitado com login, permissões, CSRF, sessão expirada, reenvio idempotente, vencimento do recibo, atualização com cache anterior, reconexão SSE e mudança externa do estado. A atribuição do retry foi observada em dois nós.
 
-A [carga mista](docs/reviews/performance/capacity-history-mixed/README.md) concluiu 2.048 execuções e verificou retenção em H2, PostgreSQL, MySQL e SQL Server. A [recuperação](docs/reviews/frontend-parity/e3-e6-overview-capacity/recovery.md) comprovou a preservação das projeções testadas e a retomada de trabalho antigo e novo nas quatro bases. A [comparação visual](docs/reviews/frontend-parity/e3-e6-overview-capacity/evidence/visual-diff.json) preserva as diferenças entre implementação e protótipo nas seis dimensões. Os 19 alertas anteriores de latência do backend aguardam atribuição causal. A pré-verificação WPR do Windows falhou novamente com `0xc5585011`. O [protocolo do backend](docs/reviews/performance/http-boundaries/README.md) registra as condições restantes. Os registros abaixo descrevem etapas anteriores.
+A carga mista (arquivo local `docs/reviews/performance/capacity-history-mixed/README.md`) concluiu 2.048 execuções e verificou retenção em H2, PostgreSQL, MySQL e SQL Server. A recuperação (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/recovery.md`) comprovou a preservação das projeções testadas e a retomada de trabalho antigo e novo nas quatro bases. A comparação visual (arquivo local `docs/reviews/frontend-parity/e3-e6-overview-capacity/evidence/visual-diff.json`) preserva as diferenças entre implementação e protótipo nas seis dimensões. Os 19 alertas anteriores de latência do backend aguardam atribuição causal. A pré-verificação WPR do Windows falhou novamente com `0xc5585011`. O protocolo do backend (arquivo local `docs/reviews/performance/http-boundaries/README.md`) registra as condições restantes. Os registros abaixo descrevem etapas anteriores.
 
 ## Registro anterior — histórico real de 1h/6h/24h, 02/12/2026
 
@@ -200,7 +200,7 @@ existentes, aplicar a [expansão manual](docs/06-data/migrations.md).
 de navegador aprovados. No JAR real, uma execução manual terminou e as três
 janelas mostraram os totais da API. Nos quatro bancos, 7.200 leituras medidas
 sobre 10 mil registros atenderam aos limites por bloco. Maior p95 de 26,574 ms
-em SQL Server. Ver [protocolo, planos e resultados](docs/reviews/performance/activity-history/README.md).
+em SQL Server. Ver protocolo, planos e resultados (arquivo local `docs/reviews/performance/activity-history/README.md`).
 Baseline, logs e JAR verificado em `target/parity-activity-history-2026-12-02`.
 Nenhuma migração em banco da aplicação, commit ou deploy.
 
@@ -216,7 +216,7 @@ adiar a entrada em 1 s no ciclo do servidor reduziu a espera pela tela em
 995–1.011 ms. No mesmo ponto do ciclo, as diferenças candidata menos controle
 ficaram entre −8,9 e +9,4 ms. Nenhum contraste excedeu os limites registrados.
 O alerta histórico de +303,4 ms permanece registrado. Mantidos os imports
-paralelos. O [relatório](docs/reviews/performance/overview-phase/README.md)
+paralelos. O relatório (arquivo local `docs/reviews/performance/overview-phase/README.md`)
 contém protocolo, evidências e reprodução. Rodadas encerradas, JARs congelados,
 artefatos em `target/parity-overview-phase-2026-12-02`.
 
@@ -230,8 +230,8 @@ de pacote, backend, Capacidade e validação integral seguem no plano.
 
 Implementados imports paralelos da página/gráfico apenas ao carregar a rota e
 recuperação da navegação após falha do módulo do gráfico. Ler o
-[relatório](docs/reviews/performance/overview-route/README.md) e o
-[protocolo com emenda anterior à coleta](docs/reviews/performance/overview-route/experiment.md).
+relatório (arquivo local `docs/reviews/performance/overview-route/README.md`) e o
+protocolo com emenda anterior à coleta (arquivo local `docs/reviews/performance/overview-route/experiment.md`).
 Esta entrada substitui a investigação de navegação prevista abaixo.
 **G-WEB e paridade integral continuam parciais.**
 
@@ -286,8 +286,8 @@ abertos. Entradas anteriores abaixo permanecem como histórico, não próximo pa
 
 Implementada candidata isolada de gzip de JS/CSS com hash, gerado no build e
 servido por negociação no resource handler. Ler o
-[relatório](docs/reviews/performance/asset-compression/README.md) e o
-[protocolo](docs/reviews/performance/asset-compression/experiment.md).
+relatório (arquivo local `docs/reviews/performance/asset-compression/README.md`) e o
+protocolo (arquivo local `docs/reviews/performance/asset-compression/experiment.md`).
 Esta entrada substitui o próximo passo de compressão do contraste abaixo.
 **G-WEB e paridade integral continuam parciais.**
 
@@ -346,8 +346,8 @@ históricos de servidor, ETW/host/overhead e gates integrais continuam abertos.
 ## Estado atual — contraste CPU/rede concluído, 22/11/2026
 
 Continuação de G-WEB com **o mesmo JAR congelado, sem mudança de produção**.
-Ler o [relatório](docs/reviews/performance/browser-factorial/README.md) e o
-[protocolo registrado](docs/reviews/performance/browser-factorial/experiment.md).
+Ler o relatório (arquivo local `docs/reviews/performance/browser-factorial/README.md`) e o
+protocolo registrado (arquivo local `docs/reviews/performance/browser-factorial/experiment.md`).
 Esta entrada substitui o próximo passo CPU-only/network-only da baseline abaixo.
 **Paridade integral e os limites de navegador continuam abertos.**
 
@@ -397,8 +397,8 @@ abertos; os detalhes anteriores abaixo mantêm validade.
 ## Estado atual — baseline do navegador real concluída, 22/11/2026
 
 Avançado G-WEB com o JAR real e backend H2 isolado. Ler o
-[relatório](docs/reviews/performance/browser-runtime/README.md) e o
-[protocolo](docs/reviews/performance/browser-runtime/experiment.md).
+relatório (arquivo local `docs/reviews/performance/browser-runtime/README.md`) e o
+protocolo (arquivo local `docs/reviews/performance/browser-runtime/experiment.md`).
 **Paridade integral continua aberta; produção não mudou.** A captura ETW,
 controle do host e overhead do diagnóstico HTTP anterior continuam pendentes.
 
@@ -467,8 +467,8 @@ os resultados e impedimentos de performance continuam válidos.
 ## Estado atual — coletores HTTP validados; captura de SO indisponível, 21/11/2026
 
 Concluída a validação dos coletores de fronteiras HTTP. Ler o
-[relatório](docs/reviews/performance/http-boundaries/README.md) e o
-[protocolo](docs/reviews/performance/http-boundaries/experiment.md).
+relatório (arquivo local `docs/reviews/performance/http-boundaries/README.md`) e o
+protocolo (arquivo local `docs/reviews/performance/http-boundaries/experiment.md`).
 **Paridade continua aberta; nenhuma nova comparação B/C foi iniciada.**
 O preflight WPR CPU.Light falhou com `0xc5585011`: a sessão não conseguiu habilitar
 a política de profiling. Não há ETL de scheduling. Não houve elevação nem alteração
@@ -519,8 +519,8 @@ gates anteriores continuam abertos. Nenhuma coleta iniciada ficou pendente.
 ## Estado atual — atribuição do polling PostgreSQL concluída, 21/11/2026
 
 Concluído o diagnóstico dos alertas repetidos de runners/nodes. Ler o
-[protocolo](docs/reviews/performance/polling-latency/experiment.md) e o
-[relatório e evidências](docs/reviews/performance/polling-latency/README.md).
+protocolo (arquivo local `docs/reviews/performance/polling-latency/experiment.md`) e o
+relatório e evidências (arquivo local `docs/reviews/performance/polling-latency/README.md`).
 **Produção intacta; paridade integral continua aberta.** As quatro JVMs novas
 não reproduziram o gatilho relativo de p95. Isso não elimina os 19 alertas nem os
 dois aquecimentos PostgreSQL limitados da campanha anterior.
@@ -581,8 +581,8 @@ Histórico anterior abaixo permanece válido.
 ## Estado atual — sondagens de shards reduzidas e medidas, 21/11/2026
 
 Concluído o incremento de redução das sondagens adicionais no H2. Ler o
-[relatório e resultados](docs/reviews/performance/shard-probe/README.md) e o
-[protocolo](docs/reviews/performance/shard-probe/experiment.md).
+relatório e resultados (arquivo local `docs/reviews/performance/shard-probe/README.md`) e o
+protocolo (arquivo local `docs/reviews/performance/shard-probe/experiment.md`).
 
 `Engine.claimAndDispatch` agora permite a consulta de existência após um passe
 completo que não consumiu a capacidade de claim, inclusive quando encontrou trabalho.
@@ -649,8 +649,8 @@ após wake explícito cujo primeiro tick ficou vazio. Elegibilidade persistida i
 98 testes afetados e suíte ampliada de **1.378 testes/141 suítes**, zero falhas/erros/skips.
 Diagnóstico de 21 casos atualizado para o contrato corrigido, original preservado.
 
-Ler [relatório e resultado](docs/reviews/performance/immediate-wake/README.md) e
-[protocolo](docs/reviews/performance/immediate-wake/experiment.md).
+Ler relatório e resultado (arquivo local `docs/reviews/performance/immediate-wake/README.md`) e
+protocolo (arquivo local `docs/reviews/performance/immediate-wake/experiment.md`).
 Campanha `target/parity-immediate-wake-2026-11-19` concluída: 16 JVMs nos quatro
 bancos, baseline-1 → candidate-1 → candidate-2 → baseline-2, 60 s de aquecimento
 e 90 s medidos. **12.000 novas conclusões SUCCEEDED**, 21.280 requests e 12.255
@@ -691,8 +691,8 @@ Os registros abaixo são o histórico dos incrementos anteriores.
 ## Estado atual — atribuição HTTP concluída, 19/11/2026
 
 **Mecanismo H2 demonstrado; correção e aceite integral permanecem pendentes.**
-Ler [relatório](docs/reviews/performance/dashboard-attribution/README.md) e
-[protocolo](docs/reviews/performance/dashboard-attribution/experiment.md).
+Ler relatório (arquivo local `docs/reviews/performance/dashboard-attribution/README.md`) e
+protocolo (arquivo local `docs/reviews/performance/dashboard-attribution/experiment.md`).
 Produção intacta. O recibo arredonda scheduledAt para cima em microssegundos;
 quando Clock repete o instante com fração menor, a condição no callback suprime
 o wake local. Não é o wake seguido de claim vazio proposto inicialmente.
@@ -749,8 +749,8 @@ Esta atualização substitui o estado de preview desligado registrado na campanh
 ## Estado atual — campanha HTTP/SSE concluída, 18/11/2026
 
 **Validação funcional concluída; desempenho e paridade integral continuam abertos.**
-Ler o [relatório](docs/reviews/performance/dashboard-http/README.md) e o
-[protocolo](docs/reviews/performance/dashboard-http/experiment.md).
+Ler o relatório (arquivo local `docs/reviews/performance/dashboard-http/README.md`) e o
+protocolo (arquivo local `docs/reviews/performance/dashboard-http/experiment.md`).
 Nenhum código de produção mudou. Novo harness com Tomcat real, gerador Node externo,
 scripts e dependência web de teste no benchmark; 634 arquivos de produção idênticos.
 
@@ -793,8 +793,8 @@ violações históricas continuam válidos. Runner/analisadores estão no relat�
 ## Registro anterior — normalização otimizada e validada, 18/11/2026
 
 **Otimização mantida; paridade e aceite integral de desempenho continuam abertos.**
-Ler o [relatório](docs/reviews/performance/execution-normalization/README.md) e o
-[protocolo](docs/reviews/performance/execution-normalization/experiment.md).
+Ler o relatório (arquivo local `docs/reviews/performance/execution-normalization/README.md`) e o
+protocolo (arquivo local `docs/reviews/performance/execution-normalization/experiment.md`).
 Somente `ExecutionBrowseQuery.java` mudou em produção: varredura Mn/Mc/Me no lugar
 da regex, preservando NFD/lowercase ROOT/strip, UTF-16 e os resultados/cursors.
 
@@ -836,7 +836,7 @@ push, deploy, migração, alteração de SQL/índice/driver/GC/heap/pool ou fron
 ## Registro anterior — atribuição das caudas restantes, 18/11/2026
 
 **Diagnóstico concluído; paridade e aceite integral de desempenho continuam abertos.**
-Ler o [relatório](docs/reviews/performance/execution-residual/README.md). Nenhum código
+Ler o relatório (arquivo local `docs/reviews/performance/execution-residual/README.md`). Nenhum código
 de produção alterado: modo opt-in `attribution` no harness, runner e analisadores.
 634 arquivos fora de docs/benchmark/CONTINUAR conferem com a baseline.
 
@@ -886,7 +886,7 @@ As suítes funcionais Java/frontend anteriores não foram repetidas neste diagn�
 Por solicitação do usuário, a revisão do frontend teve prioridade sobre a continuação
 do diagnóstico de performance. **Revisão concluída:** 60 componentes (35 de domínio e
 25 primitivas) e cinco telas, com inventário por arquivo e revisão visual em 1440/768/320 px.
-Ler o [relatório](docs/reviews/frontend-standardization-2026-11-17/README.md) e o
+Ler o relatório (arquivo local `docs/reviews/frontend-standardization-2026-11-17/README.md`) e o
 [padrão dos componentes](docs/14-development/frontend-component-standard-2026-11.md).
 
 Padronizados controles, painéis, tabelas, formulários, feedback, foco, locale pt-BR,
@@ -921,7 +921,7 @@ baselines/JFR ou repetir as séries concluídas sem a hipótese discriminante j�
 
 Registro histórico; a revisão de frontend acima tem precedência. O objetivo geral continua sendo a paridade com Concept 01;
 **o aceite de desempenho ainda está aberto**. Ler o
-[relatório do diagnóstico](docs/reviews/performance/execution-tuning/README.md) antes de continuar.
+relatório do diagnóstico (arquivo local `docs/reviews/performance/execution-tuning/README.md`) antes de continuar.
 
 Foi isolado um efeito do caminho Windows/WSL: em A/B/A/B, localhost teve 63 chamadas >200 ms
 em 4.800 medidas; pelo IP direto do WSL, zero em 4.800. O sinal voltou no controle localhost.
@@ -1029,8 +1029,8 @@ sendo a paridade integral com Concept 01; E1a/E4 e os gates integrais continuam 
 Não reiniciar o trabalho, não alterar a referência congelada e não desfazer as alterações locais.
 
 O incremento atual implementou **contexto histórico, tabela e inspetor de Execuções**, além da
-reconciliação de retry. Ler o [relatório funcional](docs/reviews/frontend-parity/e1a-e4-execution-context/README.md),
-o [relatório de performance](docs/reviews/performance/execution-context/README.md) e a
+reconciliação de retry. Ler o relatório funcional (arquivo local `docs/reviews/frontend-parity/e1a-e4-execution-context/README.md`),
+o relatório de performance (arquivo local `docs/reviews/performance/execution-context/README.md`) e a
 [expansão de schema](docs/06-data/execution-context-expansion.md).
 
 Próximo bloco funcional: busca textual **global**, ordenação/cursor compatíveis, totais consistentes
@@ -1119,13 +1119,13 @@ Depois vêm séries históricas, Capacidade e os demais itens/gates do plano.
 
 ## O que já está implementado
 
-- [Referência e estrutura compartilhada](docs/reviews/frontend-parity/e0-e2-shell/README.md): referência
+- Referência e estrutura compartilhada (arquivo local `docs/reviews/frontend-parity/e0-e2-shell/README.md`): referência
   congelada, testes de navegador, shell, inspetores, idioma e feedback; E0/E2 ainda parciais.
-- [Jobs e execução global](docs/reviews/frontend-parity/e2-e4-jobs/README.md): tabela responsiva,
+- Jobs e execução global (arquivo local `docs/reviews/frontend-parity/e2-e4-jobs/README.md`): tabela responsiva,
   filtros internos, ações por linha e modal compartilhado.
-- [Metadados de negócio](docs/reviews/frontend-parity/e1a-job-metadata/README.md): descrição e
+- Metadados de negócio (arquivo local `docs/reviews/frontend-parity/e1a-job-metadata/README.md`): descrição e
   responsável atravessam definição, persistência, REST e interface.
-- [Início de tentativa e última execução](docs/reviews/frontend-parity/e1a-attempt-start/README.md):
+- Início de tentativa e última execução (arquivo local `docs/reviews/frontend-parity/e1a-attempt-start/README.md`):
   admissão persistida antes da cadeia de interceptores, após espera no runner e decodificação;
   valida sessão/posse, cancelamento e idempotência. Grava histórico e resumo do job na mesma transação.
   Jobs mostra a última admissão e o número da tentativa, inclusive retries de uma execução antiga.
@@ -1164,7 +1164,7 @@ DTOs em `mohs-api`/`mohs-rest`; frontend em `src/components/JobsTable.tsx`, `src
 - Concorrência: worker enfileirado, dois inícios para a mesma posse, token/tentativa errados,
   sessão expirada/revogada, cancelamento vencedor, falha na gravação e interrupção tardia.
   Testes de expansão/restart/conclusão/retry nos quatro bancos.
-- [Performance do incremento](docs/reviews/performance/attempt-start/README.md): 17 rodadas, 126
+- Performance do incremento (arquivo local `docs/reviews/performance/attempt-start/README.md`): 17 rodadas, 126
   células agregadas e 234 blocos de leitura/admissão dentro dos limites locais. Baseline congelada,
   candidato e controle; H2, PostgreSQL, MySQL e SQL Server com JFR, GC e planos.
 - A admissão acrescenta uma transação, sete statements e um empréstimo. Lista/detalhe continuam

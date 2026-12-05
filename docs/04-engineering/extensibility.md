@@ -77,21 +77,8 @@ void settle(OrderId id) {
 
 ## `ExecutionInterceptor` — participate
 
-```java
-@Bean
-ExecutionInterceptor mdcContext() {
-    return (ctx, chain) -> {
-        MDC.put("executionId", ctx.executionId().value());
-        MDC.put("jobKey", ctx.jobKey().value());
-        MDC.put("attempt", String.valueOf(ctx.attempt()));
-        try {
-            chain.proceed();
-        } finally {
-            MDC.clear();
-        }
-    };
-}
-```
+The logging guide shows how an interceptor adds execution fields and restores the caller's logging
+context when the handler returns or throws. [MDC example](../09-observability/logging.md#correlation)
 
 | Property | Value |
 | --- | --- |

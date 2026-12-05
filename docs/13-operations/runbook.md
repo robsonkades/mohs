@@ -49,7 +49,7 @@ Returns **202** with the current state. Cancellation is **cooperative**:
 | Current state | What happens |
 | --- | --- |
 | `ENQUEUED` / `RETRY_WAITING` | `CANCELLED` immediately |
-| `RUNNING` | The request is recorded; the owning node observes it within at most one loop interval, and **the handler decides when to stop** |
+| `RUNNING` | The request is recorded. A busy node may need several maintenance rounds to signal the handler. **The handler decides when to stop.** |
 | Terminal | Nothing changes |
 
 A handler that never checks `ctx.cancellationRequested()` and never blocks is uncancellable. Only the
@@ -91,7 +91,7 @@ curl -X PATCH -H "Content-Type: application/json" -H "X-Mohs-Actor: alice@acme.c
 | The limit must already exist | A `PATCH` never creates one — a 404 names the property to declare |
 | The bucket survives | Its balance is clamped to the new ceiling. Lowering does not give back what was consumed |
 | Reverts on boot | Same as a schedule `PATCH` |
-| A 503 | The bucket row is contended and **nothing changed**; retry in a few seconds |
+| A 503 | Follow the [rate-limit recovery procedure](#contention-alerts-503-on-a-patch) to check the current settings before retrying. |
 
 ### Drain a node for maintenance
 
@@ -211,9 +211,14 @@ explained by one of the above.
 
 ### Contention alerts (503 on a `PATCH`)
 
-The only row the API contends for with the hot path is the rate-limit bucket. A 503 means **nothing
-changed**. Retry after a few seconds. Persistent 503s mean the bucket is saturated by claim traffic —
-consider whether the limit is set far below demand, which maximises contention on that row.
+The write and the read that builds the response can fail separately. A 503 can arrive after the
+new settings have committed.
+
+1. Read `GET /rate-limits` and locate the entry by name. If the read also returns 503, back off and retry the read.
+2. Compare `max` and `window` with the requested values. If both match, the desired settings are in effect.
+   The `available` balance can change as the engine consumes tokens.
+3. If the values differ, check for intervening operator changes. Send another patch only if the
+   requested settings are still appropriate. For recurring 503s, inspect database timeouts and bucket contention.
 
 ## Periodic maintenance
 

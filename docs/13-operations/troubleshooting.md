@@ -91,7 +91,7 @@ attempt.
 | The job was retired mid-flight | `reason="job_retired"` | A retired job never reschedules — its rearmed entry would never be claimed |
 | A cancel was honoured | `reason="cancelled"` | The operator's order beats the budget |
 | An unreadable payload | Terminal `FAILED` with `attemptsExhausted=false` | A corrupt row or a class gone from the classpath. It does not heal by re-reading |
-| Someone deleted rows | — | See [data lifecycle](../06-data/data-lifecycle.md#what-must-never-be-deleted-while-it-is-live) |
+| Someone deleted rows | — | See [active work and retained history](../06-data/data-lifecycle.md#work-and-history) |
 
 ## Errors from the API
 
@@ -103,7 +103,7 @@ attempt.
 | 409 on a retry | Not `FAILED`, a retired job, a duplicate, or **a batch member** | The `detail` says which. A batch member is refused permanently |
 | 422 | Domain validation | The `detail` is a controlled Mohs validation message; payload conversion failures remain generic |
 | 501 | A v1 contract operation with no implementation | Nothing to do |
-| **503** | The rate-limit bucket is contended. **Nothing changed** | Retry in a few seconds |
+| **503** | A database operation timed out or encountered contention. A write may have committed. | For a rate-limit patch, [read back the current settings](runbook.md#contention-alerts-503-on-a-patch) before retrying. |
 | 500 | Unexpected | The real cause is in the server log, never in the body |
 
 ## Database problems

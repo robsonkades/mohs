@@ -234,7 +234,7 @@ Returns `CursorPage<ExecutionSummaryResponse>`. 404 for an unknown job.
 | --- | --- | --- |
 | `status` | query | `ENQUEUED`, `RUNNING`, `RETRY_WAITING`, `SUCCEEDED`, `FAILED`, `CANCELLED`. Applies to the **derived** state |
 | `jobKey` | query | |
-| `from`, `to` | query | ISO-8601 instants, filtering `scheduled_at` |
+| `from`, `to` | query | ISO-8601 instants over `scheduled_at` in the half-open interval `[from, to)`. Both bounds round up to stored microsecond precision. An execution exactly at `to` belongs to the following interval. |
 | `cursor` | query | Opaque; the previous page's last `executionId` |
 | `size` | query | 50, max 200 |
 
@@ -293,7 +293,8 @@ with a three-second read budget and at most `size` execution DTOs. Work and driv
 buffers grow with the history inside the time/job bounds; this is not an indexed constant-cost
 text search. SQL Server uses the already-required READ_COMMITTED_SNAPSHOT setting. No schema,
 index or database setting is changed by this feature. Stores implementing only the legacy SPI
-do not acquire browse support automatically. See the [performance experiment](../reviews/performance/execution-search/experiment.md).
+do not acquire browse support automatically. The [JDBC browse benchmark](../../mohs-benchmark/src/test/java/io/mohs/store/jdbc/ExecutionBrowsePerformanceScenario.java)
+exercises this query across the supported databases.
 
 ### `GET /executions/{id}`
 
@@ -321,7 +322,7 @@ not necessarily terminal.
 | Current state | Effect |
 | --- | --- |
 | `ENQUEUED` / `RETRY_WAITING` | Becomes `CANCELLED` immediately |
-| `RUNNING` | The cooperative request is recorded; the owning node observes it within at most one loop interval, and the handler decides when to stop |
+| `RUNNING` | The request is recorded. The owner signals the handler when its [cancellation scan](../03-functional/cancellation-and-timeouts.md) reaches the execution. The handler decides when to stop. |
 | Terminal | No change; the response shows the state that stood |
 
 Cancellation is never immediate and never guaranteed: a completion may win the race, and in that
@@ -389,7 +390,7 @@ Returns `RuntimePatchResponse<RateLimitResponse>`.
 | 400 | Invalid actor |
 | 404 | The limit was never declared — the body names the property to set. **A `PATCH` never creates a limit**: declaring is an act of boot, not of emergency |
 | 422 | `max < 1`; non-positive `window`; a `window` too short for `max` (the refill interval must be representable) |
-| 503 | The bucket row is under contention and the 2 s statement timeout expired — **nothing changed**; retry in a few seconds |
+| 503 | A database timeout or lock conflict interrupted the request. The adjustment may have committed before the response was read. Use `GET /rate-limits` to check the named limit's `max` and `window` before deciding whether to send another patch. |
 
 The bucket survives the adjustment, its balance clamped to the new ceiling. Lowering the limit cuts
 future throughput; it does not give back what was already consumed.

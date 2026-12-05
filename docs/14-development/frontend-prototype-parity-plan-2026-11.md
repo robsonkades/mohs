@@ -1,14 +1,16 @@
 # Plano de paridade integral com o protótipo
 
-Implementação iniciada em 16/11/2026. As quatro telas operam no JAR distribuível. Em 04/12/2026, o gráfico da Visão geral ficou a menos de 1 px da referência em 320 e 390 px. O LCP ficou entre 2.208 e 2.452 ms nas 18 aberturas frias dessas larguras. O aceite integral segue aberto pela paridade visual e pela atribuição dos alertas relativos de latência do backend. A referência de 15/11/2026 está congelada por hashes e capturas. [Validação integrada](../reviews/frontend-parity/e3-e6-overview-capacity/README.md) · [Visão geral no JAR](../reviews/frontend-parity/overview-chart-alignment/README.md) · [Análise dos 19 alertas](../reviews/performance/polling-peaks/README.md).
+Os relatórios históricos citados neste plano são evidências locais. Os critérios, cenários e comandos abaixo orientam a reprodução em um clone do projeto.
 
-O [incremento de referência e estrutura compartilhada](../reviews/frontend-parity/e0-e2-shell/README.md) iniciou E0/E2: testes de navegador, capturas do protótipo, geometria do shell, português compartilhado, inspetores e feedback. E0/E2 permanecem parciais; contratos, telas e critérios completos de performance/integração continuam pendentes conforme a matriz. As verificações e limitações estão registradas no relatório, sem alterar a definição de pronto abaixo.
+Implementação iniciada em 16/11/2026. As quatro telas operam no JAR distribuível. Em 04/12/2026, o gráfico da Visão geral ficou a menos de 1 px da referência em 320 e 390 px. O LCP ficou entre 2.208 e 2.452 ms nas 18 aberturas frias dessas larguras. O aceite integral segue aberto pela paridade visual e pela atribuição dos alertas relativos de latência do backend. A referência de 15/11/2026 está congelada por hashes e capturas.
 
-O [segundo incremento — Jobs e execução global](../reviews/frontend-parity/e2-e4-jobs/README.md) avança E2/E4 com filtros internos, tabela responsiva, ações por linha, histórico relacionado e modal compartilhado. Usa os contratos existentes; metadados e última execução agregada continuam em E1a. A conclusão integral e os critérios abaixo permanecem pendentes.
+O incremento de referência e estrutura compartilhada iniciou E0/E2: testes de navegador, capturas do protótipo, geometria do shell, português compartilhado, inspetores e feedback. E0/E2 permanecem parciais; contratos, telas e critérios completos de performance/integração continuam pendentes conforme a matriz. As verificações e limitações estão registradas no relatório, sem alterar a definição de pronto abaixo.
 
-E1a avançou com [metadados de negócio](../reviews/frontend-parity/e1a-job-metadata/README.md) e [início de tentativa e última execução](../reviews/frontend-parity/e1a-attempt-start/README.md). Jobs agora recebe descrição, responsável e última admissão persistida, inclusive retries de uma execução antiga. O início admitido é distinto da aquisição e da última tentativa concluída. Os relatórios registram testes, expansão nos quatro bancos e medições; o read model completo de execuções, runner histórico, filtros/cursor, linha do tempo e os critérios globais ainda estão pendentes.
+O segundo incremento de Jobs e execução global avança E2/E4 com filtros internos, tabela responsiva, ações por linha, histórico relacionado e modal compartilhado. Usa os contratos existentes; metadados e última execução agregada continuam em E1a. A conclusão integral e os critérios abaixo permanecem pendentes.
 
-A implementação das quatro telas inclui [Visão geral e Capacidade](../reviews/frontend-parity/e3-e6-overview-capacity/README.md). O relatório relaciona as áreas do produto aos testes. A [carga concorrente](../reviews/performance/capacity-history-mixed/README.md) comparou os pacotes em quatro bancos. A [restauração](../reviews/frontend-parity/e3-e6-overview-capacity/recovery.md) conferiu a preservação das oito tabelas originais.
+E1a avançou com metadados de negócio e início de tentativa e última execução. Jobs agora recebe descrição, responsável e última admissão persistida, inclusive retries de uma execução antiga. O início admitido é distinto da aquisição e da última tentativa concluída. Os relatórios registram testes, expansão nos quatro bancos e medições; o read model completo de execuções, runner histórico, filtros/cursor, linha do tempo e os critérios globais ainda estão pendentes.
+
+A implementação das quatro telas inclui Visão geral e Capacidade. O relatório relaciona as áreas do produto aos testes. A carga concorrente comparou os pacotes em quatro bancos. A restauração conferiu a preservação das oito tabelas originais.
 
 ## Objetivo e definição de pronto
 
@@ -364,16 +366,16 @@ Priorizar a preparação de G-VISUAL e G-WEB no início da implementação para 
 
 ## Registro de execução — 16/11/2026
 
-O [incremento E1a de metadados](../reviews/frontend-parity/e1a-job-metadata/README.md) implementa
+O incremento E1a de metadados implementa
 descrição e responsável da declaração até JDBC, API, busca e inspetor. Inclui expansão explícita
-de schema, testes nos quatro bancos e [medições do recorte](../reviews/performance/job-metadata/README.md).
+de schema, testes nos quatro bancos e medições do recorte.
 E1a permanece parcial: início efetivo e agregação da última tentativa ainda precisam de contrato
 persistido que distinga aquisição de início do handler. Nenhum gate integral de E7 é fechado por
 esse incremento.
 
 ## Registro de execução — 17/11/2026
 
-O [incremento E1a/E4 de contexto de Execuções](../reviews/frontend-parity/e1a-e4-execution-context/README.md)
+O incremento E1a/E4 de contexto de Execuções
 acrescenta runner/nó históricos na admissão, projeção limitada com vínculo entre início e tentativa,
 tabela responsiva e inspetor com timeline/erro. Mantém dados legados explicitamente desconhecidos e
 reconcilia conflitos/respostas perdidas de retry antes de permitir outra solicitação.
@@ -382,7 +384,7 @@ Verificação funcional: 1.311 testes Java, 36 unitários frontend e 90 cenário
 A expansão interrompida/retomada foi exercitada nos quatro bancos. A tabela do relatório detalha
 P15–P18/P23/P24: naquele incremento, busca textual global, ordenação, totais consistentes e
 acumulação em lotes de oito ainda estavam pendentes. E1a/E4 e os gates integrais permanecem parciais; acompanhar o
-[relatório de performance](../reviews/performance/execution-context/README.md)
+relatório de performance
 para a conclusão específica das operações afetadas.
 
 As novas operações atenderam aos limites locais. A campanha preserva sinais em Jobs: H2 não
@@ -393,7 +395,7 @@ encerra G-PACOTE/G-FLUXOS integrais.
 
 ## Registro de execução — pesquisa de Execuções, 17/11/2026
 
-O [incremento de pesquisa e continuação](../reviews/frontend-parity/e1a-e4-execution-search/README.md)
+O incremento de pesquisa e continuação
 implementa P16–P18: busca global normalizada por identidade/job/runner histórico, ASC/DESC no
 servidor, totais e contador de falhas, oito linhas iniciais e acumulação de oito em oito.
 Cursor identifica o conjunto e rejeita alterações com 409; a interface preserva as linhas e
@@ -403,7 +405,7 @@ Reactor com 1.342 testes Java aprovado antes da revisão para uma instrução SQ
 afetados passaram após essa revisão. Também passaram 36 unitários frontend e 61 cenários
 da aplicação no navegador. Não há migração nova neste incremento.
 
-A [campanha de performance](../reviews/performance/execution-search/README.md) preserva
+A campanha de performance preserva
 baseline anterior à mudança e cobre quatro bancos, leituras isoladas e scheduler concorrente.
 Os vinte conjuntos de medições terminaram: 21 violações em 480 blocos com orçamento, dezenove
 nas leituras novas e duas nas referências. Contagens SQL corretas; 3.200 novas conclusões
@@ -417,7 +419,7 @@ Histórico agregado, Capacidade e os demais critérios de E7 continuam no plano.
 
 ## Registro de execução — atribuição das caudas, 18/11/2026
 
-O [diagnóstico por chamada](../reviews/performance/execution-residual/README.md)
+O diagnóstico por chamada
 concluiu nove processos nos três filtros externos remanescentes: 108 blocos e
 10.800 chamadas medidas, sem violação dos orçamentos neste ensaio restrito.
 As três violações da verificação completa anterior não foram reproduzidas; seus
@@ -433,7 +435,7 @@ capacidade e os demais critérios permanecem abertos.
 
 ## Registro de execução — normalização, 18/11/2026
 
-A [otimização isolada de normalização](../reviews/performance/execution-normalization/README.md)
+A otimização isolada de normalização
 substitui a remoção de marcas por regex por varredura de pontos de código. Preserva
 NFD/lowercase ROOT/strip, resultados e cursores; 169 testes funcionais passaram,
 incluindo contratos JDBC nos quatro bancos e equivalência Unicode ampla.
@@ -454,7 +456,7 @@ As violações históricas não foram apagadas nem declaradas corrigidas por est
 
 ## Registro de execução — HTTP/polling/SSE concorrente, 18/11/2026
 
-A [campanha integrada por HTTP](../reviews/performance/dashboard-http/README.md)
+A campanha integrada por HTTP
 concluiu oito JVMs nos quatro bancos, com duas ordens de carga. Foram 16.640
 requests, 12.000 novas execuções SUCCEEDED e 6.125 envelopes SSE, sem falhas
 funcionais, perdas ou duplicações. Produção permaneceu idêntica; o incremento
@@ -475,7 +477,7 @@ pilotos falhos permanecem disponíveis; nenhuma rodada principal foi repetida.
 
 ## Registro de execução — atribuição HTTP, 19/11/2026
 
-O [diagnóstico H2/PostgreSQL](../reviews/performance/dashboard-attribution/README.md)
+O diagnóstico H2/PostgreSQL
 concluiu seis JVMs com controles antes/depois do tracing: 4.500 novas conclusões,
 7.980 requests e zero falhas funcionais. Produção permaneceu intacta.
 
@@ -496,7 +498,7 @@ soak/capacidade, histórico agregado ou os demais critérios de E7.
 
 ## Registro de execução — correção do wake imediato, 19/11/2026
 
-A [correção isolada do wake](../reviews/performance/immediate-wake/README.md)
+A correção isolada do wake
 compara o instante solicitado antes do arredondamento e faz uma tentativa no piso
 de polling após um wake explícito cujo primeiro tick não encontrou trabalho.
 Elegibilidade persistida, commit, rollback e deduplicação continuam respeitados.
@@ -528,7 +530,7 @@ critérios de E1a/E4/E7 permanecem abertos.
 
 ## Registro de execução — navegador real, 22/11/2026
 
-Primeira [baseline G-WEB com JAR/backend reais](../reviews/performance/browser-runtime/README.md)
+Primeira baseline G-WEB com JAR/backend reais
 concluída, com protocolo, coletores, fontes e artefatos preservados. Produção e
 referência visual não mudaram. Seis browsers D1/M1/M2/D2/D3/M3 exercitaram
 24 carregamentos e 150 ações sobre 512 execuções SUCCEEDED, incluindo busca,
@@ -558,7 +560,7 @@ lacuna ETW continuam separados; consultar CONTINUAR.md para a retomada completa.
 
 ## Registro de execução — contraste CPU/rede do navegador, 22/11/2026
 
-O [contraste registrado](../reviews/performance/browser-factorial/README.md)
+O contraste registrado
 concluiu 16 browsers em quatro condições, todas 390×844, com o JAR da baseline
 inalterado. Ordem Williams fixa, 64 carregamentos e 400 ações, 2.198 requests e
 1.191 mensagens SSE sobre 512 execuções SUCCEEDED. Busca, detalhes, ordenação,
@@ -586,7 +588,7 @@ integrais e os impedimentos históricos de backend/ETW/host continuam abertos.
 
 ## Registro de execução — assets pré-comprimidos, 22/11/2026
 
-A [comparação registrada](../reviews/performance/asset-compression/README.md)
+A comparação registrada
 implementou gzip no build dos JS/CSS com hash e negociação no resource handler,
 com fallback identity, Vary/304, segurança/CSRF e mounts verificados. Quatro
 inputs de produção mudaram; todos os bytes originais da UI foram preservados.
@@ -626,7 +628,7 @@ os alertas históricos de backend ou as lacunas ETW/host/overhead.
 
 ## Registro de execução — imports paralelos da Visão geral, 22/11/2026
 
-A [comparação registrada](../reviews/performance/overview-route/README.md)
+A comparação registrada
 inicia página e gráfico em paralelo ao carregar a rota, preservando a exibição
 independente dos cards. Um teste de falha encontrou também um defeito anterior
 na recuperação da navegação; a emenda pré-coleta incluiu o reset da fronteira
@@ -660,7 +662,7 @@ integral, E1b/E1c/E5/E6 e lacunas históricas de backend/ETW/host permanecem abe
 
 E1b passou a fornecer 24 intervalos e totais de conclusão para 1h/6h/24h,
 com cobertura persistida por instalação e limpeza. O painel consulta o histórico
-pela API e preserva a seleção. O [relatório](../reviews/performance/activity-history/README.md)
+pela API e preserva a seleção. O relatório
 registra as quatro bases, planos, ensaios e verificação do JAR. A comparação
 com scheduler e retenção concorrentes, a composição visual completa de E5 e
 os critérios integrados de paridade seguem pendentes.

@@ -108,8 +108,9 @@ not 500:
 > "unexpected error" would leave them unsure whether it applied — retrying on top of an already
 > saturated row. Transient by definition: the same request repeated later tends to succeed.
 
-The body says explicitly *"A database row is under contention and nothing changed — retry in a few
-seconds"*. A 4xx/5xx must be honest about whether it mutated anything.
+The rate-limit adjustment writes the settings and then reads the snapshot returned to the caller.
+A timeout during that read can produce 503 after a successful commit. The error body tells the
+caller to check the resource before retrying. See the [operator procedure](../13-operations/runbook.md#contention-alerts-503-on-a-patch).
 
 Both types are caught because Spring's translator sends statement timeout and deadlock to **sibling**
 branches of the hierarchy — a measured detail, not a guess.

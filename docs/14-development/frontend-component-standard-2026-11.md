@@ -86,4 +86,4 @@ Auditoria automatizada não substitui avaliação manual com tecnologias assisti
 As evidências da candidata não são referências novas de Concept 01. Não regenerar
 os PNGs congelados para acomodar uma mudança na aplicação.
 
-Relatório e inventário: [revisão dos componentes](../reviews/frontend-standardization-2026-11-17/README.md).
+Os [testes de navegador](../../mohs-ui/frontend/tests/browser/) exercitam os componentes no contexto das telas.
