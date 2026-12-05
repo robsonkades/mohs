@@ -7,7 +7,16 @@ const root = resolve(import.meta.dirname, "../..");
 const appRoot = resolve(root, "dist");
 const prototypeRoot = resolve(root, "dist-prototype");
 const appHtml = await readFile(resolve(appRoot, "index.html"), "utf8");
-await readFile(resolve(prototypeRoot, "prototype/index.html"));
+const prototypeHtml = await readFile(resolve(prototypeRoot, "prototype/index.html"), "utf8");
+// Recharts caches tick widths on mount. Load the axis font before starting the reference app.
+const referenceHtml = prototypeHtml.replace(
+  /<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"[^>]*><\/script>/,
+  (_, entry) => `<script type="module">
+    await document.fonts.load('400 11px Geist');
+    await import(${JSON.stringify(entry)});
+  </script>`,
+);
+if (referenceHtml === prototypeHtml) throw new Error("Missing prototype module entry in the browser test build");
 const mounts = [
   { uiBase: "/mohs-ui", apiBase: "/api/mohs/v1" },
   { uiBase: "/tenant/ops", apiBase: "/tenant/services/scheduler" },
@@ -18,6 +27,11 @@ createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
     if (pathname === "/health") { res.end("browser-test-host"); return; }
+    if (pathname === "/prototype/index.html") {
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end(referenceHtml);
+      return;
+    }
     if (mounts.some((mount) => pathname === `${mount.apiBase}/overview/stream`)) {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
       const send = () => res.write(`event: overview\ndata: ${JSON.stringify({ asOf: "2026-11-15T17:32:20Z", data: {
