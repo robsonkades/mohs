@@ -29,7 +29,7 @@ the tree is written in its shape with the stable API.
 | Spring Boot | **4.1.2** | Auto-configuration, lifecycle, the test slice | Imported as a BOM, not inherited as a parent |
 | Spring Framework | BOM-managed | `spring-core` (annotations), `spring-context`, `spring-tx`, `spring-jdbc` | Across the reactor |
 | Spring Web MVC | BOM-managed, **`<optional>`** | The REST API and the dashboard's static handler | `mohs-rest`, the starter |
-| Jackson | Explicit Jackson BOM 3.1.8 (`tools.jackson.databind`) | Payload serialisation, REST bodies | `mohs-store-jdbc`, `mohs-rest` |
+| Jackson | Explicit Jackson BOM 3.3.0 (`tools.jackson.databind`) | Payload serialisation, REST bodies | `mohs-store-jdbc`, `mohs-rest` |
 | Micrometer | BOM-managed (`micrometer-core`) | The `mohs.*` metrics | `mohs-engine` |
 | SLF4J | BOM-managed | Logging façade | Everywhere |
 | JSpecify | BOM-managed | Nullness annotations | Every module |
