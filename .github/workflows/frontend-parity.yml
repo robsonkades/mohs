@@ -3,11 +3,13 @@ name: Frontend parity
 on:
   pull_request:
     paths:
+      - 'mohs-ui/pom.xml'
       - 'mohs-ui/frontend/**'
       - '.github/workflows/frontend-parity.yml'
   push:
     branches: [main]
     paths:
+      - 'mohs-ui/pom.xml'
       - 'mohs-ui/frontend/**'
       - '.github/workflows/frontend-parity.yml'
   workflow_dispatch:
@@ -47,6 +49,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm test
+      - run: npm run test:collector
       # Never regenerate references in CI. Missing/changed snapshots must fail review.
       - run: npm run test:browser
       - name: Upload browser evidence

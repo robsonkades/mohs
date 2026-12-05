@@ -12,6 +12,7 @@ import { distribution, installObservers, performanceSummary, retainedGrowth, thr
 import { readRouteFrame } from "./route-readiness.mjs";
 import { FACTORIAL_PROFILES, factorialOrder } from "./factorial.mjs";
 import { assetProbe } from "./asset-probe.mjs";
+import { collectionMode, readProtocol } from "./collection-mode.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../../../..");
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
@@ -19,26 +20,32 @@ const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
   if (!arg.startsWith("--") || index < 3) throw new Error(`Expected --name=value: ${arg}`);
   return [arg.slice(2, index), arg.slice(index + 1)];
 }));
-for (const key of Object.keys(args)) if (!["output", "jar", "java", "mode", "variant", "application-manifest", "context-path", "api-path", "phase-order", "heap-snapshots", "coverage", "replica", "mobile-viewport"].includes(key)) throw new Error(`Unknown argument: ${key}`);
+const supportedArguments = new Set([
+  "output", "jar", "java", "mode", "protocol", "variant", "application-manifest",
+  "context-path", "api-path", "phase-order", "heap-snapshots", "coverage", "replica", "mobile-viewport",
+]);
+for (const key of Object.keys(args)) {
+  if (!supportedArguments.has(key)) {
+    throw new Error(`Unknown argument: ${key}`);
+  }
+}
 const mode = args.mode ?? "pilot";
-if (!["pilot", "baseline", "lifecycle", "factorial", "factorial-pilot", "assets", "assets-pilot", "route", "route-pilot", "phase", "phase-pilot", "lcp", "lcp-pilot", "preload", "preload-pilot", "dependency-preload", "dependency-preload-pilot", "packaged-executions", "response-paint", "response-paint-reverse", "activity-prefetch", "interval-rows"].includes(mode)) throw new Error("Unknown collection mode");
+const { family, protocol, pilot } = collectionMode(mode);
 if (args["heap-snapshots"] !== undefined && (mode !== "lifecycle" || args["heap-snapshots"] !== "true")) throw new Error("Heap snapshots require lifecycle mode");
-const factorial = mode.startsWith("factorial");
-const assets = mode.startsWith("assets");
-const routeComparison = mode.startsWith("route");
-const phase = mode.startsWith("phase");
+const factorial = family === "factorial";
+const assets = family === "assets";
+const routeComparison = family === "route";
+const phase = family === "phase";
 const comparison = assets || routeComparison || phase;
-const pilot = mode.endsWith("pilot");
-const lcp = mode.startsWith("lcp");
+const lcp = family === "lcp";
 const intervalRows = mode === "interval-rows";
 if (intervalRows && !["control", "candidate"].includes(args.variant)) throw new Error("Expected interval table variant");
-const activityPrefetch = mode === "activity-prefetch" || intervalRows;
+const activityPrefetch = family === "activity-prefetch";
 if (activityPrefetch && (!["partial", "complete"].includes(args.coverage) || !["1", "2"].includes(args.replica))) throw new Error("Expected coverage and replica");
-const responsePaint = mode.startsWith("response-paint");
-const packagedExecutions = mode === "packaged-executions";
-const dependencyPreload = mode.startsWith("dependency-preload");
-const preload = mode.startsWith("preload") || dependencyPreload;
-const protocol = intervalRows ? "overview-interval-rows/experiment.md" : activityPrefetch ? "overview-activity-prefetch/experiment.md" : responsePaint ? "overview-response-paint/experiment.md" : packagedExecutions ? "packaged-executions-preload/experiment.md" : dependencyPreload ? "dependency-preload/experiment.md" : preload ? "route-preload/experiment.md" : lcp ? "mobile-lcp/experiment.md" : phase ? "overview-phase/experiment.md" : routeComparison ? "overview-route/experiment.md" : assets ? "asset-compression/experiment.md" : factorial ? "browser-factorial/experiment.md" : "browser-runtime/experiment.md";
+const responsePaint = family === "response-paint";
+const packagedExecutions = family === "packaged-executions";
+const dependencyPreload = mode === "dependency-preload" || mode === "dependency-preload-pilot";
+const preload = family === "preload";
 if (comparison && (!["control", "candidate"].includes(args.variant) || !args["application-manifest"])) throw new Error("Comparisons require variant and application-manifest");
 if (!args.output || !args.jar || !args.java) throw new Error("Required: --output=<new directory> --jar=<demo.jar> --java=<java.exe>");
 const output = path.resolve(args.output);
@@ -63,7 +70,14 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const log = (message) => process.stdout.write(`${new Date().toISOString()} ${message}\n`);
 let server, serverExit, hostTimer, processSampler;
 const browsers = new Set();
-const result = { protocol, mode, variant: args.variant, startedAt: new Date().toISOString(), profiles: factorial ? FACTORIAL_PROFILES : { desktop, mobile }, blocks: [], flags: [], hostSamples: [], completed: false };
+const campaignProtocol = await readProtocol(repo, protocol, args.protocol);
+const protocolSource = path.relative(repo, campaignProtocol.source).split(path.sep).join("/");
+const result = {
+  protocol: args.protocol === undefined ? protocol : protocolSource,
+  mode, variant: args.variant, startedAt: new Date().toISOString(),
+  profiles: factorial ? FACTORIAL_PROFILES : { desktop, mobile },
+  blocks: [], flags: [], hostSamples: [], completed: false,
+};
 
 async function checkPort() {
   const probe = createServer();
@@ -89,20 +103,39 @@ async function provenance() {
   const manifests = [];
   for (const file of production.toSorted()) manifests.push({ path: file, sha256: sha(await readFile(path.join(repo, file))) });
   await save("production-source-manifest.json", manifests);
-  const tools = ["mohs-ui/frontend/tests/performance/browser-runtime.mjs", "mohs-ui/frontend/tests/performance/route-readiness.mjs", "mohs-ui/frontend/tests/performance/metrics.mjs",
-    "mohs-ui/frontend/tests/performance/metrics.test.mjs", "mohs-ui/frontend/tests/performance/route-readiness.test.mjs", "mohs-ui/frontend/tests/performance/collector-control.mjs",
-    "mohs-ui/frontend/tests/performance/factorial.mjs", "mohs-ui/frontend/tests/performance/factorial.test.mjs",
-    "mohs-ui/frontend/tests/performance/asset-probe.mjs", "mohs-ui/frontend/tests/performance/asset-probe.test.mjs",
-    "mohs-ui/frontend/tests/performance/sample-process.ps1", `docs/reviews/performance/${protocol}`];
-  if (lcp || preload || packagedExecutions || responsePaint || activityPrefetch) tools.push("mohs-ui/frontend/tests/performance/lcp-trace.mjs");
-  if (packagedExecutions) tools.push("mohs-ui/frontend/tests/performance/html-serving-probe.mjs");
-  if (intervalRows) tools.push("mohs-ui/frontend/tests/performance/interval-rows.mjs");
-  if (activityPrefetch) tools.push("mohs-ui/frontend/tests/performance/activity-prefetch.mjs");
-  if (responsePaint) tools.push("mohs-ui/frontend/tests/performance/overview-response.mjs");
-  if (preload) tools.push("mohs-ui/frontend/tests/performance/route-preload.mjs");
+  const instruments = [
+    "browser-runtime.mjs", "collection-mode.mjs", "collection-mode.test.mjs",
+    "route-readiness.mjs", "route-readiness.test.mjs", "metrics.mjs", "metrics.test.mjs",
+    "collector-control.mjs", "factorial.mjs", "factorial.test.mjs",
+    "asset-probe.mjs", "asset-probe.test.mjs", "sample-process.ps1",
+  ];
+  if (lcp || preload || packagedExecutions || responsePaint || activityPrefetch) {
+    instruments.push("lcp-trace.mjs");
+  }
+  if (packagedExecutions) {
+    instruments.push("html-serving-probe.mjs");
+  }
+  if (intervalRows) {
+    instruments.push("interval-rows.mjs");
+  }
+  if (activityPrefetch) {
+    instruments.push("activity-prefetch.mjs");
+  }
+  if (responsePaint) {
+    instruments.push("overview-response.mjs");
+  }
+  if (preload) {
+    instruments.push("route-preload.mjs");
+  }
+  const tools = instruments.map(name => `mohs-ui/frontend/tests/performance/${name}`);
   await mkdir(path.join(output, "tools"));
   for (const file of tools) await copyFile(path.join(repo, file), path.join(output, "tools", path.basename(file)));
-  await save("tool-manifest.json", await Promise.all(tools.map(async (file) => ({ path: file, sha256: sha(await readFile(path.join(repo, file))) }))));
+  await writeFile(path.join(output, "tools", "experiment.md"), campaignProtocol.bytes);
+  const manifest = await Promise.all(tools.map(async (file) => ({
+    path: file, sha256: sha(await readFile(path.join(repo, file))),
+  })));
+  manifest.push({ path: protocolSource, sha256: sha(campaignProtocol.bytes) });
+  await save("tool-manifest.json", manifest);
   await writeFile(path.join(output, "git-status.txt"), execFileSync("git", ["status", "--short", "--branch"], { cwd: repo }));
   if (comparison) await copyFile(args["application-manifest"], path.join(output, "application-production-source-manifest.json"));
   await save("environment.json", { startedAt: result.startedAt, mode, contextPath, apiPath, node: process.version, os: { platform: os.platform(), release: os.release(), arch: os.arch(), cpus: os.cpus().map(({ model, speed }) => ({ model, speed })), totalMemory: os.totalmem(), freeMemory: os.freemem() },

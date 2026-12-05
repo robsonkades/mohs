@@ -6,8 +6,11 @@ log-only `every-job2` handler, runs Chromium, and stops its own JVM in `finally`
 It refuses an occupied port and an existing output directory. It does not use the
 developer's preview, mock API responses, or write application code.
 
-Read the [registered protocol](../../../../docs/reviews/performance/browser-runtime/experiment.md)
-before changing sample sizes, profiles, clocks or budgets. Existing output roots
+Prepare a protocol file recording the mode, JAR, sample sizes, profile order, clocks and budgets
+before collection. Pass its path with `--protocol`. The collector checks that the file is readable
+before creating the output, copies it to `tools/experiment.md` and records its SHA-256 in
+`tool-manifest.json`. For existing local campaigns it defaults to the family's registered protocol
+under `docs/reviews/performance/`. Existing output roots
 are evidence, including incomplete attempts. Never run `mvn clean` to prepare a
 measurement in this workspace.
 
@@ -16,10 +19,11 @@ Playwright 1.65.1/Chromium:
 
 ```powershell
 $runtimeNode = 'C:\git\mohs\mohs-ui\target\frontend\v22.23.5\node\node.exe'
-& $runtimeNode --test (Get-ChildItem tests/performance/*.test.mjs).FullName
+npm run test:collector
 & $runtimeNode tests/performance/collector-control.mjs 'C:\path\to\new-control.json'
 & $runtimeNode tests/performance/browser-runtime.mjs `
   '--mode=pilot' `
+  '--protocol=C:\lab\pilot-plan.md' `
   '--output=C:\git\mohs\target\browser-runtime-new\pilot-01' `
   '--jar=C:\git\mohs\mohs-demo\target\mohs-demo-0.0.1-SNAPSHOT.jar' `
   '--java=C:\Users\robso\.jdks\temurin-25.0.3\bin\java.exe'
@@ -51,27 +55,25 @@ Modes, each requiring a fresh output directory:
   paths allowed; no server cost probe.
 - `route`: 512 receipts and the full desktop/constrained browser workload.
   Records overview SSE timestamps and the existing resource/action clocks for
-  the [overview route protocol](../../../../docs/reviews/performance/overview-route/experiment.md).
+  the overview route comparison.
 
-The factorial modes follow their own
-[registered protocol](../../../../docs/reviews/performance/browser-factorial/experiment.md).
+The factorial modes use the profile order defined in [factorial.mjs](factorial.mjs).
 Use the same frozen JAR for every cell; do not rebuild between conditions. They
 also record content-encoding/content-length headers, exact profile settings and
 block start/end timestamps. Missing Content-Encoding is stored as `null`, which
 is distinct from a missing observation. The pilot's latencies are excluded from
 the main matrix. The comparison is descriptive, with four launches per cell.
 
-The asset modes use the [compression protocol](../../../../docs/reviews/performance/asset-compression/experiment.md).
+The asset modes compare the compressed responses using the [asset probe](asset-probe.mjs).
 They require `--variant=control|candidate` and `--application-manifest=<file>` in
 addition to the JAR/output/Java arguments. The application manifest describes
 the frozen JAR's build inputs; `production-source-manifest.json` separately
 records the current checkout, which can differ when running the old control.
-The [campaign controller](../../../../docs/reviews/performance/asset-compression/run-campaign.ps1)
-implements the fixed A1/B1/B2/A2/A3/B3 order and stops on a failed attempt.
-It never retries or overwrites existing attempts.
+For a six-run comparison, label the control A and the candidate B. Run fresh output directories in
+the fixed A1/B1/B2/A2/A3/B3 order and stop on a failed attempt.
 
-Route comparisons require the same variant/application-manifest arguments and
-use their own [fixed-order controller](../../../../docs/reviews/performance/overview-route/run-campaign.ps1).
+Route comparisons require the same variant/application-manifest arguments.
+Specify the run order in the supplied route protocol before starting.
 They retain the original readiness and budget checks. `route-waterfall.mjs`
 requires matching document time origins and one completed page/chart resource;
 it reports overlap instead of adding resource intervals. The production-source

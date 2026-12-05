@@ -13,6 +13,19 @@ async function browseApi(page: Page) {
   return api;
 }
 
+test("a shared microsecond interval reaches the history API unchanged", async ({ page }) => {
+  await browseApi(page);
+  const from = "2026-12-04T12:00:00.000001Z";
+  const to = "2026-12-04T12:00:00.000002Z";
+  const search = new URLSearchParams({ from, to });
+  const request = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/executions/browse"));
+
+  await page.goto(`/mohs-ui/executions?${search}`);
+  const params = new URL((await request).url()).searchParams;
+  expect(params.get("from")).toBe(from);
+  expect(params.get("to")).toBe(to);
+});
+
 test("global search finds execution, normalized job and historical runner beyond the first eight", async ({ page }) => {
   const api = await browseApi(page);
   await page.goto("/mohs-ui/executions?window=all");

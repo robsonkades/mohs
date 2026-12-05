@@ -18,6 +18,11 @@ test("duration retains microseconds and rejects missing, invalid or backwards cl
   assert.equal(durationLabel(0.2), "0,2 ms");
   assert.equal(durationLabel(1567), "1,57 s");
   assert.equal(durationLabel(61_500), "1 min 1 s");
+  for (const year of [1969, 2026, 2500, 9999]) {
+    const start = `${year}-01-01T00:00:00.000001Z`;
+    const finish = `${year}-01-01T00:00:00.000002Z`;
+    assert.equal(attemptDuration(start, finish), 0.001);
+  }
   assert.equal(attemptDuration(null, finishedAt), null);
   assert.equal(attemptDuration("invalid", finishedAt), null);
   assert.equal(attemptDuration(finishedAt, startedAt), null);

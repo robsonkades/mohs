@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:collector": "node --test \"tests/performance/*.test.mjs\"",
     "preview": "vite preview",
     "prototype:build": "tsc -b && vite build --config vite.prototype.config.ts",
     "test:browser": "playwright test",

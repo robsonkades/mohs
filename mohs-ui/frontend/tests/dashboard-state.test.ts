@@ -2,11 +2,38 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { validateExecutionsSearch } from "../src/lib/executionSearch.ts";
 import { isTimeWindow } from "../src/lib/timeWindows.ts";
-import { formatDuration } from "../src/lib/format.ts";
+import { durationSeconds, formatDuration } from "../src/lib/format.ts";
 import { advanceCursor } from "../src/lib/cursorHistory.ts";
 import { createStreamWatchdog, type StreamStatus } from "../src/lib/streamWatchdog.ts";
 import { parseJobPayload, newSubmissionKey } from "../src/lib/manualSubmission.ts";
 import { nodeFreshness } from "../src/lib/nodeStatus.ts";
+
+test("invalid durations stay visible and cannot supply a numeric edit value", () => {
+  for (const invalid of ["P", "PT", "P1DT", "PT.S", "PT1.2.3S", "PT" + "9".repeat(310) + "S"]) {
+    assert.equal(durationSeconds(invalid), null, invalid);
+    assert.equal(formatDuration(invalid), invalid);
+  }
+  assert.equal(durationSeconds("P1D"), 86_400);
+  assert.equal(durationSeconds("P1DT1M"), 86_460);
+});
+
+test("shared time bounds fit the API's UTC offset and storage precision", () => {
+  for (const from of [
+    "0999-12-31T23:59:59.999999000Z",
+    "9999-12-31T23:59:59.999999001Z",
+    "1000-01-01T01:00:00+02:00",
+    "2026-12-04T12:00:00-18:01",
+  ]) {
+    assert.equal(validateExecutionsSearch({ from }).from, undefined, from);
+  }
+  for (const from of [
+    "0999-12-31T23:59:59.999999001Z",
+    "1000-01-01T18:00:00+18:00",
+    "9999-12-31T23:59:59.999999Z",
+  ]) {
+    assert.equal(validateExecutionsSearch({ from }).from, from);
+  }
+});
 
 test("invalid shared filters recover without passing invalid dates or inherited windows to the page", () => {
   for (const window of ["toString", "constructor", "__proto__", "bogus"]) {
@@ -25,6 +52,19 @@ test("invalid shared filters recover without passing invalid dates or inherited 
   const precise = "2026-09-19T12:00:00.123456Z";
   assert.equal(validateExecutionsSearch({ from: precise, window: "all" }).from, precise);
   assert.equal(validateExecutionsSearch({ status: "FAILED", window: "all" }).filterWarning, undefined);
+});
+
+test("shared history links preserve submillisecond bounds across UTC offsets", () => {
+  const from = "2026-12-04T09:00:00.000001000-03:00";
+  const to = "2026-12-04T12:00:00.000001001Z";
+  const search = validateExecutionsSearch({ from, to });
+
+  assert.equal(search.from, from);
+  assert.equal(search.to, to);
+  assert.equal(search.filterWarning, undefined);
+  assert.ok(validateExecutionsSearch({ from: to, to: from }).filterWarning);
+  assert.ok(validateExecutionsSearch({ from, to: "2026-12-04T12:00:00.000001Z" }).filterWarning);
+  assert.ok(validateExecutionsSearch({ from: "2026-12-04T12:00:00.0000000001Z" }).filterWarning);
 });
 
 test("subsecond durations keep the precision of valid schedules", () => {

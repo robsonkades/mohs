@@ -1,15 +1,10 @@
 import type { ExecutionSummaryResponse } from "../types/api.ts";
 
-/** Keep microseconds when calculating short completed attempts; Date.parse alone truncates them. */
-function micros(value: string): number {
-  const milliseconds = Date.parse(value);
-  const fraction = /\.(\d+)/.exec(value)?.[1] ?? "";
-  return milliseconds * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
-}
+import { elapsedMilliseconds } from "./instant.ts";
 
 export function attemptDuration(start: string | null | undefined, finish: string | null | undefined): number | null {
   if (!start || !finish) return null;
-  const duration = (micros(finish) - micros(start)) / 1000;
+  const duration = elapsedMilliseconds(start, finish);
   return Number.isFinite(duration) && duration >= 0 ? duration : null;
 }
 

@@ -73,7 +73,7 @@ export function titleCase(value: string): string {
   return value.charAt(0) + value.slice(1).toLowerCase();
 }
 
-const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/;
+const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d{1,9})?)S)?)?$/;
 
 /**
  * Seconds in a Java ISO-8601 duration ("PT1M", "PT15M", "PT1H30M", "PT0.5S"). Mohs serializes every
@@ -82,13 +82,14 @@ const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/;
  */
 export function durationSeconds(iso: string): number | null {
   const match = ISO_DURATION.exec(iso);
-  if (!match) {
+  if (!match || iso === "P") {
     return null;
   }
   const [, days, hours, minutes, seconds] = match;
-  return (
+  const total = (
     Number(days ?? 0) * 86400 + Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds ?? 0)
   );
+  return Number.isFinite(total) ? total : null;
 }
 
 /** "PT15M" → "15m". Falls back to the raw string when it cannot parse, rather than inventing a number. */
