@@ -25,7 +25,7 @@
     "d3-scale": "^4.0.2",
     "d3-shape": "^3.2.0",
     "cmdk": "^1.1.1",
-    "lucide-react": "^1.31.0",
+    "lucide-react": "^1.85.0",
     "radix-ui": "^1.6.7",
     "react": "^19.3.0",
     "react-day-picker": "^10.0.1",
