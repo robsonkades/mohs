@@ -3,6 +3,8 @@ import type { SVGProps } from "react";
 type IconProps = SVGProps<SVGSVGElement>;
 
 const base = {
+  "aria-hidden": true,
+  focusable: false,
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",

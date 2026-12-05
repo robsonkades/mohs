@@ -37,7 +37,7 @@ public record JobKey(String value) {
     public static final int MAX_LENGTH = 255;
 
     /**
-     * Creates a {@code JobKey} with the supplied values.
+     * Requires 1 to 255 characters from the technical-key alphabet.
      *
      * @param value the serialized identity value
      */

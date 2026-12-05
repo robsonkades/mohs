@@ -26,7 +26,6 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-
 import io.mohs.core.execution.Attempt;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
@@ -72,7 +71,7 @@ public final class EngineMetrics {
         // Pre-registering the known reasons: a lazy counter is only born on its first increment, and
         // an alert using increase() cannot distinguish "series missing" from zero — the series
         // existing from boot is the contract
-        for (String reason : new String[] {"concurrency-cap", "rate-limit", "window-closed", "stray-lease"}) {
+        for (String reason : new String[]{"concurrency-cap", "rate-limit", "window-closed", "stray-lease"}) {
             registry.counter("mohs.claim.requeued", "reason", reason);
         }
     }
@@ -82,7 +81,9 @@ public final class EngineMetrics {
         claimBatchSize.record(claimed);
     }
 
-    /** From scheduled to the handler's start — the SLO visible to the user, per job. */
+    /**
+     * From scheduled to the handler's start — the SLO visible to the user, per job.
+     */
     void dispatchLatency(JobKey job, Duration sinceScheduled) {
         registry.timer("mohs.dispatch.latency", "job", job.value()).record(sinceScheduled);
     }
@@ -149,7 +150,9 @@ public final class EngineMetrics {
     void idempotencyPruned(long removed, long elapsedNanos, boolean backlog) {
         registry.counter("mohs.idempotency.pruned").increment(removed);
         registry.timer("mohs.idempotency.prune.duration").record(elapsedNanos, TimeUnit.NANOSECONDS);
-        if (backlog) registry.counter("mohs.idempotency.prune.deferred").increment();
+        if (backlog) {
+            registry.counter("mohs.idempotency.prune.deferred").increment();
+        }
     }
 
     private static String labelValue(ExecutionState state) {

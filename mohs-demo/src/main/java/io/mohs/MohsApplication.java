@@ -80,7 +80,8 @@ public class MohsApplication {
                 // Keep pool acquisition below the default 15-second node lease.
                 "spring.datasource.hikari.connection-timeout", "3000",
                 "spring.sql.init.mode", "always",
-                "spring.sql.init.schema-locations", "classpath:schema-${mohs.jdbc.dialect}.sql"));
+                "spring.sql.init.schema-locations", "classpath:schema-${mohs.jdbc.dialect}.sql"
+        ));
         app.run(args);
     }
 

@@ -49,10 +49,14 @@ class JdbcDelegateStatementDriftTest {
     private static final List<JdbcDelegate> DELEGATES = List.of(
             new H2JdbcDelegate(), new PostgresJdbcDelegate(), new MySqlJdbcDelegate(), new SqlServerJdbcDelegate());
 
-    /** A named parameter as {@code NamedParameterJdbcTemplate} parses it. */
+    /**
+     * A named parameter as {@code NamedParameterJdbcTemplate} parses it.
+     */
     private static final Pattern NAMED_PARAMETER = Pattern.compile(":([a-zA-Z][a-zA-Z0-9_]*)");
 
-    /** The filters {@code JdbcHistoryStore#findPage} assembles — the caller's half of the page statement. */
+    /**
+     * The filters {@code JdbcHistoryStore#findPage} assembles — the caller's half of the page statement.
+     */
     private static final String SAMPLE_WHERE = "WHERE e.job_key = :jobKey AND e.execution_id < :cursor\n";
 
     /**
@@ -71,8 +75,10 @@ class JdbcDelegateStatementDriftTest {
             String sql = delegate.pruneTerminalExecutionsBefore();
             // Everything after the subquery's LIMIT is the outer WHERE's tail — the guard lives there.
             assertThat(sql.substring(sql.indexOf("LIMIT :limit")))
-                    .as("%s lost the OUTER terminal guard — only the outer predicate is re-evaluated under the row lock",
-                            delegate.getClass().getSimpleName())
+                    .as(
+                            "%s lost the OUTER terminal guard — only the outer predicate is re-evaluated under the row lock",
+                            delegate.getClass().getSimpleName()
+                    )
                     .contains("state IN", "finished_at < :cutoff");
         }
     }
@@ -86,9 +92,11 @@ class JdbcDelegateStatementDriftTest {
             for (JdbcDelegate delegate : DELEGATES.subList(1, DELEGATES.size())) {
                 Set<String> actual = parametersOf(statement.textFrom(delegate));
                 if (!actual.equals(expected)) {
-                    drift.add("%s: %s binds %s, %s binds %s".formatted(statement.name(),
+                    drift.add("%s: %s binds %s, %s binds %s".formatted(
+                            statement.name(),
                             reference.getClass().getSimpleName(), expected,
-                            delegate.getClass().getSimpleName(), actual));
+                            delegate.getClass().getSimpleName(), actual
+                    ));
                 }
             }
         }
@@ -114,7 +122,9 @@ class JdbcDelegateStatementDriftTest {
         assertThat(empty).as("a delegate answered a statement with blank SQL").isEmpty();
     }
 
-    /** One statement of the interface, already bound to the arguments that make it callable. */
+    /**
+     * One statement of the interface, already bound to the arguments that make it callable.
+     */
     private record Statement(String name, Object[] arguments, Method method) {
 
         String textFrom(JdbcDelegate delegate) {
@@ -142,10 +152,10 @@ class JdbcDelegateStatementDriftTest {
                 case 1 -> {
                     Class<?> parameter = method.getParameterTypes()[0];
                     if (parameter == String.class) {
-                        statements.add(new Statement(method.getName(), new Object[] { SAMPLE_WHERE }, method));
+                        statements.add(new Statement(method.getName(), new Object[]{SAMPLE_WHERE}, method));
                     } else if (parameter == boolean.class) {
-                        statements.add(new Statement(method.getName() + "(true)", new Object[] { true }, method));
-                        statements.add(new Statement(method.getName() + "(false)", new Object[] { false }, method));
+                        statements.add(new Statement(method.getName() + "(true)", new Object[]{true}, method));
+                        statements.add(new Statement(method.getName() + "(false)", new Object[]{false}, method));
                     } else {
                         throw new IllegalStateException("no representative argument for " + method
                                 + " — add one, or this statement escapes the drift guard");

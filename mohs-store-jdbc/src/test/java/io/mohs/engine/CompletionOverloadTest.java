@@ -5,14 +5,19 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.IntStream;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
+import io.mohs.test.TestIds;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
@@ -26,23 +31,30 @@ class CompletionOverloadTest {
         var release = new CountDownLatch(1);
         doAnswer(_ -> {
             entered.countDown();
-            for (;;) {
-                try { if (release.await(5, TimeUnit.SECONDS)) break; }
-                catch (InterruptedException ignored) { }
+            for (; ; ) {
+                try {
+                    if (release.await(5, TimeUnit.SECONDS)) {
+                        break;
+                    }
+                } catch (InterruptedException ignored) {
+                }
             }
             return Map.of(result(0).executionId(), LeaseStore.Completion.ALREADY_APPLIED);
         }).when(store).complete(anyList());
         var batcher = new CompletionBatcher(store, 1, Duration.ofSeconds(1));
         Thread first = Thread.ofPlatform().unstarted(() -> batcher.close(Duration.ofMillis(500)));
-        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             try {
                 batcher.start();
-                batcher.submit(result(0), _ -> {});
+                batcher.submit(
+                        result(0), _ -> {
+                        }
+                );
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
                 first.start();
                 long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
                 while (first.getState() != Thread.State.TIMED_WAITING && System.nanoTime() - waitUntil < 0) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
                 }
                 assertThat(first.getState()).as("the first close is already waiting on its drain deadline")
                         .isEqualTo(Thread.State.TIMED_WAITING);
@@ -70,21 +82,32 @@ class CompletionOverloadTest {
             // A driver may ignore Java interruption. close must still return within its budget.
             boolean released = false;
             while (!released) {
-                try { released = release.await(5, TimeUnit.SECONDS); }
-                catch (InterruptedException ignored) { }
+                try {
+                    released = release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                }
             }
             finished.countDown();
             List<LeaseStore.CompletionResult> group = call.getArgument(0);
             return Map.of(group.getFirst().executionId(), LeaseStore.Completion.ALREADY_APPLIED);
         }).when(store).complete(anyList());
         var batcher = new CompletionBatcher(store, 1, Duration.ofSeconds(1));
-        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             try {
                 batcher.start();
-                batcher.submit(result(0), _ -> {});
+                batcher.submit(
+                        result(0), _ -> {
+                        }
+                );
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-                batcher.submit(result(1), _ -> {});
-                batcher.submit(result(2), _ -> {});
+                batcher.submit(
+                        result(1), _ -> {
+                        }
+                );
+                batcher.submit(
+                        result(2), _ -> {
+                        }
+                );
                 var close = executor.submit(() -> batcher.close(Duration.ofMillis(20)));
                 close.get(1, TimeUnit.SECONDS);
                 assertThat(calls).hasValue(1);
@@ -101,7 +124,10 @@ class CompletionOverloadTest {
     void persistentOutageDoesNotFanOutIntoOneTransactionPerResult() {
         var store = mock(LeaseStore.class);
         var calls = new AtomicInteger();
-        doAnswer(_ -> { calls.incrementAndGet(); throw new DataAccessResourceFailureException("database down"); })
+        doAnswer(_ -> {
+            calls.incrementAndGet();
+            throw new DataAccessResourceFailureException("database down");
+        })
                 .when(store).complete(anyList());
         var outcomes = new AtomicInteger();
         var results = IntStream.range(0, 8).mapToObj(CompletionOverloadTest::result).toList();
@@ -111,7 +137,10 @@ class CompletionOverloadTest {
             batcher.close();
             assertThat(calls).hasValue(2);
             assertThat(outcomes).hasValue(0);
-            results.forEach(result -> assertThat(batcher.completionInTransit(result.executionId(), result.claimToken())).isFalse());
+            results.forEach(result -> assertThat(batcher.completionInTransit(
+                    result.executionId(),
+                    result.claimToken()
+            )).isFalse());
         }
     }
 
@@ -123,9 +152,13 @@ class CompletionOverloadTest {
         doAnswer(call -> {
             List<LeaseStore.CompletionResult> group = call.getArgument(0);
             assertThat(group).hasSize(2);
-            if (calls.incrementAndGet() == 1) throw new DataAccessResourceFailureException("connection lost");
-            return Map.of(group.get(0).executionId(), LeaseStore.Completion.ALREADY_APPLIED,
-                    group.get(1).executionId(), LeaseStore.Completion.owned(group.get(1), null));
+            if (calls.incrementAndGet() == 1) {
+                throw new DataAccessResourceFailureException("connection lost");
+            }
+            return Map.of(
+                    group.get(0).executionId(), LeaseStore.Completion.ALREADY_APPLIED,
+                    group.get(1).executionId(), LeaseStore.Completion.owned(group.get(1), null)
+            );
         }).when(store).complete(anyList());
         try (var batcher = new CompletionBatcher(store, 2, Duration.ofSeconds(1))) {
             batcher.start();
@@ -138,7 +171,18 @@ class CompletionOverloadTest {
 
     private static LeaseStore.CompletionResult result(int index) {
         Instant now = Instant.parse("2026-09-09T12:00:00Z");
-        return new LeaseStore.CompletionResult(ExecutionId.of(io.mohs.test.TestIds.value("overload-" + index)), JobKey.of("job"), "01991337-0000-7000-8000-000000000063", io.mohs.test.TestIds.value("grant-" + index),
-                1, now, now, ExecutionState.SUCCEEDED, null, null, null);
+        return new LeaseStore.CompletionResult(
+                ExecutionId.of(TestIds.value("overload-" + index)),
+                JobKey.of("job"),
+                "01991337-0000-7000-8000-000000000063",
+                TestIds.value("grant-" + index),
+                1,
+                now,
+                now,
+                ExecutionState.SUCCEEDED,
+                null,
+                null,
+                null
+        );
     }
 }

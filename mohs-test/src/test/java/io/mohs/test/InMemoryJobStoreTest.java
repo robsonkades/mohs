@@ -18,35 +18,94 @@ package io.mohs.test;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.CronSpec;
+import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.StoredJob;
+import io.mohs.engine.CatalogStore.Conflict;
+import io.mohs.engine.ExecutableCatalog;
+import io.mohs.engine.JobBinding;
+import io.mohs.engine.JobPayload;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InMemoryJobStoreTest {
+
+    @Test
+    void namedScheduleKeepsItsExecutableAndInputTogether() {
+        JobDefinition executable = definition("export");
+        JobDefinition schedule = definition("nightly-export");
+        store.upsert(executable);
+
+        var input = new JobPayload("{}", executable.inputContract());
+        var binding = new JobBinding(schedule.key(), executable.key(), input);
+        StoredJob stored = store.upsertBound(schedule, binding);
+
+        assertThat(stored.definition().executableKey()).isEqualTo(executable.key());
+        assertThat(stored.definition().inputContract()).isEqualTo(input.inputContract());
+        assertThat(store.findBinding(schedule.key())).contains(binding);
+    }
+
+    @Test
+    void cronFailureLeavesExistingDefinitionsAndBindingsIntact() {
+        JobDefinition existing = definition("existing");
+        store.upsert(existing);
+        store.pause(existing.key());
+        var previousJob = store.find(existing.key());
+        var previousBindings = store.bindings();
+
+        JobDefinition changed = definitionWithCap("existing", 2);
+        JobDefinition newJob = definition("new");
+        var impossibleSchedule = new CronSpec("0 0 0 30 2 *", ZoneOffset.UTC);
+        var invalid = JobDefinition.of(
+                "invalid",
+                impossibleSchedule,
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
+        var contracts = Map.of(
+                changed.key(), changed.inputContract(),
+                newJob.key(), newJob.inputContract(),
+                invalid.key(), invalid.inputContract()
+        );
+        var catalog = new ExecutableCatalog(contracts);
+        var definitions = List.of(changed, newJob, invalid);
+
+        assertThatThrownBy(() -> store.reconcile(catalog, definitions, Conflict.OVERRIDE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.find(existing.key())).isEqualTo(previousJob);
+        assertThat(store.find(newJob.key())).isEmpty();
+        assertThat(store.find(invalid.key())).isEmpty();
+        assertThat(store.bindings()).containsExactlyElementsOf(previousBindings);
+    }
+
     @Test
     void invalidCatalogPublicationLeavesNoPartialDefinitionsAndRetainedContractsAreImmutable() {
-        var catalog = new io.mohs.engine.ExecutableCatalog(java.util.Map.of(JobKey.of("a"), "a", JobKey.of("b"), "b"));
+        var contracts = Map.of(JobKey.of("a"), "a", JobKey.of("b"), "b");
+        var catalog = new ExecutableCatalog(contracts);
         var a = definition("a");
         var b = definition("b");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.reconcile(catalog, List.of(a),
-                io.mohs.engine.CatalogStore.Conflict.OVERRIDE)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.reconcile(catalog, List.of(a), Conflict.OVERRIDE))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(store.find(a.key())).isEmpty();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.reconcile(catalog, List.of(a, a),
-                io.mohs.engine.CatalogStore.Conflict.OVERRIDE)).isInstanceOf(IllegalArgumentException.class);
-        store.reconcile(catalog, List.of(a, b), io.mohs.engine.CatalogStore.Conflict.OVERRIDE);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.upsert(a.withInputContract("changed")))
+        assertThatThrownBy(() -> store.reconcile(catalog, List.of(a, a), Conflict.OVERRIDE))
+                .isInstanceOf(IllegalArgumentException.class);
+        store.reconcile(catalog, List.of(a, b), Conflict.OVERRIDE);
+        assertThatThrownBy(() -> store.upsert(a.withInputContract("changed")))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(store.find(a.key()).orElseThrow().definition()).isEqualTo(a);
     }
@@ -56,17 +115,36 @@ class InMemoryJobStoreTest {
     }
 
     private static JobDefinition definition(String id) {
-        return JobDefinition.of(id, new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withRunner("io"), io.mohs.core.schedule.Misfire.IGNORE, false);
+        var options = JobOptions.defaults().withRunner("io");
+        return JobDefinition.of(id, new OnDemandSpec(), options, Misfire.IGNORE, false);
     }
 
     private static JobDefinition definitionWithCap(String id, int max) {
-        return JobDefinition.of(id, new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withMaxConcurrentExecutions(max), io.mohs.core.schedule.Misfire.IGNORE, false);
+        var options = JobOptions.defaults().withMaxConcurrentExecutions(max);
+        return JobDefinition.of(id, new OnDemandSpec(), options, Misfire.IGNORE, false);
     }
 
-    /** The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION. */
+    /**
+     * The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION.
+     */
     private static JobDefinition annotationSourcedDefinition(String id) {
-        return new JobDefinition(JobKey.of(id), null,JobKey.of(id), new OnDemandSpec(),
-                null, null, null, Misfire.IGNORE, false, 0, 0, null, null, DefinitionSource.ANNOTATION, JobKey.of(id).value());
+        return new JobDefinition(
+                JobKey.of(id),
+                null,
+                JobKey.of(id),
+                new OnDemandSpec(),
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                0,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of(id).value()
+        );
     }
 
     private final InMemoryJobStore store = new InMemoryJobStore();
@@ -92,7 +170,13 @@ class InMemoryJobStoreTest {
     void upsertArmsPreservesAndRecomputesTheTrigger() {
         MutableClock clock = MutableClock.startingAt(Instant.parse("2026-08-15T12:00:00Z"));
         InMemoryJobStore clocked = new InMemoryJobStore(clock);
-        JobDefinition every5m = JobDefinition.of("poll", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(5), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false);
+        JobDefinition every5m = JobDefinition.of(
+                "poll",
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        );
 
         clocked.upsert(every5m);
         Instant armedAt = clocked.find(JobKey.of("poll")).orElseThrow().nextFireAt();
@@ -102,7 +186,13 @@ class InMemoryJobStoreTest {
         clocked.upsert(every5m);
         assertThat(clocked.find(JobKey.of("poll")).orElseThrow().nextFireAt()).isEqualTo(armedAt);
 
-        clocked.upsert(JobDefinition.of("poll", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        clocked.upsert(JobDefinition.of(
+                "poll",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         assertThat(clocked.find(JobKey.of("poll")).orElseThrow().nextFireAt())
                 .isEqualTo(clock.instant().plus(Duration.ofMinutes(1)));
     }
@@ -114,7 +204,13 @@ class InMemoryJobStoreTest {
      */
     @Test
     void startPausedAppliesOnlyAtBirth() {
-        JobDefinition dormant = JobDefinition.of("dormant", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, true);
+        JobDefinition dormant = JobDefinition.of(
+                "dormant",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                true
+        );
         store.upsert(dormant);
         assertThat(store.find(JobKey.of("dormant")).orElseThrow().paused()).isTrue();
 
@@ -127,12 +223,42 @@ class InMemoryJobStoreTest {
     void findDueRecurringReturnsDueUnpausedJobsOldestFirstWithinTheLimit() {
         MutableClock clock = MutableClock.startingAt(Instant.parse("2026-08-15T12:00:00Z"));
         InMemoryJobStore clocked = new InMemoryJobStore(clock);
-        clocked.upsert(JobDefinition.of("due-late", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        clocked.upsert(JobDefinition.of(
+                "due-late",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         clock.advance(Duration.ofMinutes(2));
-        clocked.upsert(JobDefinition.of("due-recent", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        clocked.upsert(JobDefinition.of("not-due", new io.mohs.core.schedule.IntervalSpec(Duration.ofHours(6), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        clocked.upsert(JobDefinition.of("import-file", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        clocked.upsert(JobDefinition.of("paused", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
+        clocked.upsert(JobDefinition.of(
+                "due-recent",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        clocked.upsert(JobDefinition.of(
+                "not-due",
+                new IntervalSpec(Duration.ofHours(6), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        clocked.upsert(JobDefinition.of(
+                "import-file",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
+        clocked.upsert(JobDefinition.of(
+                "paused",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         clocked.pause(JobKey.of("paused"));
         clock.advance(Duration.ofMinutes(2));
 
@@ -152,7 +278,13 @@ class InMemoryJobStoreTest {
     void rescheduleSwapsTheScheduleAndRearmsTheTrigger() {
         MutableClock clock = MutableClock.startingAt(Instant.parse("2026-08-15T12:00:00Z"));
         InMemoryJobStore clocked = new InMemoryJobStore(clock);
-        clocked.upsert(JobDefinition.of("poll", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(5), false), io.mohs.core.definition.JobOptions.defaults().withRetries(3), io.mohs.core.schedule.Misfire.IGNORE, false));
+        clocked.upsert(JobDefinition.of(
+                "poll",
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                JobOptions.defaults().withRetries(3),
+                Misfire.IGNORE,
+                false
+        ));
         clocked.pause(JobKey.of("poll"));
 
         boolean rescheduled = clocked.reschedule(JobKey.of("poll"), new CronSpec("0 0 2 * * *", ZoneId.of("UTC")));
@@ -171,7 +303,13 @@ class InMemoryJobStoreTest {
     void upsertOnExistingKeyAppliesDefinitionalChanges() {
         store.upsert(definition("welcome-email"));
 
-        JobDefinition changed = JobDefinition.of("welcome-email", new io.mohs.core.schedule.CronSpec("0 0 2 * * *", ZoneId.of("UTC")), io.mohs.core.definition.JobOptions.defaults().withRetries(5), io.mohs.core.schedule.Misfire.IGNORE, false);
+        JobDefinition changed = JobDefinition.of(
+                "welcome-email",
+                new CronSpec("0 0 2 * * *", ZoneId.of("UTC")),
+                JobOptions.defaults().withRetries(5),
+                Misfire.IGNORE,
+                false
+        );
         store.upsert(changed);
 
         StoredJob stored = store.find(JobKey.of("welcome-email")).orElseThrow();
@@ -205,8 +343,6 @@ class InMemoryJobStoreTest {
             assertThat(keys).containsExactlyInAnyOrder(JobKey.of("a"), JobKey.of("b"));
         }
     }
-
-
 
 
     @Test

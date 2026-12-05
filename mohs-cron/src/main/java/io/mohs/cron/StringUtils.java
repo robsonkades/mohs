@@ -39,7 +39,9 @@ final class StringUtils {
     private StringUtils() {
     }
 
-    /** Splits {@code str} on any character in {@code delimiters}, trimming tokens and dropping empty ones. */
+    /**
+     * Splits {@code str} on any character in {@code delimiters}, trimming tokens and dropping empty ones.
+     */
     static String[] tokenizeToStringArray(@Nullable String str, String delimiters) {
         if (str == null) {
             return new String[0];
@@ -55,13 +57,15 @@ final class StringUtils {
         return tokens.toArray(new String[0]);
     }
 
-    /** Splits {@code str} on the literal (possibly multi-character) {@code delimiter} — no trimming. */
+    /**
+     * Splits {@code str} on the literal (possibly multi-character) {@code delimiter} — no trimming.
+     */
     static String[] delimitedListToStringArray(@Nullable String str, @Nullable String delimiter) {
         if (str == null) {
             return new String[0];
         }
         if (delimiter == null) {
-            return new String[] {str};
+            return new String[]{str};
         }
         List<String> result = new ArrayList<>();
         int pos = 0;
@@ -76,7 +80,9 @@ final class StringUtils {
         return result.toArray(new String[0]);
     }
 
-    /** Replaces every literal occurrence of {@code oldPattern} in {@code inString} with {@code newPattern}. */
+    /**
+     * Replaces every literal occurrence of {@code oldPattern} in {@code inString} with {@code newPattern}.
+     */
     static String replace(String inString, String oldPattern, String newPattern) {
         if (inString == null || inString.isEmpty() || oldPattern == null || oldPattern.isEmpty() || newPattern == null) {
             return inString;

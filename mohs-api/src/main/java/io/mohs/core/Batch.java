@@ -22,6 +22,9 @@ package io.mohs.core;
  * @param batchId the batch identity
  */
 public record Batch(String batchId) {
+    /**
+     * Validates the batch identity as a canonical UUIDv7.
+     */
     public Batch {
         GeneratedId.require(batchId, "batchId");
     }

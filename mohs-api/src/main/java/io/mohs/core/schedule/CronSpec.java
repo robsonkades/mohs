@@ -28,7 +28,7 @@ import java.util.Objects;
 public record CronSpec(String expression, ZoneId zone) implements Schedule {
 
     /**
-     * Creates a {@code CronSpec} with the supplied values.
+     * Requires a nonblank cron expression and the time zone used to evaluate it.
      *
      * @param expression the Quartz-style, seconds-first cron expression
      * @param zone       the time zone used to evaluate the schedule

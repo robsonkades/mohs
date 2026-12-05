@@ -36,7 +36,7 @@ import java.util.Objects;
 public record RateLimit(String name, int max, Duration window) {
 
     /**
-     * Creates a {@code RateLimit} with the supplied values.
+     * Requires a technical name, positive capacity and a positive window in whole microseconds.
      *
      * @param name   the stable name used by jobs to select this rate limit
      * @param max    the positive token capacity of the shared bucket

@@ -15,104 +15,83 @@
  */
 package io.mohs.store.jdbc;
 
-import io.mohs.engine.SubmissionStore;
-
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
-import java.util.stream.IntStream;
-
-import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.job.JobKey;
-import io.mohs.engine.Shards;
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The claim's portable form against a real MySQL (Tier 2) — the complete semantics live in {@code JdbcWorkQueueTest} (H2, same form). */
+/**
+ * The claim's portable form against a real MySQL (Tier 2) — the complete semantics live in {@code JdbcWorkQueueTest} (H2, same form).
+ */
 @Tag("docker")
-class JdbcWorkQueueMySqlTest {
-
-    private static final Instant NOW = Instant.parse("2026-08-22T12:00:00Z");
-
-    private JdbcTemplate rawJdbcTemplate;
-    private JdbcWorkQueue queue;
+class JdbcWorkQueueMySqlTest extends JdbcWorkQueueContract {
 
     @BeforeEach
     void setUp() {
-        DataSource dataSource = MySqlTestSupport.freshSchema();
-        rawJdbcTemplate = new JdbcTemplate(dataSource);
-        io.mohs.store.jdbc.TestSessions.seed(dataSource, new MySqlJdbcDelegate(), "01991337-0000-7000-8000-00000000006d", io.mohs.core.EngineState.RUNNING, java.time.Duration.ofMinutes(5));
-        queue = new JdbcWorkQueue(dataSource, new MySqlJdbcDelegate());
-    }
-
-    private WorkQueue.ReadyEntry entry(String id, String jobKey, int priority, int attempt, Instant visibleAt) {
-        new JdbcJobStore(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), Clock.fixed(NOW, ZoneOffset.UTC),
-                new MySqlJdbcDelegate()).upsert(io.mohs.core.definition.JobDefinition.of(jobKey, new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        TestWork.history(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new MySqlJdbcDelegate(), List.of(new io.mohs.engine.SubmissionStore.NewExecution(ExecutionId.of(id), JobKey.of(jobKey),
-                        0, priority, visibleAt, NOW, "test", null, null, io.mohs.test.InputFixtures.encode(JobKey.of(jobKey), "payload"), io.mohs.engine.SubmissionStore.Origin.MANUAL, null)));
-        return new WorkQueue.ReadyEntry(ExecutionId.of(id), JobKey.of(jobKey), 0, priority, attempt, visibleAt);
-    }
-
-    /**
-     * The idle gate's probe ({@code hasVisibleWork}) crosses the driver with the node's LIST of shards —
-     * 64 parameters on a single node. Collection binding belongs to the driver, not the delegate, so each
-     * one pays for its own test; the rest of the scenario proves the predicate: another node's shard does
-     * not count, and an entry that is still invisible does not count.
-     */
-    @Test
-    void hasVisibleWorkSeesOnlyVisibleEntriesInTheOwnedShards() {
-        List<Integer> owned = IntStream.range(0, Shards.SHARD_COUNT).filter(shard -> shard % 2 == 0).boxed().toList();
-        assertThat(queue.hasVisibleWork(owned, NOW)).isFalse();
-
-        TestWork.ready(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new MySqlJdbcDelegate(), List.of(shardedEntry("01991337-0000-7000-8000-000000000023", 7, NOW.minusSeconds(1))));
-        assertThat(queue.hasVisibleWork(owned, NOW)).as("another node's shard").isFalse();
-
-        TestWork.ready(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new MySqlJdbcDelegate(), List.of(shardedEntry("01991337-0000-7000-8000-000000000031", 8, NOW.plusSeconds(60))));
-        assertThat(queue.hasVisibleWork(owned, NOW)).as("not visible yet").isFalse();
-
-        TestWork.ready(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new MySqlJdbcDelegate(), List.of(shardedEntry("01991337-0000-7000-8000-000000000029", 8, NOW.minusSeconds(1))));
-        assertThat(queue.hasVisibleWork(owned, NOW)).isTrue();
-    }
-
-    private WorkQueue.ReadyEntry shardedEntry(String id, int shard, Instant visibleAt) {
-        return new WorkQueue.ReadyEntry(ExecutionId.of(id), JobKey.of("job-a"), shard, 20, 1, visibleAt);
+        setUpQueue(
+                MySqlTestSupport.freshSchema(),
+                new MySqlJdbcDelegate(),
+                "01991337-0000-7000-8000-00000000006d"
+        );
     }
 
     @Test
     void claimMovesQueueEntriesIntoLeasesInOrder() {
-        TestWork.ready(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new MySqlJdbcDelegate(), List.of(
+        ready(
                 entry("01991337-0000-7000-8000-00000000003c", "job-a", 20, 1, NOW.minusSeconds(20)),
                 entry("01991337-0000-7000-8000-000000000033", "job-a", 10, 2, NOW.minusSeconds(10)),
-                entry("01991337-0000-7000-8000-000000000030", "job-a", 10, 1, NOW.plusSeconds(60))));
+                entry("01991337-0000-7000-8000-000000000030", "job-a", 10, 1, NOW.plusSeconds(60))
+        );
 
-        List<WorkQueue.ClaimedWork> claimed = queue.claim(0, "01991337-0000-7000-8000-00000000006d", 10, List.of(), NOW);
+        List<WorkQueue.ClaimedWork> claimed = queue.claim(
+                0,
+                "01991337-0000-7000-8000-00000000006d",
+                10,
+                List.of(),
+                NOW
+        );
 
         assertThat(claimed).extracting(w -> w.executionId().value())
                 .containsExactly("01991337-0000-7000-8000-000000000033", "01991337-0000-7000-8000-00000000003c");
-        assertThat(rawJdbcTemplate.queryForList("SELECT execution_id FROM mohs_work WHERE work_state = 'READY'", String.class))
+        assertThat(rawJdbcTemplate.queryForList(
+                "SELECT execution_id FROM mohs_work WHERE work_state = 'READY'",
+                String.class
+        ))
                 .containsExactly("01991337-0000-7000-8000-000000000030");
         assertThat(rawJdbcTemplate.queryForObject(
-                "SELECT attempt FROM mohs_work WHERE work_state = 'LEASED' AND  execution_id = '01991337-0000-7000-8000-000000000033'", Integer.class)).isEqualTo(2);
+                "SELECT attempt FROM mohs_work WHERE work_state = 'LEASED' AND  execution_id = '01991337-0000-7000-8000-000000000033'",
+                Integer.class
+        )).isEqualTo(2);
     }
 
     @Test
     void requeueFenceHoldsOnMySqlToo() {
-        TestWork.ready(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new MySqlJdbcDelegate(), List.of(entry("01991337-0000-7000-8000-00000000001c", "job-a", 20, 1, NOW.minusSeconds(1))));
+        ready(entry("01991337-0000-7000-8000-00000000001c", "job-a", 20, 1, NOW.minusSeconds(1)));
         queue.claim(0, "01991337-0000-7000-8000-00000000006d", 10, List.of(), NOW);
 
         assertThat(queue.requeue(List.of(new WorkQueue.Requeue(
-                ExecutionId.of("01991337-0000-7000-8000-00000000001c"), "01991337-0000-7000-8000-00000000006d", "01991337-0000-7000-8000-000000000085", 1, NOW)))).isZero();
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                "01991337-0000-7000-8000-00000000006d",
+                "01991337-0000-7000-8000-000000000085",
+                1,
+                NOW
+        )))).isZero();
         assertThat(queue.requeue(List.of(new WorkQueue.Requeue(
-                ExecutionId.of("01991337-0000-7000-8000-00000000001c"), "01991337-0000-7000-8000-00000000006d", rawJdbcTemplate.queryForObject("SELECT claim_token FROM mohs_work WHERE work_state = 'LEASED' AND  execution_id = ?", String.class, ExecutionId.of("01991337-0000-7000-8000-00000000001c").value()), 1, NOW)))).isEqualTo(1);
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                "01991337-0000-7000-8000-00000000006d",
+                rawJdbcTemplate.queryForObject(
+                        "SELECT claim_token FROM mohs_work WHERE work_state = 'LEASED' AND  execution_id = ?",
+                        String.class,
+                        ExecutionId.of("01991337-0000-7000-8000-00000000001c").value()
+                ),
+                1,
+                NOW
+        )))).isEqualTo(1);
     }
 }

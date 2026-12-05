@@ -17,18 +17,23 @@ package io.mohs.store.jdbc;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreatorFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
@@ -40,10 +45,13 @@ import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.JobBinding;
 import io.mohs.engine.JobDefinitions;
+import io.mohs.test.InputFixtures;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Actual plans and bounded JDBC timings on an isolated populated database; explicitly opt-in. */
+/**
+ * Actual plans and bounded JDBC timings on an isolated populated database; explicitly opt-in.
+ */
 class BindingQueryPlanScenario {
     @Test
     void captureInstalledBindingPlans() throws Exception {
@@ -61,27 +69,46 @@ class BindingQueryPlanScenario {
             var history = new JdbcHistoryStore(pool, delegate);
             for (String key : List.of("perf-action", "perf-sparse", "perf-empty")) {
                 var job = JobKey.of(key);
-                store.upsertBound(JobDefinitions.definition(job, JobOptions.defaults(), new OnDemandSpec(), Misfire.IGNORE, false),
-                        new JobBinding(job, job, null));
+                store.upsertBound(
+                        JobDefinitions.definition(
+                                job,
+                                JobOptions.defaults(),
+                                new OnDemandSpec(),
+                                Misfire.IGNORE,
+                                false
+                        ),
+                        new JobBinding(job, job, null)
+                );
             }
-            var input = io.mohs.test.InputFixtures.encode(JobKey.of("perf-action"), new ProgrammaticApiPerformanceScenario.Input("seed", 0, "x".repeat(1024)));
+            var input = InputFixtures.encode(
+                    JobKey.of("perf-action"),
+                    new ProgrammaticApiPerformanceScenario.Input("seed", 0, "x".repeat(1024))
+            );
             var template = JobKey.of("perf-template");
-            store.upsertBound(JobDefinitions.definition(template, JobOptions.defaults(),
-                    new IntervalSpec(Duration.ofDays(1), false), Misfire.IGNORE, false),
-                    new JobBinding(template, JobKey.of("perf-action"), input));
+            store.upsertBound(
+                    JobDefinitions.definition(
+                            template, JobOptions.defaults(),
+                            new IntervalSpec(Duration.ofDays(1), false), Misfire.IGNORE, false
+                    ),
+                    new JobBinding(template, JobKey.of("perf-action"), input)
+            );
             ProgrammaticApiPerformanceScenario.seedFromTemplate(pool, ProgrammaticApiPerformanceScenario.POPULATION);
             var jdbc = new JdbcTemplate(pool);
             String bindingTable = "mohs_job_definitions";
             for (int i = 0; i < 10; i++) {
-                jdbc.update("UPDATE " + bindingTable + " SET executable_key = ? WHERE job_key = ?",
-                        "perf-sparse", ProgrammaticApiPerformanceScenario.scheduleKey(i));
+                jdbc.update(
+                        "UPDATE " + bindingTable + " SET executable_key = ? WHERE job_key = ?",
+                        "perf-sparse", ProgrammaticApiPerformanceScenario.scheduleKey(i)
+                );
             }
             analyze(jdbc, backend);
             Files.writeString(output.resolve("indexes.txt"), indexes(jdbc, backend));
             Files.writeString(output.resolve("storage.txt"), sizes(jdbc, backend));
             try (Connection connection = pool.getConnection()) {
-                Files.writeString(output.resolve("environment.txt"), connection.getMetaData().getDatabaseProductVersion()
-                        + "\n" + connection.getMetaData().getDriverName() + " " + connection.getMetaData().getDriverVersion());
+                Files.writeString(
+                        output.resolve("environment.txt"), connection.getMetaData().getDatabaseProductVersion()
+                                + "\n" + connection.getMetaData().getDriverName() + " " + connection.getMetaData().getDriverVersion()
+                );
             }
             var named = new NamedParameterJdbcTemplate(pool);
             for (String key : List.of("perf-empty", "perf-action", "perf-sparse")) {
@@ -102,9 +129,13 @@ class BindingQueryPlanScenario {
             timeQuery(named, output, "definition", delegate.findJobByKey(), params);
             timeQuery(named, output, "due", delegate.findDueRecurringJobs(), params);
             // Materialize keys first: MySQL rejects selecting the target table in an UPDATE subquery.
-            var retiredKeys = jdbc.queryForList("SELECT job_key FROM " + bindingTable
-                    + " WHERE executable_key = ? AND job_key <> ?", String.class, "perf-sparse", "perf-sparse");
-            for (String key : retiredKeys) jdbc.update("UPDATE mohs_job_definitions SET retired = ? WHERE job_key = ?", true, key);
+            var retiredKeys = jdbc.queryForList(
+                    "SELECT job_key FROM " + bindingTable
+                            + " WHERE executable_key = ? AND job_key <> ?", String.class, "perf-sparse", "perf-sparse"
+            );
+            for (String key : retiredKeys) {
+                jdbc.update("UPDATE mohs_job_definitions SET retired = ? WHERE job_key = ?", true, key);
+            }
             analyze(jdbc, backend);
             var retired = new MapSqlParameterSource("jobKey", "perf-sparse").addValue("retired", false);
             assertThat(store.hasActiveDependents(JobKey.of("perf-sparse"))).isFalse();
@@ -129,7 +160,10 @@ class BindingQueryPlanScenario {
             String prefix = backend == ScenarioBackend.POSTGRES
                     ? "EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) " : "EXPLAIN ANALYZE ";
             var lines = new NamedParameterJdbcTemplate(pool).query(prefix + query, params, (rs, _) -> rs.getString(1));
-            Files.writeString(output.resolve(name + (backend == ScenarioBackend.POSTGRES ? ".json" : ".txt")), String.join("\n", lines));
+            Files.writeString(
+                    output.resolve(name + (backend == ScenarioBackend.POSTGRES ? ".json" : ".txt")),
+                    String.join("\n", lines)
+            );
         } else {
             // Keep settings and prepared query on the same connection; consume both data and actual-plan results.
             try (Connection connection = pool.getConnection(); Statement settings = connection.createStatement()) {
@@ -139,13 +173,14 @@ class BindingQueryPlanScenario {
                 String sql = NamedParameterUtils.substituteNamedParameters(parsed, params);
                 Object[] values = NamedParameterUtils.buildValueArray(parsed, params, null);
                 StringBuilder plans = new StringBuilder(), messages = new StringBuilder();
-                try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                    for (int i = 0; i < values.length; i++) {
-                        // NamedParameterUtils preserves explicitly declared types as SqlParameterValue.
-                        // Use the same binder as JDBC templates, including BIGINT limits and timestamps.
-                        org.springframework.jdbc.core.StatementCreatorUtils.setParameterValue(statement, i + 1,
-                                org.springframework.jdbc.core.SqlTypeValue.TYPE_UNKNOWN, values[i]);
-                    }
+                // Use the template's binder, which expands collection parameters into individual
+                // placeholders and preserves explicitly declared scalar types (limits/timestamps).
+                var factory = new PreparedStatementCreatorFactory(
+                        sql,
+                        NamedParameterUtils.buildSqlParameterList(parsed, params)
+                );
+                try (PreparedStatement statement = factory.newPreparedStatementCreator(values).createPreparedStatement(
+                        connection)) {
                     boolean result = statement.execute();
                     while (true) {
                         if (result) {
@@ -154,11 +189,15 @@ class BindingQueryPlanScenario {
                                 while (rows.next()) {
                                     if (plan) {
                                         String value = rows.getString(1);
-                                        if (value != null && value.contains("<ShowPlanXML")) plans.append(value).append("\n");
+                                        if (value != null && value.contains("<ShowPlanXML")) {
+                                            plans.append(value).append("\n");
+                                        }
                                     }
                                 }
                             }
-                        } else if (statement.getUpdateCount() == -1) break;
+                        } else if (statement.getUpdateCount() == -1) {
+                            break;
+                        }
                         result = statement.getMoreResults();
                     }
                     for (var warning = statement.getWarnings(); warning != null; warning = warning.getNextWarning()) {
@@ -181,32 +220,54 @@ class BindingQueryPlanScenario {
         long characters = 0, rowsRead = 0;
         for (int i = -10; i < times.length; i++) {
             long start = System.nanoTime();
-            var rows = jdbc.queryForList(query, params); // Same full materialization as the original application operation.
+            var rows = jdbc.queryForList(
+                    query,
+                    params
+            ); // Same full materialization as the original application operation.
             long chars = 0;
-            for (Map<String, Object> row : rows) for (Object value : row.values()) if (value instanceof String s) chars += s.length();
-            if (i >= 0) { times[i] = System.nanoTime() - start; characters += chars; rowsRead += rows.size(); }
+            for (Map<String, Object> row : rows) {
+                for (Object value : row.values()) {
+                    if (value instanceof String s) {
+                        chars += s.length();
+                    }
+                }
+            }
+            if (i >= 0) {
+                times[i] = System.nanoTime() - start;
+                characters += chars;
+                rowsRead += rows.size();
+            }
         }
-        java.util.Arrays.sort(times);
-        Files.writeString(output.resolve("query-times.csv"), String.format(java.util.Locale.ROOT,
-                "%s,%d,%.3f,%.3f,%.3f,%.1f,%.1f%n", name, times.length,
-                ProgrammaticApiPerformanceScenario.quantile(times, .5) / 1e6,
-                ProgrammaticApiPerformanceScenario.quantile(times, .95) / 1e6,
-                ProgrammaticApiPerformanceScenario.quantile(times, .99) / 1e6,
-                rowsRead / (double) times.length, characters / (double) times.length),
-                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        Arrays.sort(times);
+        Files.writeString(
+                output.resolve("query-times.csv"), String.format(
+                        Locale.ROOT,
+                        "%s,%d,%.3f,%.3f,%.3f,%.1f,%.1f%n", name, times.length,
+                        ProgrammaticApiPerformanceScenario.quantile(times, .5) / 1e6,
+                        ProgrammaticApiPerformanceScenario.quantile(times, .95) / 1e6,
+                        ProgrammaticApiPerformanceScenario.quantile(times, .99) / 1e6,
+                        rowsRead / (double) times.length, characters / (double) times.length
+                ),
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND
+        );
     }
 
     static String indexes(JdbcTemplate jdbc, ScenarioBackend backend) {
         String table = "mohs_job_definitions";
         return switch (backend) {
-            case POSTGRES -> jdbc.queryForList("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = ?", table).toString();
+            case POSTGRES -> jdbc.queryForList(
+                    "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = ?",
+                    table
+            ).toString();
             case MYSQL -> jdbc.queryForList("SHOW INDEX FROM " + table).toString();
-            case SQLSERVER -> jdbc.queryForList("""
-                    SELECT i.name, c.name AS column_name, ic.key_ordinal
-                    FROM sys.indexes i JOIN sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id
-                    JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                    WHERE i.object_id = OBJECT_ID(?) ORDER BY i.name, ic.key_ordinal
-                    """, table).toString();
+            case SQLSERVER -> jdbc.queryForList(
+                    """
+                            SELECT i.name, c.name AS column_name, ic.key_ordinal
+                            FROM sys.indexes i JOIN sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id
+                            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                            WHERE i.object_id = OBJECT_ID(?) ORDER BY i.name, ic.key_ordinal
+                            """, table
+            ).toString();
         };
     }
 

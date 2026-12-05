@@ -30,7 +30,7 @@ export const TIME_WINDOW_LABEL: Record<TimeWindow, string> = {
   "1h": "1h",
   "6h": "6h",
   "24h": "24h",
-  "7d": "7d",
-  "30d": "30d",
-  all: "All",
+  "7d": "7 dias",
+  "30d": "30 dias",
+  all: "Todo o histórico",
 };

@@ -22,11 +22,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.engine.EngineSettings;
 
 /**
@@ -66,10 +64,12 @@ class ColdStartScenario {
             for (int i = 0; i < NODES; i++) {
                 cluster.addNode(settings(), List.of());
             }
-            cluster.registerEverywhere("cold", (_, _) -> {
-                invocations.incrementAndGet();
-                Thread.sleep(HANDLER_WORK);
-            });
+            cluster.registerEverywhere(
+                    "cold", (_, _) -> {
+                        invocations.incrementAndGet();
+                        Thread.sleep(HANDLER_WORK);
+                    }
+            );
 
             cluster.seedReady("cold", SEED, 20);
             cluster.startAll();
@@ -93,20 +93,33 @@ class ColdStartScenario {
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25),Duration.ofMillis(200),64,32,3,Duration.ofSeconds(15),null,Duration.ofSeconds(60),Duration.ZERO,Duration.ZERO);
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                64,
+                32,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(boolean settled, int invocations, int succeeded, int failed,
             Map<String, Integer> failureKinds) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === Cold start — %d nodes starting together on a %d backlog ===
-                queue settled        : %s
-                handler invocations  : %d
-                terminal SUCCEEDED   : %d
-                terminal FAILED      : %d
-                failure kinds        : %s
-                """, NODES, SEED, settled ? "yes" : "NO — still draining at the timeout", invocations,
-                succeeded, failed, failureKinds);
+                        === Cold start — %d nodes starting together on a %d backlog ===
+                        queue settled        : %s
+                        handler invocations  : %d
+                        terminal SUCCEEDED   : %d
+                        terminal FAILED      : %d
+                        failure kinds        : %s
+                        """, NODES, SEED, settled ? "yes" : "NO — still draining at the timeout", invocations,
+                succeeded, failed, failureKinds
+        );
     }
 }

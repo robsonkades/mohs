@@ -243,3 +243,21 @@ Annotations and `JobRegistration` declarations produce one immutable local catal
 Startup registration preserves retired definitions. `mohs.remove(key)` cancels their queued work and prevents future acceptance and firing; acquired handlers can finish. Retire active named recurrences before their executable. To restore a retained definition deliberately, call `mohs.reactivate(key)` with the installed/local catalog. This preserves pause, advances the revision and computes a new trigger; cancelled old occurrences stay cancelled.
 
 The first release has one direct typed API and one canonical installer per database. No staged scheduling chain, metadata-only definition facade, typeless registration, deprecated adapter or pre-release migration chain is shipped. Fresh databases use the [canonical installation](../06-data/migrations.md).
+
+
+## Business metadata
+
+Use `JobOptions.defaults().withDescription("Reconciles bank settlements").withOwner("Finance operations")`
+when declaring a registration or overriding a named recurrence's options. These optional fields are persisted
+and returned by the jobs API. The default recurrence inherits the executable's options, including metadata.
+Fluent policy changes preserve both fields. Pass null to `withDescription` or `withOwner` to clear the field.
+
+The same attributes are available on `@MohsJob`, `@OnDemandJob` and `@RecurringJob`; an empty annotation
+attribute means unspecified. Non-null programmatic values must be nonblank; description accepts at most
+2000 UTF-16 code units and owner 255. Owner is a human-facing responsibility label, independent of node
+identity, authorization and scheduling. Editing either value preserves an existing job's pause state,
+next fire time and schedule revision when the schedule itself is unchanged.
+
+Existing constructor signatures remain available with null metadata. A database from the preceding
+pre-release revision needs the explicit [schema expansion](../06-data/job-metadata-expansion.md)
+before running code that reads these columns.

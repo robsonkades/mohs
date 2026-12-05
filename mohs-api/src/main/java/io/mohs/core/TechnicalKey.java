@@ -8,11 +8,22 @@ import java.util.regex.Pattern;
  */
 public final class TechnicalKey {
 
+    /**
+     * Maximum length of a technical key in ASCII characters.
+     */
     public static final int MAX_LENGTH = 255;
     private static final Pattern ALLOWED = Pattern.compile("[A-Za-z0-9._:/-]+");
 
-    private TechnicalKey() {}
+    private TechnicalKey() {
+    }
 
+    /**
+     * Validates a persisted key without changing its case or removing whitespace.
+     *
+     * @param value candidate technical identifier
+     * @param field field name used in validation errors
+     * @return the validated key, unchanged
+     */
     public static String require(String value, String field) {
         Objects.requireNonNull(value, field);
         if (value.isEmpty() || value.length() > MAX_LENGTH || !ALLOWED.matcher(value).matches()) {

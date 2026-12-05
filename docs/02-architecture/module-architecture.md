@@ -106,7 +106,7 @@ flowchart TB
 | --- | --- |
 | **Purpose** | The operational dashboard. |
 | **Contents** | **No Java source at all.** A jar carrying only the built React/TypeScript bundle at `classpath:/mohs-ui-webapp`. |
-| **Build** | `frontend-maven-plugin` installs Node v22.12.0, runs `npm ci` and `npm run build`; `maven-resources-plugin` copies `frontend/dist` into `target/classes/mohs-ui-webapp`. |
+| **Build** | `frontend-maven-plugin` installs Node v22.23.5 under a version-specific `target/frontend/` directory, runs `npm ci`, `npm test` and `npm run build`; `maven-resources-plugin` copies `frontend/dist` into `target/classes/mohs-ui-webapp`. |
 | **Escape hatch** | `-Dskip.frontend=true` skips Node entirely. **A published jar must never be built with it** — `mohs-ui` would ship empty. |
 | **Served by** | `MohsUiAutoConfiguration` in the starter, gated by `@ConditionalOnResource` on `index.html` rather than by a marker class — which is why the starter does not depend on this module. |
 | **Caching** | `assets/**` (content-hashed by Vite) is `Cache-Control: max-age=31536000, immutable` — deliberately without `public`, which would let a shared cache store a response the host serves behind authentication; a missing asset is a 404. `index.html`, the icons and the client routes are `no-cache`, so a deploy is picked up on the next load. |
@@ -138,7 +138,7 @@ flowchart TB
 | | |
 | --- | --- |
 | **Purpose** | A development application. **Never published.** |
-| **Contents** | `MohsApplication` (Spring Boot bootstrap) and `Demo` (three sample jobs and one `RateLimit` bean). |
+| **Contents** | `MohsApplication` bootstraps Spring Boot. `Demo` supplies three sample jobs and a rate limit. The `io.mohs.demo.examples` package adds typed jobs, schedules, retries and runners used in the operational dashboard. |
 | **Special role** | The only module that sees every other module on one classpath. It carries no tests: it is an example application, not a verification point. |
 | **Notes** | Deliberately has **no `src/main/resources/application.yaml`**: an `application.yaml` at a library jar's classpath root competes with the host's own. Local defaults are set via `SpringApplication#setDefaultProperties`, which loses to any external source. Its `@ComponentScan` excludes `io.mohs.rest` so the ordinary scan does not collide with the explicit controller beans. |
 

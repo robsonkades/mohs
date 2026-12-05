@@ -39,7 +39,7 @@ import java.util.Objects;
 public record BatchSnapshot(String batchId, String name, long total, long succeeded, long failed) {
 
     /**
-     * Creates a {@code BatchSnapshot} with the supplied values.
+     * Requires a canonical batch ID and a nonblank batch name.
      *
      * @param batchId   the identity of the batch
      * @param name      the human-readable name

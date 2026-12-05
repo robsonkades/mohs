@@ -23,14 +23,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.mohs.engine.HistoryStore;
 import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
 
@@ -61,11 +59,17 @@ class HistorySweepRearmRacePostgresTest {
         JdbcTemplate raw = new JdbcTemplate(dataSource);
         long ms = OLD.toEpochMilli();
         String id = "%08x-%04x-7fff-8fff-000000000001".formatted(ms >>> 16, ms & 0xFFFF);
-        raw.update("""
-                INSERT INTO mohs_execution (execution_id, job_key, shard, priority, state, scheduled_at, created_at,
-                    finished_at, actor, payload, input_contract)
-                VALUES (?, 'job-a', 0, 20, 'FAILED', ?, ?, ?, 'test', '{}', 'x')
-                """, id, delegate.splitTimestamp(OLD), delegate.splitTimestamp(OLD), delegate.splitTimestamp(OLD));
+        raw.update(
+                """
+                        INSERT INTO mohs_execution (execution_id, job_key, shard, priority, state, scheduled_at, created_at,
+                            finished_at, actor, payload, input_contract)
+                        VALUES (?, 'job-a', 0, 20, 'FAILED', ?, ?, ?, 'test', '{}', 'x')
+                        """,
+                id,
+                delegate.splitTimestamp(OLD),
+                delegate.splitTimestamp(OLD),
+                delegate.splitTimestamp(OLD)
+        );
 
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try (Connection rearm = dataSource.getConnection()) {

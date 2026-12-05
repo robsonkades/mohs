@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,7 +18,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.JobOptions;
 import io.mohs.core.execution.ExecutionId;
@@ -31,7 +31,9 @@ import io.mohs.test.TestIds;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Real savepoint rollback must discard only callbacks whose accepted writes were rolled back. */
+/**
+ * Real savepoint rollback must discard only callbacks whose accepted writes were rolled back.
+ */
 class JdbcSubmissionSavepointTest {
     private static final Instant NOW = Instant.parse("2026-09-19T12:00:00Z");
     private static final JobKey JOB = JobKey.of("savepoint-job");
@@ -78,8 +80,10 @@ class JdbcSubmissionSavepointTest {
     void enclosingRollbackDiscardsTheFirstCallbackAndItsWholeBatch() {
         host.executeWithoutResult(_ -> nested.executeWithoutResult(scope -> {
             String batch = TestIds.value("rolled-back-batch");
-            submissions.accept(List.of(execution("batch-a", batch), execution("batch-b", batch)),
-                    new SubmissionStore.NewBatch(batch, "nested batch"), () -> durable.add("batch"));
+            submissions.accept(
+                    List.of(execution("batch-a", batch), execution("batch-b", batch)),
+                    new SubmissionStore.NewBatch(batch, "nested batch"), () -> durable.add("batch")
+            );
             scope.setRollbackOnly();
         }));
 
@@ -139,12 +143,14 @@ class JdbcSubmissionSavepointTest {
     }
 
     private static SubmissionStore.NewExecution execution(String name, String batch) {
-        return new SubmissionStore.NewExecution(ExecutionId.of(TestIds.value(name)), JOB, 0, 20,
-                NOW, NOW, "test", batch, null, new JobPayload("{}", JOB.value()), SubmissionStore.Origin.MANUAL, null);
+        return new SubmissionStore.NewExecution(
+                ExecutionId.of(TestIds.value(name)), JOB, 0, 20,
+                NOW, NOW, "test", batch, null, new JobPayload("{}", JOB.value()), SubmissionStore.Origin.MANUAL, null
+        );
     }
 
     private void assertStored(String... names) {
-        var expected = java.util.Arrays.stream(names).map(TestIds::value).toList();
+        var expected = Arrays.stream(names).map(TestIds::value).toList();
         assertThat(jdbc.queryForList("SELECT execution_id FROM mohs_execution", String.class))
                 .containsExactlyInAnyOrderElementsOf(expected);
         assertThat(jdbc.queryForList("SELECT execution_id FROM mohs_work", String.class))

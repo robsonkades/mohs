@@ -1,6 +1,6 @@
 # Local development
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
 
 ## Prerequisites
 
@@ -9,7 +9,7 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
 | JDK | **25** | Everything. `maven.compiler.release=25` |
 | Maven | The wrapper is included (`./mvnw`) | Everything |
 | **Docker** | Any recent version | `mohs-store-jdbc`, `mohs-demo` and `mohs-benchmark` — Testcontainers starts PostgreSQL, MySQL and SQL Server |
-| Node.js | Installed **automatically** by the build (v22.12.0, pinned) | Only if you develop the dashboard by hand |
+| Node.js | Installed **automatically** by the build (v22.23.5, pinned) | Only if you develop the dashboard by hand |
 | `pwsh` | PowerShell 7+ | The benchmark and chaos scripts. **Windows PowerShell 5.1 will not do** |
 
 Nothing else. No local database is required — H2 runs embedded, and Testcontainers manages the rest.
@@ -30,14 +30,15 @@ The first build downloads Node and runs `npm ci`, so it is slow. Later builds ar
 
 ## Running the demo application
 
-`mohs-demo` is a Spring Boot application whose only purpose is development. It runs on H2 by default
-and defines three sample jobs.
+`mohs-demo` runs on embedded H2 by default. It registers the three jobs in `Demo.java` and
+the examples in `io.mohs.demo.examples`, including the typed invoice job shown in the dashboard guide.
 
 Build and install reactor dependencies once, then run the goal only in the application module:
 
 ```bash
 ./mvnw install -pl mohs-demo -am -DskipTests
-./mvnw -pl mohs-demo spring-boot:run -Dspring-boot.run.arguments="--spring.datasource.hikari.connection-timeout=3000"
+./mvnw -pl mohs-demo spring-boot:run \
+  -Dspring-boot.run.arguments="--server.address=127.0.0.1 --mohs.api.enabled=true"
 ```
 
 The install command packages the demo and dashboard; `-DskipTests` is for this local startup
@@ -50,20 +51,22 @@ The demo selects `classpath:schema-${mohs.jdbc.dialect}.sql` for initialization,
 `mohs.jdbc.dialect=postgresql` also selects the PostgreSQL installer. An explicit
 `spring.sql.init.schema-locations` or `spring.sql.init.mode=never` still overrides this default.
 
-To turn on the API and the dashboard:
-
-```bash
-./mvnw -pl mohs-demo spring-boot:run \
-  -Dspring-boot.run.arguments="--mohs.api.enabled=true --spring.datasource.hikari.connection-timeout=3000"
-```
-
-Then:
+The command above enables the API and dashboard on the loopback interface. If port 8080 is
+occupied, add `--server.port=8090` inside the run arguments and use that port in the URLs below.
 
 | URL | What |
 | --- | --- |
-| `http://localhost:8080/mohs-ui` | The dashboard |
+| `http://localhost:8080/mohs-ui/` | The dashboard |
 | `http://localhost:8080/api/mohs/v1/overview` | The polling anchor |
 | `http://localhost:8080/api/mohs/v1/jobs` | The registered jobs |
+
+After `./mvnw verify` or `package`, you can also launch the executable JAR directly. For the
+current snapshot, this starts a second, independent H2 demo on port 8090:
+
+```bash
+java -jar mohs-demo/target/mohs-demo-0.0.1-SNAPSHOT.jar \
+  --server.address=127.0.0.1 --server.port=8090 --mohs.api.enabled=true
+```
 
 ### Running against PostgreSQL locally
 

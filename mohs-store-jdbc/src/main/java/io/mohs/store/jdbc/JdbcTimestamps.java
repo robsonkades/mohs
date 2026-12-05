@@ -22,6 +22,8 @@ import java.time.ZoneOffset;
 
 import org.jspecify.annotations.Nullable;
 
+import io.mohs.core.TimePrecision;
+
 /**
  * Operational instants cross JDBC 4.2 as UTC LocalDateTime values at microsecond precision.
  * No JVM or connection time zone participates in persistence. OffsetDateTime is used only
@@ -39,7 +41,7 @@ public final class JdbcTimestamps {
      * @return the instant expressed as a UTC local timestamp
      */
     public static LocalDateTime toUtcLocalDateTime(Instant instant) {
-        return LocalDateTime.ofInstant(io.mohs.core.TimePrecision.observed(instant), ZoneOffset.UTC);
+        return LocalDateTime.ofInstant(TimePrecision.observed(instant), ZoneOffset.UTC);
     }
 
     /**
@@ -52,7 +54,9 @@ public final class JdbcTimestamps {
         return dateTime.toInstant(ZoneOffset.UTC);
     }
 
-    /** The binding of a nullable column ({@code next_fire_at} of a disarmed trigger): {@code null} crosses as SQL {@code NULL}. */
+    /**
+     * The binding of a nullable column ({@code next_fire_at} of a disarmed trigger): {@code null} crosses as SQL {@code NULL}.
+     */
     static @Nullable LocalDateTime toUtcLocalDateTimeOrNull(@Nullable Instant instant) {
         return instant == null ? null : toUtcLocalDateTime(instant);
     }

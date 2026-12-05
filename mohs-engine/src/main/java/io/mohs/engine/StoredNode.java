@@ -17,19 +17,37 @@ package io.mohs.engine;
 
 import java.time.Instant;
 import java.util.Objects;
-import io.mohs.core.EngineState;
 
-/** A durable session snapshot; lifecycle state is independent of irrevocable revocation. */
+import io.mohs.core.EngineState;
+import io.mohs.core.GeneratedId;
+
+/**
+ * A durable session snapshot; lifecycle state is independent of irrevocable revocation.
+ *
+ * @param nodeId          identifier of the owning node session
+ * @param state           lifecycle state recorded for the node
+ * @param lastHeartbeatAt time of the last recorded heartbeat
+ * @param expiresAt       database time at which the session ceases to be valid
+ * @param revoked         whether the session has been explicitly invalidated
+ */
 public record StoredNode(String nodeId, EngineState state, Instant lastHeartbeatAt,
-        Instant expiresAt, boolean revoked) {
+                         Instant expiresAt, boolean revoked) {
+    /**
+     * Validates the session identity and requires both heartbeat and expiry timestamps.
+     */
     public StoredNode {
-        io.mohs.core.GeneratedId.require(nodeId, "nodeId");
+        GeneratedId.require(nodeId, "nodeId");
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(lastHeartbeatAt, "lastHeartbeatAt");
         Objects.requireNonNull(expiresAt, "expiresAt");
     }
 
-    /** Read-side estimate; the store rechecks validity when granting or completing work. */
+    /**
+     * Read-side estimate; the store rechecks validity when granting or completing work.
+     *
+     * @param now instant at which to estimate session validity
+     * @return true if the session is unrevoked and its expiry is later than the supplied time
+     */
     public boolean validAt(Instant now) {
         return !revoked && expiresAt.isAfter(now);
     }

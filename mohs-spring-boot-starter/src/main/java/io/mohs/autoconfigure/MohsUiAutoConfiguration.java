@@ -20,9 +20,10 @@ import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
-
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -33,7 +34,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.servlet.DispatcherServlet;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -45,7 +49,6 @@ import org.springframework.web.servlet.resource.TransformedResource;
 import org.springframework.web.util.HtmlUtils;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
-
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -76,7 +79,9 @@ public class MohsUiAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(MohsUiAutoConfiguration.class);
 
-    /** Where the dashboard is mounted. It matches Vite's {@code base} and the router's basepath. */
+    /**
+     * Where the dashboard is mounted. It matches Vite's {@code base} and the router's basepath.
+     */
     static final String UI_PATH = "/mohs-ui";
 
     private static final String WEBAPP_LOCATION = "classpath:/mohs-ui-webapp/";
@@ -96,9 +101,26 @@ public class MohsUiAutoConfiguration {
      * {@link PathResourceResolver} runs, so the resolver's fallback never gets to apply to it.
      */
     @Bean
-    WebMvcConfigurer mohsUiStaticAppConfigurer(MohsProperties properties) {
+    WebMvcConfigurer mohsUiStaticAppConfigurer(MohsProperties properties) throws IOException {
         warnIfDashboardHasNoApiToRead(properties);
+        Resource hints = new ClassPathResource("/mohs-ui-webapp/executions-preload.txt");
+        String executionsPreload = hints.exists() ? hints.getContentAsString(StandardCharsets.UTF_8) : "";
         return new WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(new HandlerInterceptor() {
+                    @Override
+                    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                        if (handler instanceof ResourceHttpRequestHandler) {
+                            // Before conditional handling too: identity and 304 responses must vary.
+                            // addHeader preserves any Vary fields supplied by the host (for example Origin).
+                            response.addHeader(HttpHeaders.VARY, HttpHeaders.ACCEPT_ENCODING);
+                        }
+                        return true;
+                    }
+                }).addPathPatterns(UI_PATH + "/assets/**");
+            }
+
             @Override
             public void addViewControllers(ViewControllerRegistry registry) {
                 registry.addViewController(UI_PATH).setViewName(FORWARD_TO_INDEX_VIEW);
@@ -134,14 +156,15 @@ public class MohsUiAutoConfiguration {
                 registry.addResourceHandler(UI_PATH + "/assets/**")
                         .addResourceLocations(WEBAPP_LOCATION + "assets/")
                         .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).immutable())
-                        .resourceChain(false);
+                        .resourceChain(false)
+                        .addResolver(new PrecompressedAssetResolver());
                 registry.addResourceHandler(UI_PATH + "/**")
                         .addResourceLocations(WEBAPP_LOCATION)
                         .setCacheControl(CacheControl.noStore())
                         .setUseLastModified(false)
                         .resourceChain(false)
                         .addResolver(new SpaFallbackResourceResolver())
-                        .addTransformer(new DashboardConfigurationTransformer(properties));
+                        .addTransformer(new DashboardConfigurationTransformer(properties, executionsPreload));
             }
         };
     }
@@ -158,13 +181,17 @@ public class MohsUiAutoConfiguration {
         }
     }
 
-    /** Per-request bootstrap data: the host's context, API path and optional Spring Security CSRF token. */
+    /**
+     * Per-request bootstrap data: the host's context, API path and optional Spring Security CSRF token.
+     */
     private static final class DashboardConfigurationTransformer implements ResourceTransformer {
         private final MohsProperties properties;
+        private final String executionsPreload;
         private final JsonMapper json = JsonMapper.builder().build();
 
-        private DashboardConfigurationTransformer(MohsProperties properties) {
+        private DashboardConfigurationTransformer(MohsProperties properties, String executionsPreload) {
             this.properties = properties;
+            this.executionsPreload = executionsPreload;
         }
 
         @Override
@@ -187,6 +214,12 @@ public class MohsUiAutoConfiguration {
             String bootstrap = "<base href=\"" + HtmlUtils.htmlEscape(uiBase + "/") + "\">"
                     + "<script type=\"application/json\" id=\"mohs-config\">" + encoded + "</script>";
             String html = transformed.getContentAsString(StandardCharsets.UTF_8);
+            String executionsPath = uiBase + "/executions";
+            String requestPath = request.getRequestURI();
+            if (!executionsPreload.isEmpty()
+                    && (executionsPath.equals(requestPath) || (executionsPath + "/").equals(requestPath))) {
+                html = html.replace("</head>", executionsPreload + "</head>");
+            }
             int head = html.indexOf("<head>");
             html = head >= 0 ? html.substring(0, head + 6) + bootstrap + html.substring(head + 6)
                     : bootstrap + html;
@@ -200,13 +233,23 @@ public class MohsUiAutoConfiguration {
             }
             // Spring Security is owned by the host and remains an optional dependency. Invoking
             // its public interface also supports the deferred token wrappers installed by its filter.
-            Class<?> contract = ClassUtils.resolveClassName("org.springframework.security.web.csrf.CsrfToken",
-                    csrf.getClass().getClassLoader());
+            Class<?> contract = ClassUtils.resolveClassName(
+                    "org.springframework.security.web.csrf.CsrfToken",
+                    csrf.getClass().getClassLoader()
+            );
             if (contract.isInstance(csrf)) {
-                config.put("csrfHeaderName", ReflectionUtils.invokeMethod(
-                        java.util.Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getHeaderName")), csrf));
-                config.put("csrfToken", ReflectionUtils.invokeMethod(
-                        java.util.Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getToken")), csrf));
+                config.put(
+                        "csrfHeaderName", ReflectionUtils.invokeMethod(
+                                Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getHeaderName")),
+                                csrf
+                        )
+                );
+                config.put(
+                        "csrfToken", ReflectionUtils.invokeMethod(
+                                Objects.requireNonNull(ReflectionUtils.findMethod(contract, "getToken")),
+                                csrf
+                        )
+                );
             }
         }
     }

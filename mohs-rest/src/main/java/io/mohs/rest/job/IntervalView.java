@@ -23,13 +23,15 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 /**
  * The wire form of {@link io.mohs.core.schedule.IntervalSpec}.
  *
- * @param type the schedule variant discriminator
- * @param interval the positive interval between firings
+ * @param type        the schedule variant discriminator
+ * @param interval    the positive interval between firings
  * @param afterFinish whether the interval starts at completion rather than the scheduled firing instant
  */
 public record IntervalView(ScheduleType type, Duration interval, boolean afterFinish) implements ScheduleView {
 
-    /** See {@link CronView} — the same reason for the explicit {@code @JsonCreator} on the canonical constructor. */
+    /**
+     * See {@link CronView} — the same reason for the explicit {@code @JsonCreator} on the canonical constructor.
+     */
     @JsonCreator
     public IntervalView {
         Objects.requireNonNull(type, "type");
@@ -37,9 +39,9 @@ public record IntervalView(ScheduleType type, Duration interval, boolean afterFi
     }
 
     /**
-     * Creates a {@code IntervalView} with the supplied values.
+     * Selects the interval schedule type and retains its completion-relative flag.
      *
-     * @param interval the positive interval between firings
+     * @param interval    the positive interval between firings
      * @param afterFinish whether the interval starts at completion rather than the scheduled firing instant
      */
     public IntervalView(Duration interval, boolean afterFinish) {

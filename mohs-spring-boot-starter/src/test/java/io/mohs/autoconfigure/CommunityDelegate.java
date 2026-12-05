@@ -20,7 +20,6 @@ import java.sql.SQLException;
 import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
@@ -44,22 +43,34 @@ final class CommunityDelegate implements JdbcDelegate {
     private final JdbcDelegate delegate = new H2JdbcDelegate();
 
     @Override
-    public String lockBindingOwner() { return delegate.lockBindingOwner(); }
+    public String lockBindingOwner() {
+        return delegate.lockBindingOwner();
+    }
 
     @Override
-    public String findJobBinding() { return delegate.findJobBinding(); }
+    public String findJobBinding() {
+        return delegate.findJobBinding();
+    }
 
     @Override
-    public String findExecutableKey() { return delegate.findExecutableKey(); }
+    public String findExecutableKey() {
+        return delegate.findExecutableKey();
+    }
 
     @Override
-    public String hasActiveJobDependents() { return delegate.hasActiveJobDependents(); }
+    public String hasActiveJobDependents() {
+        return delegate.hasActiveJobDependents();
+    }
 
     @Override
-    public String findActiveJobBindings() { return delegate.findActiveJobBindings(); }
+    public String findActiveJobBindings() {
+        return delegate.findActiveJobBindings();
+    }
 
     @Override
-    public String upsertBoundJobUpdate(boolean writeNextFire) { return delegate.upsertBoundJobUpdate(writeNextFire); }
+    public String upsertBoundJobUpdate(boolean writeNextFire) {
+        return delegate.upsertBoundJobUpdate(writeNextFire);
+    }
 
     @Override
     public String nowQuery() {

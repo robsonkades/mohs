@@ -17,6 +17,7 @@ package io.mohs.store.jdbc.delegate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -27,7 +28,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-
 import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
@@ -37,6 +37,12 @@ import io.mohs.store.jdbc.JdbcTimestamps;
  * plans under representative cardinalities instead of assuming a particular seek is guaranteed.
  */
 public final class SqlServerJdbcDelegate implements JdbcDelegate {
+
+    @Override
+    public String lockAttemptStart() {
+        return "SELECT job_key, node_id, claim_token, attempt, cancel_requested FROM mohs_work WITH (UPDLOCK, ROWLOCK) WHERE execution_id = :executionId AND work_state = 'LEASED'";
+    }
+
     @Override
     public String findQueuedExecutionIdsByJob() {
         return "SELECT execution_id FROM mohs_work WITH (UPDLOCK, ROWLOCK) WHERE work_state = 'READY' AND job_key = :jobKey ORDER BY execution_id";
@@ -133,10 +139,10 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     }
 
     /**
- * One guarded READY-to-LEASED update over picked work. Selection order is restored explicitly
- * in the returned result. Session and job admission locks belong to the caller's transaction.
- * Claim eligibility and the fresh persisted grant observation use separate parameters.
- */
+     * One guarded READY-to-LEASED update over picked work. Selection order is restored explicitly
+     * in the returned result. Session and job admission locks belong to the caller's transaction.
+     * Claim eligibility and the fresh persisted grant observation use separate parameters.
+     */
     public static final String CLAIM_READY = """
             UPDATE w SET work_state = 'LEASED', visible_at = NULL,
                 node_id = :nodeId, claim_token = :claimToken, claimed_at = :grantedAt
@@ -148,7 +154,9 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
             INNER LOOP JOIN mohs_work w WITH (ROWLOCK, READPAST) ON w.execution_id = p.execution_id
             """;
 
-    /** One {@code OUTPUT} row: the claimed entry plus the sort key {@code OUTPUT} does not preserve. */
+    /**
+     * One {@code OUTPUT} row: the claimed entry plus the sort key {@code OUTPUT} does not preserve.
+     */
     private record Picked(ClaimedReady row, Instant visibleAt) {
 
         int priority() {
@@ -157,12 +165,21 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     }
 
     @Override
-    public List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate, int shard, String nodeId, String claimToken,
-            int limit, Collection<String> executionIds, Instant now, Instant grantedAt) {
+    public List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate,
+            int shard,
+            String nodeId,
+            String claimToken,
+            int limit,
+            Collection<String> executionIds,
+            Instant now,
+            Instant grantedAt) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("shard", shard).addValue("now", splitTimestamp(now))
-                .addValue("limit", (long) limit, java.sql.Types.BIGINT).addValue("ids", executionIds)
-                .addValue("nodeId", nodeId).addValue("claimToken", claimToken).addValue("grantedAt", splitTimestamp(grantedAt));
+                .addValue("limit", (long) limit, Types.BIGINT).addValue("ids", executionIds)
+                .addValue("nodeId", nodeId).addValue("claimToken", claimToken).addValue(
+                        "grantedAt",
+                        splitTimestamp(grantedAt)
+                );
         return jdbcTemplate.query(CLAIM_READY, params, this::pickedRow).stream()
                 .sorted(Comparator.comparingInt(Picked::priority).thenComparing(Picked::visibleAt)
                         .thenComparing(picked -> picked.row().executionId()))
@@ -170,10 +187,11 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     }
 
 
-
     private Picked pickedRow(ResultSet rs, int rowNum) throws SQLException {
-        return new Picked(ClaimedReady.fromReadyRow(rs, rowNum),
-                Objects.requireNonNull(readSplitTimestamp(rs, "visible_at"), "visible_at"));
+        return new Picked(
+                ClaimedReady.fromReadyRow(rs, rowNum),
+                Objects.requireNonNull(readSplitTimestamp(rs, "visible_at"), "visible_at")
+        );
     }
 
     @Override
@@ -205,11 +223,15 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     public String findExecutionPage(String whereClause) {
         return """
                 SELECT TOP (:limit) e.execution_id, e.job_key, e.state, e.scheduled_at, e.created_at, e.actor, e.priority,
-                       e.batch_id, e.idempotency_key,
+                       e.batch_id, e.idempotency_key, e.started_at, e.started_attempt,
+                       e.started_runner, e.started_node_id, e.started_context_token, e.started_claim_token, e.last_claim_token,
+                       e.finished_at, j.name AS job_name, w.claim_token AS current_claim_token,
+                       e.last_attempt_number, e.last_attempt_finished_at, e.last_attempt_outcome,
                        w.node_id AS lease_node, w.claimed_at AS lease_claimed_at,
                        CASE WHEN w.work_state = 'READY' THEN w.execution_id END AS ready_id, w.attempt AS ready_attempt, w.visible_at AS ready_visible_at
                 FROM mohs_execution e
                 LEFT JOIN mohs_work w ON w.execution_id = e.execution_id
+                LEFT JOIN mohs_job_definitions j ON j.job_key = e.job_key
                 """
                 + whereClause
                 + """
@@ -270,11 +292,12 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
     @Override
     public String findDueRecurringJobs() {
         return """
-                SELECT TOP (:limit) job_key, executable_key, input_contract, name, schedule_type, cron_expression, cron_zone,
+                SELECT TOP (:limit) job_key, executable_key, input_contract, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions,
                     retries, timeout_micros, retry_policy, source, paused, retired,
-                    next_fire_at, schedule_revision, created_at, updated_at
+                    next_fire_at, schedule_revision, created_at, updated_at,
+                    last_execution_id, last_started_attempt, last_started_at
                 FROM mohs_job_definitions
                 WHERE retired = :retired AND paused = :paused
                   AND next_fire_at IS NOT NULL AND next_fire_at <= :now

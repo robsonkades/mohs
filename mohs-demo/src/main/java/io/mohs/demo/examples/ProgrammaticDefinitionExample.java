@@ -18,6 +18,7 @@ package io.mohs.demo.examples;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
@@ -43,22 +44,34 @@ import io.mohs.core.schedule.RecurringSchedule;
  */
 @Component
 public class ProgrammaticDefinitionExample {
-    /** Shared executable signature. Tenant IDs are invocation data. */
+    /**
+     * Shared executable signature. Tenant IDs are invocation data.
+     */
     public static final JobRef<SyncInput> SYNC = JobRef.of("example-tenant-sync", SyncInput.class);
 
     /**
      * Serializable invocation data, independent of the executable registration.
+     *
      * @param tenantId the tenant whose data the application synchronizes
      */
-    public record SyncInput(String tenantId) {}
+    public record SyncInput(String tenantId) {
+    }
 
-    /** The application's executable logic; this demonstration records the requested work. */
+    /**
+     * The application's executable logic; this demonstration records the requested work.
+     */
     public static class TenantSynchronizer {
         private static final Logger log = LoggerFactory.getLogger(TenantSynchronizer.class);
-        /** Creates the example application service. */
-        public TenantSynchronizer() {}
+
+        /**
+         * Creates the example application service.
+         */
+        public TenantSynchronizer() {
+        }
+
         /**
          * Records the requested synchronization in this example.
+         *
          * @param input the independent input for this invocation
          */
         public void synchronize(SyncInput input) {
@@ -66,20 +79,30 @@ public class ProgrammaticDefinitionExample {
         }
     }
 
-    /** One-time wiring. Spring supplies the service, including any advice on its proxy. */
+    /**
+     * One-time wiring. Spring supplies the service, including any advice on its proxy.
+     */
     @Configuration(proxyBeanMethods = false)
     public static class Registration {
-        /** Creates the example's one-time configuration. */
-        public Registration() {}
+        /**
+         * Creates the example's one-time configuration.
+         */
+        public Registration() {
+        }
+
         /**
          * Supplies the application logic through Spring.
+         *
          * @return the application service used by the job
          */
         @Bean
-        TenantSynchronizer tenantSynchronizer() { return new TenantSynchronizer(); }
+        TenantSynchronizer tenantSynchronizer() {
+            return new TenantSynchronizer();
+        }
 
         /**
          * Declares one reusable executable.
+         *
          * @param synchronizer the Spring-managed application service
          * @return the reusable executable declaration; creating it submits no work
          */
@@ -94,12 +117,16 @@ public class ProgrammaticDefinitionExample {
 
     /**
      * Creates the application's submission service.
+     *
      * @param mohs the scheduling and operations facade
      */
-    public ProgrammaticDefinitionExample(Mohs mohs) { this.mohs = mohs; }
+    public ProgrammaticDefinitionExample(Mohs mohs) {
+        this.mohs = mohs;
+    }
 
     /**
      * Submits one independent synchronization for background execution.
+     *
      * @param tenantId the tenant supplied by the application
      * @return one execution receipt, eligible after commit
      */
@@ -109,8 +136,9 @@ public class ProgrammaticDefinitionExample {
 
     /**
      * Persists a synchronization to become eligible at the supplied instant.
+     *
      * @param tenantId the tenant supplied by the application
-     * @param when the earliest execution instant
+     * @param when     the earliest execution instant
      * @return one future execution receipt
      */
     public Enqueued synchronizeAt(String tenantId, Instant when) {
@@ -119,13 +147,16 @@ public class ProgrammaticDefinitionExample {
 
     /**
      * Submits priority work with an application-supplied deduplication identity.
-     * @param tenantId the tenant supplied by the application
+     *
+     * @param tenantId  the tenant supplied by the application
      * @param requestId the application's retry identity, scoped to this executable
      * @return the first accepted receipt for this request
      */
     public Enqueued synchronizeUrgently(String tenantId, String requestId) {
-        return mohs.enqueue(SYNC, new SyncInput(tenantId), SubmissionOptions.defaults()
-                .withPriority(Priority.HIGH).withIdempotencyKey(requestId));
+        return mohs.enqueue(
+                SYNC, new SyncInput(tenantId), SubmissionOptions.defaults()
+                        .withPriority(Priority.HIGH).withIdempotencyKey(requestId)
+        );
     }
 
     /**
@@ -133,19 +164,22 @@ public class ProgrammaticDefinitionExample {
      * The explicit policy limits overlap independently for each tenant's recurring schedule.
      *
      * @param tenantId the tenant used to namespace the recurrence
-     * @param cron the seconds-first recurring expression
-     * @param zone the time zone in which to evaluate the expression
+     * @param cron     the seconds-first recurring expression
+     * @param zone     the time zone in which to evaluate the expression
      * @return the recurring schedule identity and current trigger state
      */
     public RecurringSchedule defineTenantSync(String tenantId, String cron, ZoneId zone) {
-        return mohs.scheduleRecurring("tenant-" + tenantId + "-sync", SYNC, new SyncInput(tenantId),
+        return mohs.scheduleRecurring(
+                "tenant-" + tenantId + "-sync", SYNC, new SyncInput(tenantId),
                 new CronSpec(cron, zone), RecurringOptions.defaults().withMisfire(Misfire.FIRE_NOW)
                         .withJobOptions(JobOptions.defaults().withRetries(5)
-                                .withTimeout(Duration.ofMinutes(10)).withMaxConcurrentExecutions(1)));
+                                .withTimeout(Duration.ofMinutes(10)).withMaxConcurrentExecutions(1))
+        );
     }
 
     /**
      * Retires one tenant's recurring schedule and preserves its history.
+     *
      * @param tenantId the tenant whose recurrence should stop; other tenants remain scheduled
      */
     public void retireTenant(String tenantId) {

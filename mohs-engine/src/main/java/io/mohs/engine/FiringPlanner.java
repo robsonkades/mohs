@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
@@ -62,7 +61,7 @@ public final class FiringPlanner {
     /**
      * Creates a {@code FiringPlanner} with the supplied values.
      *
-     * @param calculator the schedule calculator
+     * @param calculator       the schedule calculator
      * @param misfireThreshold the lateness beyond which the misfire policy applies
      */
     public FiringPlanner(NextFireCalculator calculator, Duration misfireThreshold) {
@@ -77,13 +76,13 @@ public final class FiringPlanner {
      * Plans due occurrences and the next trigger instant.
      *
      * @param nextFireAt the observed {@code next_fire_at} — due ({@code <= now}) by the caller's
-     *        contract ({@code JobStore#findDueRecurring})
-     * @param schedule the firing schedule to evaluate
-     * @param misfire the policy for missed automatic firings
-     * @param now the current instant from the configured time source
+     *                   contract ({@code JobStore#findDueRecurring})
+     * @param schedule   the firing schedule to evaluate
+     * @param misfire    the policy for missed automatic firings
+     * @param now        the current instant from the configured time source
      * @return the occurrences to enqueue, next trigger instant and misfire indication
      * @throws IllegalArgumentException for an {@link OnDemandSpec} (never due — a caller bug) or an
-     *         unrealisable cron (one that never fires)
+     *                                  unrealisable cron (one that never fires)
      */
     public Plan plan(Schedule schedule, Misfire misfire, Instant nextFireAt, Instant now) {
         Objects.requireNonNull(schedule, "schedule");
@@ -96,7 +95,8 @@ public final class FiringPlanner {
         }
         return switch (schedule) {
             case OnDemandSpec _ -> throw new IllegalArgumentException("on-demand schedules are never due");
-            case IntervalSpec interval when interval.afterFinish() -> planAfterFinish(interval, misfire, nextFireAt, now);
+            case IntervalSpec interval when interval.afterFinish() ->
+                    planAfterFinish(interval, misfire, nextFireAt, now);
             case IntervalSpec _, CronSpec _ -> planSeries(schedule, misfire, nextFireAt, now);
         };
     }
@@ -172,17 +172,17 @@ public final class FiringPlanner {
      * occurrence was missed ({@code misfired} — the trigger for the caller's WARN).
      *
      * @param occurrences the planned firing instants in chronological order
-     * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
-     * @param misfired whether the plan includes a missed firing
+     * @param nextFireAt  the next automatic firing instant, or {@code null} when disarmed
+     * @param misfired    whether the plan includes a missed firing
      */
     public record Plan(List<Instant> occurrences, @Nullable Instant nextFireAt, boolean misfired) {
 
         /**
-         * Creates a {@code Plan} with the supplied values.
+         * Copies the planned occurrences in firing order.
          *
          * @param occurrences the planned firing instants in chronological order
-         * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
-         * @param misfired whether the plan includes a missed firing
+         * @param nextFireAt  the next automatic firing instant, or {@code null} when disarmed
+         * @param misfired    whether the plan includes a missed firing
          */
         public Plan {
             occurrences = List.copyOf(occurrences);

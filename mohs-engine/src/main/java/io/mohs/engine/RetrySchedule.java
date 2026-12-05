@@ -40,7 +40,9 @@ public final class RetrySchedule {
 
     private static final Duration BASE = Duration.ofSeconds(1);
     private static final Duration CAP = Duration.ofMinutes(10);
-    /** 2^20 x 1s already exceeds the CAP — a larger exponent would only risk overflowing the shift. */
+    /**
+     * 2^20 x 1s already exceeds the CAP — a larger exponent would only risk overflowing the shift.
+     */
     private static final int MAX_EXPONENT = 20;
 
     private RetrySchedule() {
@@ -52,8 +54,8 @@ public final class RetrySchedule {
      * {@code JobDefinition.retries}'s contract: total attempts = retries + 1).
      *
      * @param failedAttempt the one-based number of the failed attempt
-     * @param retries the allowed retry attempts beyond the first
-     * @param now the current instant from the configured time source
+     * @param retries       the allowed retry attempts beyond the first
+     * @param now           the current instant from the configured time source
      * @return the retry instant, or empty when the retry budget is exhausted
      */
     public static Optional<Instant> nextRetryAt(int failedAttempt, int retries, Instant now) {

@@ -24,7 +24,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.resource.ExecutionWindow;
 
 /**
@@ -41,7 +40,12 @@ public final class ExecutionWindowRegistry {
 
     private final Map<String, ExecutionWindow> windows;
 
-    /** Whether this node declares the named execution window. */
+    /**
+     * Whether this node declares the named execution window.
+     *
+     * @param name configured window name to look up
+     * @return true if a window with this name is registered
+     */
     public boolean contains(String name) {
         return windows.containsKey(name);
     }
@@ -70,7 +74,7 @@ public final class ExecutionWindowRegistry {
      * configuration is fixed) — with a WARN on every occurrence.
      *
      * @param windowName the named exclusion window, or {@code null} for no exclusion
-     * @param now the current instant from the configured time source
+     * @param now        the current instant from the configured time source
      * @return whether the named window excludes the instant; false for no matching window
      */
     public boolean excludes(@Nullable String windowName, Instant now) {
@@ -79,7 +83,10 @@ public final class ExecutionWindowRegistry {
         }
         ExecutionWindow window = windows.get(windowName);
         if (window == null) {
-            log.warn("job references unknown execution window '{}' — treating as excluded (fail-safe) until fixed", windowName);
+            log.warn(
+                    "job references unknown execution window '{}' — treating as excluded (fail-safe) until fixed",
+                    windowName
+            );
             return true;
         }
         return window.excludes(now);

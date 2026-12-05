@@ -4,7 +4,7 @@ For jobs created from application code, follow the setup below and then
 [Programmatic jobs](../05-api/programmatic-jobs.md): one executable bean, typed submissions and
 independent recurring schedules. The annotation examples below remain supported.
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
 
 This guide runs the demo first, then shows the minimum integration in a Spring Boot application.
 Mohs requires Java 25, a `DataSource` and a schema installed before the application starts.
@@ -14,12 +14,13 @@ Mohs requires Java 25, a `DataSource` and a schema installed before the applicat
 ```bash
 ./mvnw -pl mohs-demo -am install -DskipTests
 ./mvnw -pl mohs-demo spring-boot:run \
-  -Dspring-boot.run.arguments="--mohs.api.enabled=true --spring.datasource.hikari.connection-timeout=3000"
+  -Dspring-boot.run.arguments="--server.address=127.0.0.1 --mohs.api.enabled=true"
 ```
 
-Open `http://localhost:8080/mohs-ui`. The demo uses embedded H2 and enables the operational API and
-dashboard for local exploration. H2 is a development dialect; use PostgreSQL, MySQL 8 or SQL Server
-for production.
+Open `http://127.0.0.1:8080/mohs-ui/`. The demo uses embedded H2, registers example jobs and
+starts recording execution history. Open **Jobs** to inspect a definition or **Execuções** to see
+a recorded attempt. The [dashboard guide](../13-operations/dashboard.md) shows both screens.
+For production, choose PostgreSQL, MySQL 8 or SQL Server.
 
 ## Add Mohs to an application
 

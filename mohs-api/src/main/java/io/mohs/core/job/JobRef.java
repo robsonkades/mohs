@@ -36,7 +36,7 @@ import java.util.Objects;
 public record JobRef<T>(JobKey key, Class<T> payloadType, String inputContract) {
 
     /**
-     * Creates a {@code JobRef} with the supplied values.
+     * Validates the input contract name and retains the declared Java payload type.
      *
      * @param key           the stable identity of the job
      * @param payloadType   the runtime class of the job payload

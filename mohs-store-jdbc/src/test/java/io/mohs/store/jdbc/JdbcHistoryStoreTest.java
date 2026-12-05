@@ -15,13 +15,14 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.event.Enqueued;
 import io.mohs.engine.SubmissionStore;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -32,14 +33,13 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-
 import tools.jackson.databind.json.JsonMapper;
-
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.HistoryStore;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
+import io.mohs.test.InputFixtures;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,71 +71,145 @@ class JdbcHistoryStoreTest {
     }
 
     private SubmissionStore.NewExecution execution(String id, String jobKey, @Nullable String idempotencyKey) {
-        return new SubmissionStore.NewExecution(ExecutionId.of(id), JobKey.of(jobKey), 0, 20,
-                NOW, NOW, "test", null, idempotencyKey, io.mohs.test.InputFixtures.encode(JobKey.of(jobKey), new WelcomeEmail("a@b.c", 1)), io.mohs.engine.SubmissionStore.Origin.MANUAL, null);
+        return new SubmissionStore.NewExecution(
+                ExecutionId.of(id),
+                JobKey.of(jobKey),
+                0,
+                20,
+                NOW,
+                NOW,
+                "test",
+                null,
+                idempotencyKey,
+                InputFixtures.encode(JobKey.of(jobKey), new WelcomeEmail("a@b.c", 1)),
+                SubmissionStore.Origin.MANUAL,
+                null
+        );
     }
 
     @Test
     void recordWritesThePendingBirthRow() {
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", null)));
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", null))
+        );
 
         assertThat(rawJdbcTemplate.queryForObject(
-                "SELECT state FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001c'", String.class)).isEqualTo("PENDING");
+                "SELECT state FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001c'",
+                String.class
+        )).isEqualTo("PENDING");
         assertThat(rawJdbcTemplate.queryForObject(
-                "SELECT input_contract FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001c'", String.class))
+                "SELECT input_contract FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001c'",
+                String.class
+        ))
                 .isEqualTo("job-a");
     }
 
-    /** Idempotent Receiver (EIP): the primary-key conflict in mohs_idempotency IS the check — it propagates before any history row is born. */
+    /**
+     * Idempotent Receiver (EIP): the primary-key conflict in mohs_idempotency IS the check — it propagates before any history row is born.
+     */
     @Test
     void recordWithADuplicateIdempotencyKeyFailsBeforeWritingHistory() {
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", "key-1")));
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", "key-1"))
+        );
 
-        assertThatThrownBy(() -> TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001e", "job-a", "key-1"))))
+        assertThatThrownBy(() -> TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001e", "job-a", "key-1"))
+        ))
                 .isInstanceOf(DuplicateKeyException.class);
         assertThat(rawJdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001e'", Integer.class)).isZero();
-        assertThat(store.findReceiptByIdempotencyKey(JobKey.of("job-a"), "key-1").map(io.mohs.core.event.Enqueued::executionId))
+                "SELECT COUNT(*) FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001e'",
+                Integer.class
+        )).isZero();
+        assertThat(store.findReceiptByIdempotencyKey(
+                JobKey.of("job-a"),
+                "key-1"
+        ).map(Enqueued::executionId))
                 .contains(ExecutionId.of("01991337-0000-7000-8000-00000000001c"));
     }
 
-    /** The same key on different JOBS does not collide — the deduplication's scope is (job, key), as in the earlier era's unique index. */
+    /**
+     * The same key on different JOBS does not collide — the deduplication's scope is (job, key), as in the earlier era's unique index.
+     */
     @Test
     void idempotencyKeysAreScopedPerJob() {
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", "key-1")));
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001e", "job-b", "key-1")));
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", "key-1"))
+        );
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001e", "job-b", "key-1"))
+        );
 
-        assertThat(store.findReceiptByIdempotencyKey(JobKey.of("job-b"), "key-1").map(io.mohs.core.event.Enqueued::executionId)).contains(ExecutionId.of("01991337-0000-7000-8000-00000000001e"));
+        assertThat(store.findReceiptByIdempotencyKey(
+                JobKey.of("job-b"),
+                "key-1"
+        ).map(Enqueued::executionId)).contains(ExecutionId.of("01991337-0000-7000-8000-00000000001e"));
     }
 
     @Test
     void findByIdempotencyKeyIsEmptyForAnUnknownKey() {
-        assertThat(store.findReceiptByIdempotencyKey(JobKey.of("job-a"), "never-used").map(io.mohs.core.event.Enqueued::executionId)).isEmpty();
+        assertThat(store.findReceiptByIdempotencyKey(
+                JobKey.of("job-a"),
+                "never-used"
+        ).map(Enqueued::executionId)).isEmpty();
     }
 
-    /** Preserved on the new port: an unreadable row enters unreadable WITH its cause; its neighbours hydrate normally. */
+    /**
+     * Preserved on the new port: an unreadable row enters unreadable WITH its cause; its neighbours hydrate normally.
+     */
     @Test
     void findPayloadsIsolatesUnreadableRows() {
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-000000000041", "job-a", null)));
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, payload, input_contract)
-                VALUES ('01991337-0000-7000-8000-000000000026', 'job-a', 'PENDING', ?, ?, 'test', '{}', 'invalid contract')
-                """, JdbcTimestamps.toUtcLocalDateTime(NOW), JdbcTimestamps.toUtcLocalDateTime(NOW));
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-000000000041", "job-a", null))
+        );
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, payload, input_contract)
+                        VALUES ('01991337-0000-7000-8000-000000000026', 'job-a', 'PENDING', ?, ?, 'test', '{}', 'invalid contract')
+                        """, JdbcTimestamps.toUtcLocalDateTime(NOW), JdbcTimestamps.toUtcLocalDateTime(NOW)
+        );
 
-        HistoryStore.PayloadBatch batch = store.findPayloads(List.of(ExecutionId.of("01991337-0000-7000-8000-000000000041"), ExecutionId.of("01991337-0000-7000-8000-000000000026")));
+        HistoryStore.PayloadBatch batch = store.findPayloads(List.of(
+                ExecutionId.of("01991337-0000-7000-8000-000000000041"),
+                ExecutionId.of("01991337-0000-7000-8000-000000000026")
+        ));
 
         assertThat(batch.rows()).containsOnlyKeys(ExecutionId.of("01991337-0000-7000-8000-000000000041"));
-        assertThat(io.mohs.test.InputFixtures.decode(batch.rows().get(ExecutionId.of("01991337-0000-7000-8000-000000000041")).payload(), WelcomeEmail.class)).isEqualTo(new WelcomeEmail("a@b.c", 1));
-        assertThat(batch.rows().get(ExecutionId.of("01991337-0000-7000-8000-000000000041")).head().createdAt()).isEqualTo(NOW);
+        assertThat(InputFixtures.decode(
+                batch.rows().get(ExecutionId.of("01991337-0000-7000-8000-000000000041")).payload(),
+                WelcomeEmail.class
+        )).isEqualTo(new WelcomeEmail("a@b.c", 1));
+        assertThat(batch.rows().get(ExecutionId.of("01991337-0000-7000-8000-000000000041")).head().createdAt()).isEqualTo(
+                NOW);
         assertThat(batch.unreadable()).containsOnlyKeys(ExecutionId.of("01991337-0000-7000-8000-000000000026"));
-        assertThat(batch.unreadable().get(ExecutionId.of("01991337-0000-7000-8000-000000000026"))).hasMessageContaining("inputContract");
+        assertThat(batch.unreadable().get(ExecutionId.of("01991337-0000-7000-8000-000000000026"))).hasMessageContaining(
+                "inputContract");
     }
 
     @Test
     void detailReturnsTheLatestCompletedAttemptAndSummariesOmitIt() {
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", null)));
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", null))
+        );
         insertAttempt("01991337-0000-7000-8000-00000000001c", 3, NOW);
-        assertThat(store.find(ExecutionId.of("01991337-0000-7000-8000-00000000001c"), NOW).orElseThrow().lastAttempt()).hasValueSatisfying(attempt -> {
+        assertThat(store.find(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                NOW
+        ).orElseThrow().lastAttempt()).hasValueSatisfying(attempt -> {
             assertThat(attempt.number()).isEqualTo(3);
             assertThat(attempt.outcome()).isEqualTo(ExecutionState.SUCCEEDED);
             assertThat(attempt.finishedAt()).isEqualTo(NOW);
@@ -144,19 +218,37 @@ class JdbcHistoryStoreTest {
                 .satisfies(execution -> assertThat(execution.lastAttempt()).isEmpty());
     }
 
-    /** The pruning follows the idempotency window, not history's retention — a strict cutoff. */
+    /**
+     * The pruning follows the idempotency window, not history's retention — a strict cutoff.
+     */
     @Test
     void pruneIdempotencyRemovesOnlyExpiredKeys() {
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", "old-key")));
-        rawJdbcTemplate.update("UPDATE mohs_idempotency SET expires_at = ? WHERE idempotency_key = 'old-key'",
-                JdbcTimestamps.toUtcLocalDateTime(NOW.minusSeconds(90_000)));
-        TestSubmissions.accept(java.util.Objects.requireNonNull(rawJdbcTemplate.getDataSource()), new H2JdbcDelegate(), List.of(execution("01991337-0000-7000-8000-00000000001e", "job-a", "fresh-key")));
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001c", "job-a", "old-key"))
+        );
+        rawJdbcTemplate.update(
+                "UPDATE mohs_idempotency SET expires_at = ? WHERE idempotency_key = 'old-key'",
+                JdbcTimestamps.toUtcLocalDateTime(NOW.minusSeconds(90_000))
+        );
+        TestSubmissions.accept(
+                Objects.requireNonNull(rawJdbcTemplate.getDataSource()),
+                new H2JdbcDelegate(),
+                List.of(execution("01991337-0000-7000-8000-00000000001e", "job-a", "fresh-key"))
+        );
 
         int pruned = store.pruneExpiredIdempotency();
 
         assertThat(pruned).isEqualTo(1);
-        assertThat(store.findReceiptByIdempotencyKey(JobKey.of("job-a"), "old-key").map(io.mohs.core.event.Enqueued::executionId)).isEmpty();
-        assertThat(store.findReceiptByIdempotencyKey(JobKey.of("job-a"), "fresh-key").map(io.mohs.core.event.Enqueued::executionId)).contains(ExecutionId.of("01991337-0000-7000-8000-00000000001e"));
+        assertThat(store.findReceiptByIdempotencyKey(
+                JobKey.of("job-a"),
+                "old-key"
+        ).map(Enqueued::executionId)).isEmpty();
+        assertThat(store.findReceiptByIdempotencyKey(
+                JobKey.of("job-a"),
+                "fresh-key"
+        ).map(Enqueued::executionId)).contains(ExecutionId.of("01991337-0000-7000-8000-00000000001e"));
     }
 
     // --- the history sweep -------------------------------------------------------------------------
@@ -168,36 +260,44 @@ class JdbcHistoryStoreTest {
     private static final Instant OLD = NOW.minus(Duration.ofDays(60));
     private static final Instant RECENT = NOW.minus(Duration.ofDays(1));
 
-    /** A UUIDv7-shaped id born at {@code instant} — above the sweep's lower bound for the same millisecond, below any later one. */
+    /**
+     * A UUIDv7-shaped id born at {@code instant} — above the sweep's lower bound for the same millisecond, below any later one.
+     */
     private static String v7At(Instant instant, int sequence) {
         long ms = instant.toEpochMilli();
         return "%08x-%04x-7fff-8fff-%012x".formatted(ms >>> 16, ms & 0xFFFF, sequence);
     }
 
     private void insertExecution(String id, String state, @Nullable Instant finishedAt, @Nullable String batchId) {
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, finished_at,
-                    actor, batch_id, payload, input_contract)
-                VALUES (?, 'job-a', ?, ?, ?, ?, 'test', ?, '{}', ?)
-                """, id, state, JdbcTimestamps.toUtcLocalDateTime(NOW), JdbcTimestamps.toUtcLocalDateTime(NOW),
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, finished_at,
+                            actor, batch_id, payload, input_contract)
+                        VALUES (?, 'job-a', ?, ?, ?, ?, 'test', ?, '{}', ?)
+                        """, id, state, JdbcTimestamps.toUtcLocalDateTime(NOW), JdbcTimestamps.toUtcLocalDateTime(NOW),
                 finishedAt == null ? null : JdbcTimestamps.toUtcLocalDateTime(finishedAt), batchId,
-                WelcomeEmail.class.getName());
+                WelcomeEmail.class.getName()
+        );
     }
 
     private void insertAttempt(String executionId, int number, Instant finishedAt) {
-        assertThat(rawJdbcTemplate.update("""
-                UPDATE mohs_execution SET last_attempt_number = ?, last_attempt_node_id = '01991337-0000-7000-8000-000000000065',
-                    last_attempt_started_at = ?, last_attempt_finished_at = ?, last_attempt_outcome = 'SUCCEEDED'
-                WHERE execution_id = ?
-                """, number, JdbcTimestamps.toUtcLocalDateTime(finishedAt),
-                JdbcTimestamps.toUtcLocalDateTime(finishedAt), executionId)).isEqualTo(1);
+        assertThat(rawJdbcTemplate.update(
+                """
+                        UPDATE mohs_execution SET last_attempt_number = ?, last_attempt_node_id = '01991337-0000-7000-8000-000000000065',
+                            last_attempt_started_at = ?, last_attempt_finished_at = ?, last_attempt_outcome = 'SUCCEEDED'
+                        WHERE execution_id = ?
+                        """, number, JdbcTimestamps.toUtcLocalDateTime(finishedAt),
+                JdbcTimestamps.toUtcLocalDateTime(finishedAt), executionId
+        )).isEqualTo(1);
     }
 
     private void insertBatch(String id, Instant createdAt) {
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_batches (id, name, total, succeeded, failed, created_at)
-                VALUES (?, 'nightly', 1, 1, 0, ?)
-                """, id, JdbcTimestamps.toUtcLocalDateTime(createdAt));
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_batches (id, name, total, succeeded, failed, created_at)
+                        VALUES (?, 'nightly', 1, 1, 0, ?)
+                        """, id, JdbcTimestamps.toUtcLocalDateTime(createdAt)
+        );
     }
 
     private int countRows(String table, String id) {
@@ -250,7 +350,9 @@ class JdbcHistoryStoreTest {
         assertThat(store.pruneHistoryBefore(CUTOFF, 2).drained(2)).isTrue();
     }
 
-    /** A batch lives exactly as long as its last visible member — open batches keep a live member by construction, and closed ones stay readable while any member's history does. */
+    /**
+     * A batch lives exactly as long as its last visible member — open batches keep a live member by construction, and closed ones stay readable while any member's history does.
+     */
     @Test
     void sweepCollectsABatchOnlyWhenNoMemberRemains() {
         String goneBatch = v7At(OLD, 10);
@@ -269,20 +371,27 @@ class JdbcHistoryStoreTest {
         assertThat(countRows("mohs_batches", keptBatch)).isOne();
     }
 
-    /** The dedup window is {@code idempotency-retention}'s contract: the key row outlives its execution's history, and that is correct — reusing the key still deduplicates. */
+    /**
+     * The dedup window is {@code idempotency-retention}'s contract: the key row outlives its execution's history, and that is correct — reusing the key still deduplicates.
+     */
     @Test
     void sweepLeavesIdempotencyRowsToTheirOwnWindow() {
         String id = v7At(OLD, 20);
         insertExecution(id, "SUCCEEDED", OLD, null);
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_idempotency (job_key, idempotency_key, execution_id, created_at, scheduled_at, actor)
-                VALUES ('job-a', 'key-old', ?, ?, ?, 'test')
-                """, id, JdbcTimestamps.toUtcLocalDateTime(OLD), JdbcTimestamps.toUtcLocalDateTime(OLD));
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_idempotency (job_key, idempotency_key, execution_id, created_at, scheduled_at, actor)
+                        VALUES ('job-a', 'key-old', ?, ?, ?, 'test')
+                        """, id, JdbcTimestamps.toUtcLocalDateTime(OLD), JdbcTimestamps.toUtcLocalDateTime(OLD)
+        );
 
         store.pruneHistoryBefore(CUTOFF, 100);
 
         assertThat(countRows("mohs_execution", id)).isZero();
-        assertThat(store.findReceiptByIdempotencyKey(JobKey.of("job-a"), "key-old").map(io.mohs.core.event.Enqueued::executionId)).contains(ExecutionId.of(id));
+        assertThat(store.findReceiptByIdempotencyKey(
+                JobKey.of("job-a"),
+                "key-old"
+        ).map(Enqueued::executionId)).contains(ExecutionId.of(id));
     }
 
     /**
@@ -303,7 +412,9 @@ class JdbcHistoryStoreTest {
         assertThat(countRows("mohs_execution", atCutoff)).isOne();
     }
 
-    /** Latest attempt fields share the execution row, so cleanup cannot leave detached detail. */
+    /**
+     * Latest attempt fields share the execution row, so cleanup cannot leave detached detail.
+     */
     @Test
     void sweepDeletesLatestAttemptTogetherWithItsExecution() {
         String id = v7At(OLD, 30);

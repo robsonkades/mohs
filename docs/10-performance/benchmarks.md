@@ -9,15 +9,19 @@ JMH in the project.
 
 | Kind | Form | Runs where |
 | --- | --- | --- |
-| **Scenarios** | JUnit classes named `*Scenario` | In-JVM, against a real PostgreSQL container via Testcontainers |
-| **Scripts** | PowerShell (`pwsh`) | Against the demo application as a real process, or several |
+| **Scenarios** | JUnit classes named `*Scenario` | In the test JVM, using the database configured for the scenario |
+| **Scripts** | PowerShell (`pwsh`) | Launch demo processes or run a scenario with a fixed measurement protocol |
 
 Scenarios are **not** picked up by Surefire's default pattern, so a normal `./mvnw test` does not run
 them. Invoke them by name.
 
+From the repository root, run `node --expose-gc mohs-benchmark/scripts/http-boundary-client.test.mjs`
+to check the benchmark client's clock calibration, event-loop stalls and GC observations.
+The [browser laboratory](../../mohs-ui/frontend/tests/performance/README.md) has a separate fast collector suite.
+
 ## Scenarios
 
-All run against `ScenarioCluster` — **N engines in one JVM** against the real PostgreSQL container.
+The cluster scenarios below use `ScenarioCluster` to run **N engines in one JVM** against a PostgreSQL container.
 Each `Engine` has its own session identity, expiry and tick loop, so from the database's point of view
 they are N nodes and the **database arbitrates** claim, ownership and sharding. That is the fidelity
 correctness scenarios need, and the one the shell scripts do not give for free: here the test
@@ -28,7 +32,7 @@ event executor at the same ceiling of 16, the same shutdown order. That is not f
 about lost work drawn from a wiring nobody runs in production is not admissible as release
 evidence.*
 
-### The ten scenarios
+### Cluster scenarios
 
 | Scenario | Question it answers |
 | --- | --- |
@@ -64,6 +68,31 @@ Stated in `ScenarioCluster`'s Javadoc, and worth knowing before trusting a verdi
 ## Scripts
 
 Run with `pwsh` (PowerShell 7+), not Windows PowerShell 5.1.
+
+### Attempt admission and execution reads
+
+Run the two scenarios from the repository root. Give each scenario its own output directory because
+the runner names evidence files by label and database. This example uses H2. The `-Backends`
+parameter also accepts `postgres`, `mysql` and `sqlserver`, which start disposable containers.
+
+```powershell
+$scenarios = @('AttemptStartPerformanceScenario', 'ExecutionContextPerformanceScenario')
+foreach ($scenario in $scenarios) {
+    ./mohs-benchmark/scripts/job-metadata.ps1 `
+        -Checkout . `
+        -OutputRoot "target/performance/$scenario" `
+        -Label candidate-local `
+        -Backends h2 `
+        -Scenario $scenario
+}
+```
+
+Both scenarios start with 10,000 history rows, measure attempt admission for one hot job, then
+serialize the list and detail responses for jobs with execution history. The context scenario also
+completes 100 attempts with failure details and measures filtered execution pages and execution detail.
+In `measurements.csv`, block zero is the warm-up for each operation and caller count. Blocks one through
+three contain 200 operations each. For before-and-after comparisons, use the same database, driver,
+JVM settings and caller count. The run records these settings in `environment.txt` and `measurements.csv`.
 
 ### `chaos-recovery.ps1`
 

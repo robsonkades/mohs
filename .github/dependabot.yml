@@ -1,4 +1,4 @@
-# Weekly dependency-update PRs, grouped per ecosystem. Maven versions are mostly governed by the
+# Weekly dependency-update PRs for each ecosystem. Maven versions are mostly governed by the
 # Spring Boot BOM import in the root pom, so the Maven updates that matter here are the BOM itself
 # and the few directly-pinned plugin/library versions.
 version: 2

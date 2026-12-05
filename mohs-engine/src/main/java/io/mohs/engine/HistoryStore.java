@@ -21,9 +21,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import io.mohs.core.ActivityHistory;
+import io.mohs.core.ExecutionBrowseQuery;
+import io.mohs.core.ExecutionSlice;
 import io.mohs.core.event.Enqueued;
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
@@ -36,13 +38,15 @@ import io.mohs.core.job.JobKey;
  */
 public interface HistoryStore {
 
-    /** Maximum receipts removed by one bounded {@link #pruneExpiredIdempotency()} operation. */
+    /**
+     * Maximum receipts removed by one bounded {@link #pruneExpiredIdempotency()} operation.
+     */
     int IDEMPOTENCY_PRUNE_BATCH = 1_000;
 
     /**
      * Who won the idempotency race — the id recorded in {@code mohs_idempotency} for (job, key); empty when the key was never used (or has been pruned).
      *
-     * @param jobKey the stable identity of the job
+     * @param jobKey         the stable identity of the job
      * @param idempotencyKey the optional key used to deduplicate scheduling requests
      * @return the winning execution identity, or empty when no retained key matches
      */
@@ -64,14 +68,14 @@ public interface HistoryStore {
     /**
      * The hydrated payload plus the execution's header — what dispatch, the events and the completion need about the row.
      *
-     * @param head the execution header without its payload or attempts
+     * @param head    the execution header without its payload or attempts
      * @param payload the input passed to the job handler
      */
     record PayloadRow(ExecutionHead head, JobPayload payload) {
         /**
-         * Creates a {@code PayloadRow} with the supplied values.
+         * Requires both the execution header and the input that will be decoded for its handler.
          *
-         * @param head the execution header without its payload or attempts
+         * @param head    the execution header without its payload or attempts
          * @param payload the input passed to the job handler
          */
         public PayloadRow {
@@ -84,25 +88,25 @@ public interface HistoryStore {
      * One history row's header — everything but the payload and the attempts; {@code batchId} carries the batch.
      *
      * @param executionId the identity of the execution
-     * @param jobKey the stable identity of the job
+     * @param jobKey      the stable identity of the job
      * @param scheduledAt the intended firing instant
-     * @param createdAt the enqueue instant
-     * @param actor the identity attributed to the operation
-     * @param priority the ordering priority used when claiming work
-     * @param batchId the batch identity, or {@code null} for an independent execution
+     * @param createdAt   the enqueue instant
+     * @param actor       the identity attributed to the operation
+     * @param priority    the ordering priority used when claiming work
+     * @param batchId     the batch identity, or {@code null} for an independent execution
      */
     record ExecutionHead(ExecutionId executionId, JobKey jobKey, Instant scheduledAt, Instant createdAt, String actor,
-            int priority, @Nullable String batchId) {
+                         int priority, @Nullable String batchId) {
         /**
-         * Creates a {@code ExecutionHead} with the supplied values.
+         * Requires the scheduling and creation instants even when the execution has no batch.
          *
          * @param executionId the identity of the execution
-         * @param jobKey the stable identity of the job
+         * @param jobKey      the stable identity of the job
          * @param scheduledAt the intended firing instant
-         * @param createdAt the enqueue instant
-         * @param actor the identity attributed to the operation
-         * @param priority the ordering priority used when claiming work
-         * @param batchId the batch identity, or {@code null} for an independent execution
+         * @param createdAt   the enqueue instant
+         * @param actor       the identity attributed to the operation
+         * @param priority    the ordering priority used when claiming work
+         * @param batchId     the batch identity, or {@code null} for an independent execution
          */
         public ExecutionHead {
             Objects.requireNonNull(executionId, "executionId");
@@ -116,14 +120,14 @@ public interface HistoryStore {
     /**
      * The separation: {@code unreadable} means unreadable rows (a PERMANENT failure, with the cause for the terminal attempt), never infrastructure — infrastructure propagates as an exception from the call itself.
      *
-     * @param rows the successfully decoded execution payloads by identity
+     * @param rows       the successfully decoded execution payloads by identity
      * @param unreadable the decoding failures indexed by execution identity
      */
     record PayloadBatch(Map<ExecutionId, PayloadRow> rows, Map<ExecutionId, RuntimeException> unreadable) {
         /**
-         * Creates a {@code PayloadBatch} with the supplied values.
+         * Snapshots the decoded rows and the decoding failures by execution ID.
          *
-         * @param rows the successfully decoded execution payloads by identity
+         * @param rows       the successfully decoded execution payloads by identity
          * @param unreadable the decoding failures indexed by execution identity
          */
         public PayloadBatch {
@@ -154,7 +158,7 @@ public interface HistoryStore {
      * <p>{@code now} decides {@code ENQUEUED} versus {@code RETRY_WAITING} (the visibility rule) — from
      * the caller's injected {@code Clock}, like every "when" in the project.
      *
-     * @param id the identity of the execution
+     * @param id  the identity of the execution
      * @param now the current instant from the configured time source
      * @return the execution with its derived state and latest completed attempt, or empty when absent
      */
@@ -170,14 +174,31 @@ public interface HistoryStore {
      *
      * @param jobKey the job filter, or {@code null} for all jobs
      * @param status the execution state filter, or {@code null} for all states
-     * @param from the inclusive lower bound on scheduled time, or {@code null}
-     * @param to the exclusive upper bound on scheduled time, or {@code null}
+     * @param from   the inclusive lower bound on scheduled time, or {@code null}
+     * @param to     the exclusive upper bound on scheduled time, or {@code null}
      * @param cursor the last execution identity of the previous page, or {@code null}
-     * @param limit the maximum number of results in one batch
-     * @param now the current instant from the configured time source
+     * @param limit  the maximum number of results in one batch
+     * @param now    the current instant from the configured time source
      * @return the matching execution summaries in descending identity order
      */
-    List<Execution> findPage(@Nullable JobKey jobKey, @Nullable ExecutionState status, @Nullable Instant from, @Nullable Instant to, @Nullable ExecutionId cursor, int limit, Instant now);
+    List<Execution> findPage(@Nullable JobKey jobKey,
+            @Nullable ExecutionState status,
+            @Nullable Instant from,
+            @Nullable Instant to,
+            @Nullable ExecutionId cursor,
+            int limit,
+            Instant now);
+
+    /**
+     * Counts and page from one short database read; no transaction survives an HTTP request.
+     *
+     * @param query search filters, ordering and cursor
+     * @param now   the current instant from the configured time source
+     * @return ordered page, continuation and counts observed in the same read
+     */
+    default ExecutionSlice browse(ExecutionBrowseQuery query, Instant now) {
+        throw new UnsupportedOperationException("Execution browsing is not supported by this store");
+    }
 
     /**
      * The live work's count by state for {@code GET /overview} — a cost proportional to the live work
@@ -199,6 +220,17 @@ public interface HistoryStore {
     Map<ExecutionState, Long> countTerminalOutcomesSince(Instant since);
 
     /**
+     * Historical activity and the retention watermark from one consistent read.
+     *
+     * @param hours window length in hours, one of 1, 6 or 24
+     * @param asOf  exclusive end of the activity window
+     * @return chronological terminal counts and the retention watermark
+     */
+    default ActivityHistory activityHistory(int hours, Instant asOf) {
+        throw new UnsupportedOperationException("Historical activity is unavailable");
+    }
+
+    /**
      * Pruning of {@code mohs_idempotency} by the idempotency window — called by housekeeping, never on the hot path.
      *
      * @return the number of deleted idempotency keys
@@ -217,7 +249,7 @@ public interface HistoryStore {
      * contract, not history — see {@link #pruneExpiredIdempotency}.
      *
      * @param cutoff the exclusive retention cutoff
-     * @param limit the maximum number of results in one batch
+     * @param limit  the maximum number of results in one batch
      * @return the deleted-row count for each pruned table
      */
     PrunedHistory pruneHistoryBefore(Instant cutoff, int limit);
@@ -226,7 +258,7 @@ public interface HistoryStore {
      * What one sweep removed, per table — {@link #drained(int)} says whether every table came back under the batch, i.e. the window is clean.
      *
      * @param executions the number of execution rows removed
-     * @param batches the number of batch rows removed
+     * @param batches    the number of batch rows removed
      */
     record PrunedHistory(int executions, int batches) {
 

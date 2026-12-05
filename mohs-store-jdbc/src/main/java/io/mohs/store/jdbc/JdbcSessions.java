@@ -14,13 +14,16 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
+
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import io.mohs.core.EngineState;
 import io.mohs.engine.StoredNode;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
-/** Session arbitration inside the caller's short transaction; no handler runs while this lock is held. */
+/**
+ * Session arbitration inside the caller's short transaction; no handler runs while this lock is held.
+ */
 final class JdbcSessions {
     private final NamedParameterJdbcTemplate jdbc;
     private final JdbcDelegate dialect;
@@ -31,8 +34,10 @@ final class JdbcSessions {
     }
 
     Optional<StoredNode> lock(String nodeId) {
-        return jdbc.query(dialect.lockNode(), new MapSqlParameterSource("nodeId", nodeId),
-                (rs, _) -> read(rs)).stream().findFirst();
+        return jdbc.query(
+                dialect.lockNode(), new MapSqlParameterSource("nodeId", nodeId),
+                (rs, _) -> read(rs)
+        ).stream().findFirst();
     }
 
     Instant now() {
@@ -44,9 +49,11 @@ final class JdbcSessions {
     }
 
     static StoredNode read(ResultSet rs) throws SQLException {
-        return new StoredNode(rs.getString("node_id"), EngineState.valueOf(rs.getString("state")),
+        return new StoredNode(
+                rs.getString("node_id"), EngineState.valueOf(rs.getString("state")),
                 JdbcTimestamps.fromUtcLocalDateTime(rs.getObject("last_heartbeat_at", LocalDateTime.class)),
                 JdbcTimestamps.fromUtcLocalDateTime(rs.getObject("expires_at", LocalDateTime.class)),
-                rs.getBoolean("revoked"));
+                rs.getBoolean("revoked")
+        );
     }
 }

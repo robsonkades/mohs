@@ -27,18 +27,24 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import javax.sql.DataSource;
+
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
-/** Opt-in laboratory instrumentation. Counts JDBC execute calls, not server wire round trips. */
+/**
+ * Opt-in laboratory instrumentation. Counts JDBC execute calls, not server wire round trips.
+ */
 final class PerformanceDataSource extends DelegatingDataSource {
     private final LongAdder executions = new LongAdder();
     private final LongAdder borrows = new LongAdder();
     private final LongAdder borrowNanos = new LongAdder();
     private final ConcurrentHashMap<String, LongAdder> statements = new ConcurrentHashMap<>();
 
-    PerformanceDataSource(DataSource delegate) { super(delegate); }
+    PerformanceDataSource(DataSource delegate) {
+        super(delegate);
+    }
 
-    record Snapshot(long executions, long borrows, long borrowNanos, Map<String, Long> statements) {}
+    record Snapshot(long executions, long borrows, long borrowNanos, Map<String, Long> statements) {
+    }
 
     Snapshot snapshot() {
         var sql = new TreeMap<String, Long>();
@@ -46,7 +52,8 @@ final class PerformanceDataSource extends DelegatingDataSource {
         return new Snapshot(executions.sum(), borrows.sum(), borrowNanos.sum(), sql);
     }
 
-    @Override public Connection getConnection() throws SQLException {
+    @Override
+    public Connection getConnection() throws SQLException {
         long start = System.nanoTime();
         Connection connection = super.getConnection();
         borrowNanos.add(System.nanoTime() - start);
@@ -55,7 +62,8 @@ final class PerformanceDataSource extends DelegatingDataSource {
     }
 
     private Connection wrap(Connection connection) {
-        return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] {Connection.class},
+        return (Connection) Proxy.newProxyInstance(
+                Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
                 (proxy, method, args) -> {
                     Object result = invoke(connection, method, args);
                     if (result instanceof Statement statement && method.getName().startsWith("prepare")) {
@@ -65,13 +73,15 @@ final class PerformanceDataSource extends DelegatingDataSource {
                         return wrapStatement(statement, "<dynamic>");
                     }
                     return result;
-                });
+                }
+        );
     }
 
     private Object wrapStatement(Statement statement, String sql) {
         Class<?> api = statement instanceof PreparedStatement ? PreparedStatement.class : Statement.class;
         String normalized = sql.replaceAll("\\s+", " ").strip();
-        return Proxy.newProxyInstance(Statement.class.getClassLoader(), new Class<?>[] {api},
+        return Proxy.newProxyInstance(
+                Statement.class.getClassLoader(), new Class<?>[]{api},
                 (proxy, method, args) -> {
                     if (method.getName().startsWith("execute")) {
                         executions.increment();
@@ -80,11 +90,15 @@ final class PerformanceDataSource extends DelegatingDataSource {
                         statements.computeIfAbsent(actual, _ -> new LongAdder()).increment();
                     }
                     return invoke(statement, method, args);
-                });
+                }
+        );
     }
 
     private static Object invoke(Object target, Method method, Object[] args) throws Throwable {
-        try { return method.invoke(target, args); }
-        catch (InvocationTargetException failure) { throw failure.getCause(); }
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException failure) {
+            throw failure.getCause();
+        }
     }
 }

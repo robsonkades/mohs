@@ -68,6 +68,20 @@ public @interface MohsJob {
     String name() default "";
 
     /**
+     * Business description shown in the dashboard.
+     *
+     * @return nonblank text up to 2000 characters, or empty when unspecified
+     */
+    String description() default "";
+
+    /**
+     * Responsible person or team, independent of the worker executing the job.
+     *
+     * @return nonblank text up to 255 characters, or empty when unspecified
+     */
+    String owner() default "";
+
+    /**
      * A Quartz-style, seconds-first cron expression. Requires {@link #zone()}.
      *
      * @return the cron expression, or empty when another schedule is selected
@@ -138,6 +152,8 @@ public @interface MohsJob {
 
     /**
      * Global admitted grants per job; zero is unlimited, positive values impose the cap.
+     *
+     * @return maximum simultaneous grants for this job across the cluster, or zero for unlimited
      */
     int maxConcurrentExecutions() default 0;
 

@@ -9,7 +9,9 @@ import java.util.Map;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** One callback journal per submission store and physical host transaction, including its savepoints. */
+/**
+ * One callback journal per submission store and physical host transaction, including its savepoints.
+ */
 final class JdbcDurableCallbacks implements TransactionSynchronization {
     private final JdbcSubmissionStore owner;
     private final List<Runnable> callbacks = new ArrayList<>();

@@ -21,23 +21,35 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
+
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.mohs.core.EngineState;
+import io.mohs.core.GeneratedId;
+import io.mohs.core.TimePrecision;
+import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.NodeStore;
 import io.mohs.engine.StoredNode;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
-/** Serializes renewal and irrevocable revocation against the current database time. */
+/**
+ * Serializes renewal and irrevocable revocation against the current database time.
+ */
 public final class JdbcNodeStore implements NodeStore {
     private final NamedParameterJdbcTemplate jdbc;
     private final JdbcDelegate dialect;
     private final JdbcSessions sessions;
     private final TransactionTemplate transaction;
 
+    /**
+     * Uses the supplied database to register, renew and revoke node sessions.
+     *
+     * @param dataSource data source for the scheduler tables
+     * @param dialect    SQL dialect for the configured database
+     */
     public JdbcNodeStore(DataSource dataSource, JdbcDelegate dialect) {
         this.jdbc = JdbcSupport.tickTemplate(Objects.requireNonNull(dataSource, "dataSource"));
         this.dialect = Objects.requireNonNull(dialect, "dialect");
@@ -49,8 +61,11 @@ public final class JdbcNodeStore implements NodeStore {
     }
 
     @Override
-    public StoredNode register(String nodeId, EngineState state, Duration ttl, io.mohs.engine.ExecutableCatalog catalog) {
-        io.mohs.core.GeneratedId.require(nodeId, "nodeId");
+    public StoredNode register(String nodeId,
+            EngineState state,
+            Duration ttl,
+            ExecutableCatalog catalog) {
+        GeneratedId.require(nodeId, "nodeId");
         requireTtl(ttl);
         return Objects.requireNonNull(transaction.execute(_ -> {
             new JdbcCatalog(jdbc, dialect).join(Objects.requireNonNull(catalog, "catalog"));
@@ -70,7 +85,7 @@ public final class JdbcNodeStore implements NodeStore {
 
     @Override
     public Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl) {
-        io.mohs.core.GeneratedId.require(nodeId, "nodeId");
+        GeneratedId.require(nodeId, "nodeId");
         requireTtl(ttl);
         return Objects.requireNonNull(transaction.execute(_ -> {
             var current = sessions.lock(nodeId);
@@ -98,8 +113,10 @@ public final class JdbcNodeStore implements NodeStore {
             if (node.expiresAt().isAfter(sessions.now())) {
                 return false;
             }
-            jdbc.update("UPDATE mohs_nodes SET revoked = :revoked WHERE node_id = :nodeId",
-                    new MapSqlParameterSource("nodeId", nodeId).addValue("revoked", true));
+            jdbc.update(
+                    "UPDATE mohs_nodes SET revoked = :revoked WHERE node_id = :nodeId",
+                    new MapSqlParameterSource("nodeId", nodeId).addValue("revoked", true)
+            );
             return true;
         }));
     }
@@ -111,9 +128,14 @@ public final class JdbcNodeStore implements NodeStore {
                 return;
             }
             Instant now = sessions.now();
-            jdbc.update("UPDATE mohs_nodes SET revoked = :revoked, state = :state, expires_at = :at WHERE node_id = :nodeId",
+            jdbc.update(
+                    "UPDATE mohs_nodes SET revoked = :revoked, state = :state, expires_at = :at WHERE node_id = :nodeId",
                     new MapSqlParameterSource("nodeId", nodeId).addValue("revoked", true)
-                            .addValue("state", EngineState.STOPPED.name()).addValue("at", JdbcTimestamps.toUtcLocalDateTime(now)));
+                            .addValue("state", EngineState.STOPPED.name()).addValue(
+                                    "at",
+                                    JdbcTimestamps.toUtcLocalDateTime(now)
+                            )
+            );
         });
     }
 
@@ -124,19 +146,24 @@ public final class JdbcNodeStore implements NodeStore {
 
     @Override
     public int deleteHeartbeatsBefore(Instant cutoff) {
-        return jdbc.update(dialect.deleteHeartbeatsBefore(), new MapSqlParameterSource()
-                .addValue("cutoff", JdbcTimestamps.toUtcLocalDateTime(cutoff)).addValue("revoked", true));
+        return jdbc.update(
+                dialect.deleteHeartbeatsBefore(), new MapSqlParameterSource()
+                        .addValue("cutoff", JdbcTimestamps.toUtcLocalDateTime(cutoff)).addValue("revoked", true)
+        );
     }
 
     private static MapSqlParameterSource parameters(StoredNode node) {
         return new MapSqlParameterSource("nodeId", node.nodeId()).addValue("state", node.state().name())
                 .addValue("lastHeartbeatAt", JdbcTimestamps.toUtcLocalDateTime(node.lastHeartbeatAt()))
-                .addValue("expiresAt", JdbcTimestamps.toUtcLocalDateTime(node.expiresAt())).addValue("revoked", node.revoked());
+                .addValue("expiresAt", JdbcTimestamps.toUtcLocalDateTime(node.expiresAt())).addValue(
+                        "revoked",
+                        node.revoked()
+                );
     }
 
     private static void requireTtl(Duration ttl) {
         Objects.requireNonNull(ttl, "ttl");
-        io.mohs.core.TimePrecision.micros(ttl);
+        TimePrecision.micros(ttl);
         if (ttl.isZero() || ttl.isNegative()) {
             throw new IllegalArgumentException("session ttl must be positive");
         }

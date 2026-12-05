@@ -8,12 +8,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
 
-/** Local window policy and shared resource charging; the work store owns concurrency capacity. */
+/**
+ * Local window policy and shared resource charging; the work store owns concurrency capacity.
+ */
 final class WorkAdmission {
-    private WorkAdmission() {}
+    private WorkAdmission() {
+    }
 
     static Set<JobKey> excluded(Map<JobKey, StoredJob> definitions, ExecutionWindowRegistry windows,
             RateLimitStore limits, Instant now) {
@@ -32,8 +36,11 @@ final class WorkAdmission {
         return excluded;
     }
 
-    record Rejected(WorkQueue.ClaimedWork work, String reason) {}
-    record Decision(List<WorkQueue.ClaimedWork> admitted, List<Rejected> rejected) {}
+    record Rejected(WorkQueue.ClaimedWork work, String reason) {
+    }
+
+    record Decision(List<WorkQueue.ClaimedWork> admitted, List<Rejected> rejected) {
+    }
 
     /**
      * Checks windows before consuming tokens, then charges each shared bucket once for this batch.
@@ -48,7 +55,9 @@ final class WorkAdmission {
         for (var work : claimed) {
             var stored = definitions.get(work.jobKey());
             // The dispatcher diagnoses a missing retained definition; it is not a resource rejection.
-            if (stored == null) continue;
+            if (stored == null) {
+                continue;
+            }
             var definition = stored.definition();
             String window = definition.window();
             if (window != null && windowClosed.computeIfAbsent(window, name -> windows.excludes(name, now))) {
@@ -60,11 +69,17 @@ final class WorkAdmission {
         for (var entry : byRate.entrySet()) {
             var group = entry.getValue();
             int granted = Math.min(group.size(), limits.available(entry.getKey()));
-            if (granted > 0 && !limits.charge(entry.getKey(), granted)) granted = 0;
-            for (int i = granted; i < group.size(); i++) rejected.put(group.get(i).executionId(), "rate-limit");
+            if (granted > 0 && !limits.charge(entry.getKey(), granted)) {
+                granted = 0;
+            }
+            for (int i = granted; i < group.size(); i++) {
+                rejected.put(group.get(i).executionId(), "rate-limit");
+            }
         }
-        return new Decision(claimed.stream().filter(work -> !rejected.containsKey(work.executionId())).toList(),
+        return new Decision(
+                claimed.stream().filter(work -> !rejected.containsKey(work.executionId())).toList(),
                 claimed.stream().filter(work -> rejected.containsKey(work.executionId()))
-                        .map(work -> new Rejected(work, rejected.get(work.executionId()))).toList());
+                        .map(work -> new Rejected(work, rejected.get(work.executionId()))).toList()
+        );
     }
 }

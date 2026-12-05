@@ -55,7 +55,7 @@ import io.mohs.core.resource.RunnerMode;
 public record RunnerSnapshot(String name, RunnerMode mode, int max, int running) {
 
     /**
-     * Creates a {@code RunnerSnapshot} with the supplied values.
+     * Requires a named runner and a nonnegative occupancy reading.
      *
      * @param name    the human-readable name
      * @param mode    the runner workload mode

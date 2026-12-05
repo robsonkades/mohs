@@ -32,12 +32,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
-
 import javax.sql.DataSource;
 
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-
+import com.zaxxer.hikari.HikariDataSource;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -45,17 +45,21 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.scheduling.annotation.EnableScheduling;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.Mohs;
+import io.mohs.core.SubmissionOptions;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.definition.JobRegistration;
 import io.mohs.core.definition.MohsJob;
 import io.mohs.core.event.ExecutionEventType;
 import io.mohs.core.event.ExecutionListener;
@@ -65,8 +69,11 @@ import io.mohs.core.execution.RetryPolicy;
 import io.mohs.core.event.Started;
 import io.mohs.core.event.Succeeded;
 import io.mohs.core.job.JobKey;
+import io.mohs.core.job.JobRef;
 import io.mohs.core.resource.ExecutionWindow;
 import io.mohs.core.resource.MohsRunner;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.HandlerRegistry;
 import io.mohs.engine.JobStore;
 import io.mohs.store.jdbc.DatabaseClock;
@@ -78,6 +85,39 @@ import io.mohs.test.MutableClock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MohsAutoConfigurationTest {
+
+    @Test
+    void mapsEachBoundPropertyToItsEngineSetting() {
+        var runner = runnerWith(
+                freshH2DataSource(),
+                "mohs.lifecycle.start-mode=manual",
+                "mohs.lifecycle.startup-delay=4s",
+                "mohs.engine.poll-interval=125ms",
+                "mohs.engine.max-poll-interval=900ms",
+                "mohs.engine.batch-size=11",
+                "mohs.engine.dispatch-concurrency=13",
+                "mohs.engine.claim-rounds=3",
+                "mohs.engine.node-lease-ttl=40s",
+                "mohs.engine.watchdog-timeout=50s",
+                "mohs.engine.misfire-threshold=6s",
+                "mohs.engine.history-retention=7d"
+        );
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            var settings = MohsAutoConfiguration.engineSettings(context.getBean(MohsProperties.class));
+
+            assertThat(settings.pollInterval()).isEqualTo(Duration.ofMillis(125));
+            assertThat(settings.maxPollInterval()).isEqualTo(Duration.ofMillis(900));
+            assertThat(settings.batchSize()).isEqualTo(11);
+            assertThat(settings.dispatchConcurrency()).isEqualTo(13);
+            assertThat(settings.claimRounds()).isEqualTo(3);
+            assertThat(settings.nodeLeaseTtl()).isEqualTo(Duration.ofSeconds(40));
+            assertThat(settings.watchdogTimeout()).isEqualTo(Duration.ofSeconds(50));
+            assertThat(settings.misfireThreshold()).isEqualTo(Duration.ofSeconds(6));
+            assertThat(settings.historyRetention()).isEqualTo(Duration.ofDays(7));
+            assertThat(settings.startupDelay()).isEqualTo(Duration.ofSeconds(4));
+        });
+    }
 
     @Test
     void startupDelayAppliesToAutomaticStartAndContextCloseCancelsIt() {
@@ -166,20 +206,33 @@ class MohsAutoConfigurationTest {
 
         runnerWith(freshH2DataSource())
                 .withBean(ExecutionListener.class, () -> listener)
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("greet"), Greeting.class, JobKey.of("greet").value()),
-                        (payload, ctx) -> { }).withOptions(io.mohs.core.definition.JobOptions.defaults().withRunner("io")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("greet"),
+                                        Greeting.class,
+                                        JobKey.of("greet").value()
+                                ),
+                                (payload, ctx) -> {
+                                }
+                        ).withOptions(JobOptions.defaults().withRunner("io"))
+                )
                 .run(context -> {
 
 
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("greet", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("greet", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
                     // Wait INSIDE run(): the context runner closes the context (and the Engine,
                     // through SmartLifecycle.stop) as soon as the lambda returns — claim and
                     // dispatch happen in the background, on a future tick of the poll loop.
-                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as("execution claimed, dispatched and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as(
+                            "execution claimed, dispatched and succeeded within timeout").isTrue();
                 });
     }
 
@@ -205,7 +258,9 @@ class MohsAutoConfigurationTest {
                 assertThat(context).doesNotHaveBean(Mohs.class));
     }
 
-    /** In {@code database} mode the database is the time authority, so the engine's Clock must be the {@link DatabaseClock}, with the resync scheduler present. */
+    /**
+     * In {@code database} mode the database is the time authority, so the engine's Clock must be the {@link DatabaseClock}, with the resync scheduler present.
+     */
     @Test
     void databaseTimeModeWiresDatabaseClockAndResyncScheduler() {
         runnerWith(freshH2DataSource(), "mohs.time.mode=database").run(context -> {
@@ -322,7 +377,10 @@ class MohsAutoConfigurationTest {
     @Test
     void twoDelegatesFailTheBootRatherThanLettingTheBuiltInWinSilently() {
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(MohsAutoConfiguration.class, LateDelegateAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(
+                        MohsAutoConfiguration.class,
+                        LateDelegateAutoConfiguration.class
+                ))
                 .withBean(DataSource.class, MohsAutoConfigurationTest::freshH2DataSource)
                 .withPropertyValues("mohs.jdbc.dialect=h2", "mohs.engine.poll-interval=50ms")
                 .run(context -> {
@@ -351,8 +409,10 @@ class MohsAutoConfigurationTest {
         List<String> inspected = new ArrayList<>();
         // Every nested @Configuration, discovered rather than listed: a third one added later would
         // otherwise slip past the rule while the floor below stayed satisfied by the existing ten
-        List<Class<?>> configurations = Stream.concat(Stream.of(MohsAutoConfiguration.class),
-                Arrays.stream(MohsAutoConfiguration.class.getDeclaredClasses())).toList();
+        List<Class<?>> configurations = Stream.concat(
+                Stream.of(MohsAutoConfiguration.class),
+                Arrays.stream(MohsAutoConfiguration.class.getDeclaredClasses())
+        ).toList();
         for (Class<?> configuration : configurations) {
             for (Method beanMethod : configuration.getDeclaredMethods()) {
                 if (!beanMethod.isAnnotationPresent(Bean.class)) {
@@ -366,14 +426,18 @@ class MohsAutoConfigurationTest {
                     // Without -parameters the compiler emits arg0/arg1 and every name below passes
                     // vacuously — the convention this test defends would be gone with a green suite
                     assertThat(parameter.isNamePresent())
-                            .as("%s#%s: parameter names were not compiled in (-parameters is off), so this "
-                                    + "rule cannot see the name it exists to check",
-                                    configuration.getSimpleName(), beanMethod.getName())
+                            .as(
+                                    "%s#%s: parameter names were not compiled in (-parameters is off), so this "
+                                            + "rule cannot see the name it exists to check",
+                                    configuration.getSimpleName(), beanMethod.getName()
+                            )
                             .isTrue();
                     assertThat(parameter.getName())
-                            .as("%s#%s: a JdbcDelegate parameter named after the bean lets Spring resolve two "
-                                    + "candidates by name instead of failing the boot",
-                                    configuration.getSimpleName(), beanMethod.getName())
+                            .as(
+                                    "%s#%s: a JdbcDelegate parameter named after the bean lets Spring resolve two "
+                                            + "candidates by name instead of failing the boot",
+                                    configuration.getSimpleName(), beanMethod.getName()
+                            )
                             .isNotEqualTo("mohsJdbcDelegate");
                 }
             }
@@ -387,7 +451,9 @@ class MohsAutoConfigurationTest {
                 .hasSizeGreaterThanOrEqualTo(9);
     }
 
-    /** Ordered AFTER Mohs on purpose: that is what makes the condition miss it and both beans coexist. */
+    /**
+     * Ordered AFTER Mohs on purpose: that is what makes the condition miss it and both beans coexist.
+     */
     @AutoConfiguration(after = MohsAutoConfiguration.class)
     static class LateDelegateAutoConfiguration {
 
@@ -397,7 +463,9 @@ class MohsAutoConfigurationTest {
         }
     }
 
-    /** The default ({@code application}): the system clock and no resync bean — the conditional scheduler must not exist outside database mode. */
+    /**
+     * The default ({@code application}): the system clock and no resync bean — the conditional scheduler must not exist outside database mode.
+     */
     @Test
     void defaultTimeModeUsesSystemClockWithoutResyncScheduler() {
         runnerWith(freshH2DataSource()).run(context -> {
@@ -406,7 +474,9 @@ class MohsAutoConfigurationTest {
         });
     }
 
-    /** No manual HandlerRegistry.register or Mohs.define at all — proof that MohsJobScanner does it by itself. */
+    /**
+     * No manual HandlerRegistry.register or Mohs.define at all — proof that MohsJobScanner does it by itself.
+     */
     @Test
     void mohsJobAnnotatedBeanIsScannedAndDispatchedAutomatically() {
         CountDownLatch succeeded = new CountDownLatch(1);
@@ -421,14 +491,21 @@ class MohsAutoConfigurationTest {
                 .withUserConfiguration(GreetingJob.class)
                 .run(context -> {
                     Mohs mohs = context.getBean(Mohs.class);
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("greet-annotated", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("greet-annotated", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as("execution claimed, dispatched and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as(
+                            "execution claimed, dispatched and succeeded within timeout").isTrue();
                     assertThat(context.getBean(GreetingJob.class).received).containsExactly(new Greeting("ana"));
                 });
     }
 
-    /** AopUtils.getTargetClass/selectInvocableMethod: the annotated method must be found behind a CGLIB proxy, not only on the raw class. */
+    /**
+     * AopUtils.getTargetClass/selectInvocableMethod: the annotated method must be found behind a CGLIB proxy, not only on the raw class.
+     */
     @Test
     void mohsJobIsFoundBehindACglibProxy() {
         CountDownLatch succeeded = new CountDownLatch(1);
@@ -447,9 +524,14 @@ class MohsAutoConfigurationTest {
                 .withBean("greetingJob", GreetingJob.class, () -> proxy)
                 .run(context -> {
                     Mohs mohs = context.getBean(Mohs.class);
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("greet-annotated", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("greet-annotated", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as("execution claimed, dispatched and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as(
+                            "execution claimed, dispatched and succeeded within timeout").isTrue();
                     assertThat(target.received).containsExactly(new Greeting("ana"));
                 });
     }
@@ -466,17 +548,29 @@ class MohsAutoConfigurationTest {
 
         runnerWith(freshH2DataSource(), "mohs.runners.s3.mode=io", "mohs.runners.s3.max=4")
                 .withBean(ExecutionListener.class, () -> listener)
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("upload"), Greeting.class, JobKey.of("upload").value()),
-                        (payload, ctx) -> dispatchThreadName.set(Thread.currentThread().getName())).withOptions(io.mohs.core.definition.JobOptions.defaults().withRunner("s3")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("upload"),
+                                        Greeting.class,
+                                        JobKey.of("upload").value()
+                                ),
+                                (payload, ctx) -> dispatchThreadName.set(Thread.currentThread().getName())
+                        ).withOptions(JobOptions.defaults().withRunner("s3"))
+                )
                 .run(context -> {
 
 
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("upload", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("upload", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as("execution claimed, dispatched and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as(
+                            "execution claimed, dispatched and succeeded within timeout").isTrue();
                 });
         assertThat(dispatchThreadName.get()).startsWith("mohs-runner-s3-");
     }
@@ -494,17 +588,29 @@ class MohsAutoConfigurationTest {
         runnerWith(freshH2DataSource())
                 .withBean(ExecutionListener.class, () -> listener)
                 .withBean("batchRunner", MohsRunner.class, () -> MohsRunner.cpu("batch").coreSize(1).maxSize(1).build())
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("report"), Greeting.class, JobKey.of("report").value()),
-                        (payload, ctx) -> dispatchThreadName.set(Thread.currentThread().getName())).withOptions(io.mohs.core.definition.JobOptions.defaults().withRunner("batch")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("report"),
+                                        Greeting.class,
+                                        JobKey.of("report").value()
+                                ),
+                                (payload, ctx) -> dispatchThreadName.set(Thread.currentThread().getName())
+                        ).withOptions(JobOptions.defaults().withRunner("batch"))
+                )
                 .run(context -> {
 
 
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("report", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("report", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as("execution claimed, dispatched and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as(
+                            "execution claimed, dispatched and succeeded within timeout").isTrue();
                 });
         assertThat(dispatchThreadName.get()).startsWith("mohs-runner-batch-");
     }
@@ -522,17 +628,30 @@ class MohsAutoConfigurationTest {
         runnerWith(freshH2DataSource())
                 .withBean(ExecutionListener.class, () -> listener)
                 .withBean("maintenanceWindow", ExecutionWindow.class, () -> maintenance)
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("blocked"), Greeting.class, JobKey.of("blocked").value()),
-                        (payload, ctx) -> { }).withOptions(io.mohs.core.definition.JobOptions.defaults().withWindow("maintenance")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("blocked"),
+                                        Greeting.class,
+                                        JobKey.of("blocked").value()
+                                ),
+                                (payload, ctx) -> {
+                                }
+                        ).withOptions(JobOptions.defaults().withWindow("maintenance"))
+                )
                 .run(context -> {
 
 
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("blocked", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("blocked", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(started.await(300, TimeUnit.MILLISECONDS)).as("never claimed/dispatched while the window excludes now").isFalse();
+                    assertThat(started.await(300, TimeUnit.MILLISECONDS)).as(
+                            "never claimed/dispatched while the window excludes now").isFalse();
                 });
     }
 
@@ -549,17 +668,30 @@ class MohsAutoConfigurationTest {
         runnerWith(freshH2DataSource())
                 .withBean(ExecutionListener.class, () -> listener)
                 .withBean("maintenanceWindow", ExecutionWindow.class, () -> openWindow)
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("allowed"), Greeting.class, JobKey.of("allowed").value()),
-                        (payload, ctx) -> { }).withOptions(io.mohs.core.definition.JobOptions.defaults().withWindow("maintenance")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("allowed"),
+                                        Greeting.class,
+                                        JobKey.of("allowed").value()
+                                ),
+                                (payload, ctx) -> {
+                                }
+                        ).withOptions(JobOptions.defaults().withWindow("maintenance"))
+                )
                 .run(context -> {
 
 
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("allowed", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("allowed", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as("execution claimed, dispatched and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(5, TimeUnit.SECONDS)).as(
+                            "execution claimed, dispatched and succeeded within timeout").isTrue();
                 });
     }
 
@@ -600,7 +732,11 @@ class MohsAutoConfigurationTest {
                 .withUserConfiguration(ObservingGreetingJob.class)
                 .run(context -> {
                     ObservingGreetingJob bean = context.getBean(ObservingGreetingJob.class);
-                    context.getBean(Mohs.class).enqueue(io.mohs.core.job.JobRef.of("greet-annotated", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    context.getBean(Mohs.class).enqueue(
+                            JobRef.of("greet-annotated", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
                     assertThat(bean.observedOnce.await(5, TimeUnit.SECONDS))
                             .as("the @OnExecution method received the Succeeded event within the timeout").isTrue();
@@ -651,7 +787,11 @@ class MohsAutoConfigurationTest {
                 .withUserConfiguration(MixedObservers.class)
                 .run(context -> {
                     MixedObservers bean = context.getBean(MixedObservers.class);
-                    context.getBean(Mohs.class).enqueue(io.mohs.core.job.JobRef.of("greet-annotated", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    context.getBean(Mohs.class).enqueue(
+                            JobRef.of("greet-annotated", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
                     assertThat(bean.bothObserversRan.await(5, TimeUnit.SECONDS))
                             .as("both observers ran, even though the first one to run threw")
@@ -697,7 +837,10 @@ class MohsAutoConfigurationTest {
         DataSource dataSource = freshH2DataSource();
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
-                        TaskSchedulingAutoConfiguration.class, TaskExecutionAutoConfiguration.class, MohsAutoConfiguration.class))
+                        TaskSchedulingAutoConfiguration.class,
+                        TaskExecutionAutoConfiguration.class,
+                        MohsAutoConfiguration.class
+                ))
                 .withBean(DataSource.class, () -> dataSource)
                 .withUserConfiguration(SchedulingEnabledApp.class)
                 .withPropertyValues("mohs.jdbc.dialect=h2", "mohs.engine.poll-interval=50ms")
@@ -718,32 +861,50 @@ class MohsAutoConfigurationTest {
     void bootWarnsWhenADeclaredJobTimeoutReachesTheWatchdogBound() {
         DataSource dataSource = freshH2DataSource();
         // A job persisted by an earlier deploy — the WARN runs at engine start, with the store already populated
-        new JdbcJobStore(dataSource, new MutableClock(Instant.parse("2026-08-15T12:00:00Z"), ZoneId.of("UTC")), new H2JdbcDelegate())
-                .upsert(JobDefinition.of("slow-report", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withTimeout(Duration.ofMinutes(5)), io.mohs.core.schedule.Misfire.IGNORE, false));
-        ch.qos.logback.classic.Logger lifecycleLogger =
-                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MohsEngineLifecycle.class);
+        new JdbcJobStore(
+                dataSource,
+                new MutableClock(Instant.parse("2026-08-15T12:00:00Z"), ZoneId.of("UTC")),
+                new H2JdbcDelegate()
+        )
+                .upsert(JobDefinition.of(
+                        "slow-report",
+                        new OnDemandSpec(),
+                        JobOptions.defaults().withTimeout(Duration.ofMinutes(5)),
+                        Misfire.IGNORE,
+                        false
+                ));
+        Logger lifecycleLogger =
+                (Logger) LoggerFactory.getLogger(MohsEngineLifecycle.class);
         ListAppender<ILoggingEvent> warnWatcher = new ListAppender<>();
         warnWatcher.start();
         lifecycleLogger.addAppender(warnWatcher);
         try {
             runnerWith(dataSource, "mohs.engine.watchdog-timeout=2m")
-                    .withBean("slowReport", io.mohs.core.definition.JobRegistration.class, () ->
-                            io.mohs.core.definition.JobRegistration.of(
-                                    io.mohs.core.job.JobRef.of("slow-report", Greeting.class),
-                                    (_, _) -> {}).withOptions(
-                                    io.mohs.core.definition.JobOptions.defaults().withTimeout(Duration.ofMinutes(5))))
+                    .withBean(
+                            "slowReport", JobRegistration.class, () ->
+                                    JobRegistration.of(
+                                            JobRef.of("slow-report", Greeting.class),
+                                            (_, _) -> {
+                                            }
+                                    ).withOptions(
+                                            JobOptions.defaults().withTimeout(Duration.ofMinutes(
+                                                    5)))
+                    )
                     .run(context -> {
-                assertThat(context).hasNotFailed();
-                // The SmartLifecycle's start() runs inside the refresh — the WARN has already happened by here
-                assertThat(warnWatcher.list).anyMatch(event -> event.getFormattedMessage().contains("slow-report")
-                        && event.getFormattedMessage().contains("mohs.engine.watchdog-timeout"));
-            });
+                        assertThat(context).hasNotFailed();
+                        // The SmartLifecycle's start() runs inside the refresh — the WARN has already happened by here
+                        assertThat(warnWatcher.list).anyMatch(event -> event.getFormattedMessage().contains(
+                                "slow-report")
+                                && event.getFormattedMessage().contains("mohs.engine.watchdog-timeout"));
+                    });
         } finally {
             lifecycleLogger.detachAppender(warnWatcher);
         }
     }
 
-    /** A bound at or below the NODE's lease is a boot error naming both properties — a bound below it would release ownership before the node could be considered dead. */
+    /**
+     * A bound at or below the NODE's lease is a boot error naming both properties — a bound below it would release ownership before the node could be considered dead.
+     */
     @Test
     void watchdogTimeoutBelowNodeLeaseTtlFailsBoot() {
         runnerWith(freshH2DataSource(), "mohs.engine.node-lease-ttl=15s", "mohs.engine.watchdog-timeout=10s")
@@ -773,7 +934,9 @@ class MohsAutoConfigurationTest {
                 });
     }
 
-    /** The floor itself boots — the rejection is of what is below it, not of everything short of the default. */
+    /**
+     * The floor itself boots — the rejection is of what is below it, not of everything short of the default.
+     */
     @Test
     void nodeLeaseTtlAtTheFloorBoots() {
         runnerWith(freshH2DataSource(), "mohs.engine.node-lease-ttl=12s")
@@ -782,10 +945,10 @@ class MohsAutoConfigurationTest {
 
     @Test
     void hikariWaitAtTheNodeLeaseFailsBootEvenThroughASpringProxy() {
-        try (var pool = new com.zaxxer.hikari.HikariDataSource()) {
+        try (var pool = new HikariDataSource()) {
             pool.setDataSource(freshH2DataSource());
             pool.setConnectionTimeout(15_000);
-            var proxy = new org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy(pool);
+            var proxy = new TransactionAwareDataSourceProxy(pool);
             runnerWith(proxy, "mohs.engine.node-lease-ttl=15s").run(context -> {
                 assertThat(context).hasFailed();
                 assertThat(context.getStartupFailure())
@@ -797,7 +960,7 @@ class MohsAutoConfigurationTest {
 
     @Test
     void hikariWaitBelowTheNodeLeaseBootsWithoutChangingThePool() {
-        try (var pool = new com.zaxxer.hikari.HikariDataSource()) {
+        try (var pool = new HikariDataSource()) {
             pool.setDataSource(freshH2DataSource());
             pool.setConnectionTimeout(2_000);
             runnerWith(pool).run(context -> assertThat(context).hasNotFailed());
@@ -808,11 +971,13 @@ class MohsAutoConfigurationTest {
     @Test
     void aNonHikariDataSourceStillBootsWhenHikariIsAbsent() {
         runnerWith(freshH2DataSource())
-                .withClassLoader(new org.springframework.boot.test.context.FilteredClassLoader("com.zaxxer.hikari"))
+                .withClassLoader(new FilteredClassLoader("com.zaxxer.hikari"))
                 .run(context -> assertThat(context).hasNotFailed());
     }
 
-    /** Retry end to end: the 1st attempt fails, the execution comes back as RETRY_WAITING with backoff, the same claim path picks it up again and the 2nd succeeds. */
+    /**
+     * Retry end to end: the 1st attempt fails, the execution comes back as RETRY_WAITING with backoff, the same claim path picks it up again and the 2nd succeeds.
+     */
     @Test
     void failedExecutionIsRetriedThroughTheRealEngineUntilItSucceeds() {
         CountDownLatch succeeded = new CountDownLatch(1);
@@ -825,21 +990,35 @@ class MohsAutoConfigurationTest {
 
         runnerWith(freshH2DataSource())
                 .withBean(ExecutionListener.class, () -> listener)
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("flaky"), Greeting.class, JobKey.of("flaky").value()),
-                        (payload, ctx) -> {
-                        if (attempts.incrementAndGet() == 1) {
-                            throw new IllegalStateException("first attempt fails");
-                        }
-                    }).withOptions(io.mohs.core.definition.JobOptions.defaults().withRetries(2).withRunner("io")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("flaky"),
+                                        Greeting.class,
+                                        JobKey.of("flaky").value()
+                                ),
+                                (payload, ctx) -> {
+                                    if (attempts.incrementAndGet() == 1) {
+                                        throw new IllegalStateException("first attempt fails");
+                                    }
+                                }
+                        ).withOptions(JobOptions.defaults().withRetries(2).withRunner("io"))
+                )
                 .run(context -> {
 
 
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("flaky", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("flaky", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
-                    assertThat(succeeded.await(10, TimeUnit.SECONDS)).as("retried and succeeded within timeout").isTrue();
+                    assertThat(succeeded.await(
+                            10,
+                            TimeUnit.SECONDS
+                    )).as("retried and succeeded within timeout").isTrue();
                     assertThat(attempts.get()).isEqualTo(2);
                 });
     }
@@ -853,19 +1032,34 @@ class MohsAutoConfigurationTest {
     @Test
     void bootFailsWhenAJobNamesARetryPolicyBeanThatDoesNotExist() {
         DataSource dataSource = freshH2DataSource();
-        new JdbcJobStore(dataSource, new MutableClock(Instant.parse("2026-08-15T12:00:00Z"), ZoneId.of("UTC")), new H2JdbcDelegate())
-                .upsert(JobDefinition.of("flaky-report", new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withRetryPolicy("myRetryPolicyBean"), io.mohs.core.schedule.Misfire.IGNORE, false));
+        new JdbcJobStore(
+                dataSource,
+                new MutableClock(Instant.parse("2026-08-15T12:00:00Z"), ZoneId.of("UTC")),
+                new H2JdbcDelegate()
+        )
+                .upsert(JobDefinition.of(
+                        "flaky-report",
+                        new OnDemandSpec(),
+                        JobOptions.defaults().withRetryPolicy("myRetryPolicyBean"),
+                        Misfire.IGNORE,
+                        false
+                ));
 
         runnerWith(dataSource)
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        io.mohs.core.job.JobRef.of("flaky-report", Greeting.class), (input, ctx) -> {})
-                        .withOptions(io.mohs.core.definition.JobOptions.defaults().withRetryPolicy("myRetryPolicyBean")))
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                        JobRef.of("flaky-report", Greeting.class), (input, ctx) -> {
+                                        }
+                                )
+                                .withOptions(JobOptions.defaults().withRetryPolicy(
+                                        "myRetryPolicyBean"))
+                )
                 .run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure())
-                    .hasStackTraceContaining("flaky-report")
-                    .hasStackTraceContaining("myRetryPolicyBean");
-        });
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("flaky-report")
+                            .hasStackTraceContaining("myRetryPolicyBean");
+                });
     }
 
     /**
@@ -886,22 +1080,36 @@ class MohsAutoConfigurationTest {
 
         runnerWith(freshH2DataSource())
                 .withBean(ExecutionListener.class, () -> listener)
-                .withBean("stubbornRetries", RetryPolicy.class, () -> failure -> {
-                    consulted.add(failure);
-                    return Optional.of(Duration.ofMillis(50));
-                })
-                .withBean(io.mohs.core.definition.JobRegistration.class, () -> io.mohs.core.definition.JobRegistration.of(
-                        new io.mohs.core.job.JobRef<>(JobKey.of("stubborn"), Greeting.class, JobKey.of("stubborn").value()),
-                        (payload, ctx) -> {
-                        // retries(0) would be terminal on the built-in schedule — the policy is what keeps it alive
-                        if (attempts.incrementAndGet() == 1) {
-                            throw new IllegalStateException("first attempt always fails");
+                .withBean(
+                        "stubbornRetries", RetryPolicy.class, () -> failure -> {
+                            consulted.add(failure);
+                            return Optional.of(Duration.ofMillis(50));
                         }
-                    }).withOptions(io.mohs.core.definition.JobOptions.defaults().withRetries(0).withRetryPolicy("stubbornRetries").withRunner("io")))
+                )
+                .withBean(
+                        JobRegistration.class, () -> JobRegistration.of(
+                                new JobRef<>(
+                                        JobKey.of("stubborn"),
+                                        Greeting.class,
+                                        JobKey.of("stubborn").value()
+                                ),
+                                (payload, ctx) -> {
+                                    // retries(0) would be terminal on the built-in schedule — the policy is what keeps it alive
+                                    if (attempts.incrementAndGet() == 1) {
+                                        throw new IllegalStateException("first attempt always fails");
+                                    }
+                                }
+                        ).withOptions(JobOptions.defaults().withRetries(0).withRetryPolicy(
+                                "stubbornRetries").withRunner("io"))
+                )
                 .run(context -> {
                     Mohs mohs = context.getBean(Mohs.class);
 
-                    mohs.enqueue(io.mohs.core.job.JobRef.of("stubborn", Greeting.class), new Greeting("ana"), io.mohs.core.SubmissionOptions.defaults());
+                    mohs.enqueue(
+                            JobRef.of("stubborn", Greeting.class),
+                            new Greeting("ana"),
+                            SubmissionOptions.defaults()
+                    );
 
                     assertThat(succeeded.await(10, TimeUnit.SECONDS))
                             .as("the policy granted a retry that the declared budget of 0 would have refused").isTrue();

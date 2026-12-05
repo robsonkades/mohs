@@ -19,17 +19,17 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
-
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-
 import io.mohs.engine.BatchCounters;
 import io.mohs.engine.BatchStore;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
-/** {@link BatchStore} over {@code mohs_batches} (a Data Mapper, PoEAA). */
+/**
+ * {@link BatchStore} over {@code mohs_batches} (a Data Mapper, PoEAA).
+ */
 public final class JdbcBatchStore implements BatchStore {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -39,7 +39,7 @@ public final class JdbcBatchStore implements BatchStore {
      * Creates a {@code JdbcBatchStore} with the supplied values.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      */
     public JdbcBatchStore(DataSource dataSource, JdbcDelegate delegate) {
         this.jdbcTemplate = new NamedParameterJdbcTemplate(Objects.requireNonNull(dataSource, "dataSource"));
@@ -49,13 +49,17 @@ public final class JdbcBatchStore implements BatchStore {
     @Override
     public Optional<BatchCounters> find(String batchId) {
         Objects.requireNonNull(batchId, "batchId");
-        return JdbcSupport.findOne(jdbcTemplate, delegate.findBatch(),
+        return JdbcSupport.findOne(
+                jdbcTemplate, delegate.findBatch(),
                 new MapSqlParameterSource("id", batchId),
-                JdbcBatchStore::mapRow);
+                JdbcBatchStore::mapRow
+        );
     }
 
     static BatchCounters mapRow(ResultSet rs) throws SQLException {
-        return new BatchCounters(rs.getString("id"), rs.getString("name"), rs.getLong("total"), rs.getLong("succeeded"),
-                rs.getLong("failed"));
+        return new BatchCounters(
+                rs.getString("id"), rs.getString("name"), rs.getLong("total"), rs.getLong("succeeded"),
+                rs.getLong("failed")
+        );
     }
 }

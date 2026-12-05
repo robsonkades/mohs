@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -35,7 +36,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -46,15 +46,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.core.schedule.Schedule;
+import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.StoredJob;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import io.mohs.test.MutableClock;
@@ -88,23 +89,51 @@ class JdbcJobStoreTest {
     }
 
     private static JobDefinition definition(String id, Schedule schedule) {
-        return JobDefinition.of(id, schedule, io.mohs.core.definition.JobOptions.defaults()
-                .withRunner("io").withRetries(3), Misfire.IGNORE, false);
+        return JobDefinition.of(
+                id, schedule, JobOptions.defaults()
+                        .withRunner("io").withRetries(3), Misfire.IGNORE, false
+        );
     }
 
     private static JobDefinition definitionWithCap(String id, int max) {
-        return JobDefinition.of(id, new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults().withMaxConcurrentExecutions(max), io.mohs.core.schedule.Misfire.IGNORE, false);
+        return JobDefinition.of(
+                id,
+                new OnDemandSpec(),
+                JobOptions.defaults().withMaxConcurrentExecutions(max),
+                Misfire.IGNORE,
+                false
+        );
     }
 
-    /** The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION. */
+    /**
+     * The public builder always stamps PROGRAMMATIC; only the canonical constructor yields ANNOTATION.
+     */
     private static JobDefinition annotationSourcedDefinition(String id) {
-        return new JobDefinition(JobKey.of(id), null,JobKey.of(id), new OnDemandSpec(),
-                null, null, null, Misfire.IGNORE, false, 0, 0, null, null, DefinitionSource.ANNOTATION, JobKey.of(id).value());
+        return new JobDefinition(
+                JobKey.of(id),
+                null,
+                JobKey.of(id),
+                new OnDemandSpec(),
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                0,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of(id).value()
+        );
     }
 
     @Test
     void upsertInsertsANewCronDefinition() {
-        JobDefinition definition = definition("welcome-email", new CronSpec("0 0 2 * * *", ZoneId.of("America/Sao_Paulo")));
+        JobDefinition definition = definition(
+                "welcome-email",
+                new CronSpec("0 0 2 * * *", ZoneId.of("America/Sao_Paulo"))
+        );
 
         store.upsert(definition);
         Optional<StoredJob> stored = store.find(JobKey.of("welcome-email"));
@@ -114,20 +143,36 @@ class JdbcJobStoreTest {
         assertThat(stored.get().paused()).isFalse();
     }
 
-    /** startPaused only arms at birth — the job is born paused and its trigger is not swept until the resume. */
+    /**
+     * startPaused only arms at birth — the job is born paused and its trigger is not swept until the resume.
+     */
     @Test
     void upsertCreatesAStartPausedJobBornPaused() {
-        store.upsert(JobDefinition.of("dormant", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, true));
+        store.upsert(JobDefinition.of(
+                "dormant",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                true
+        ));
 
         assertThat(store.find(JobKey.of("dormant")).orElseThrow().paused()).isTrue();
         clock.advance(Duration.ofMinutes(5));
         assertThat(store.findDueRecurring(clock.instant(), 10).jobs()).isEmpty();
     }
 
-    /** After birth, paused belongs to the operator — a redeploy with startPaused=true never re-pauses a job the operator turned on. */
+    /**
+     * After birth, paused belongs to the operator — a redeploy with startPaused=true never re-pauses a job the operator turned on.
+     */
     @Test
     void redeployNeverReappliesStartPaused() {
-        JobDefinition definition = JobDefinition.of("dormant", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, true);
+        JobDefinition definition = JobDefinition.of(
+                "dormant",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                true
+        );
         store.upsert(definition);
         store.resume(JobKey.of("dormant"));
 
@@ -136,10 +181,18 @@ class JdbcJobStoreTest {
         assertThat(store.find(JobKey.of("dormant")).orElseThrow().paused()).isFalse();
     }
 
-    /** The feature's complete happy path: born paused, then resumed, and the trigger armed at birth (now aged) becomes due — the misfire policy decides from there. */
+    /**
+     * The feature's complete happy path: born paused, then resumed, and the trigger armed at birth (now aged) becomes due — the misfire policy decides from there.
+     */
     @Test
     void resumedDormantJobBecomesDueWithItsBirthTrigger() {
-        store.upsert(JobDefinition.of("dormant", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, true));
+        store.upsert(JobDefinition.of(
+                "dormant",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                true
+        ));
         clock.advance(Duration.ofMinutes(5));
         assertThat(store.findDueRecurring(clock.instant(), 10).jobs()).isEmpty();
 
@@ -150,16 +203,27 @@ class JdbcJobStoreTest {
                 .containsExactly("dormant");
     }
 
-    /** "The row is the memory": a soft retire preserves the row, so a resurrection through an upsert does NOT re-apply startPaused — paused comes back as the operator left it. */
+    /**
+     * "The row is the memory": a soft retire preserves the row, so a resurrection through an upsert does NOT re-apply startPaused — paused comes back as the operator left it.
+     */
     @Test
     void resurrectionAfterRetireKeepsTheOperatorPauseState() {
-        JobDefinition definition = JobDefinition.of("dormant", new io.mohs.core.schedule.IntervalSpec(Duration.ofMinutes(1), false), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, true);
+        JobDefinition definition = JobDefinition.of(
+                "dormant",
+                new IntervalSpec(Duration.ofMinutes(1), false),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                true
+        );
         store.upsert(definition);
         store.resume(JobKey.of("dormant"));
         store.remove(JobKey.of("dormant"));
 
         assertThatThrownBy(() -> store.upsert(definition)).hasMessageContaining("use reactivate");
-        assertThat(store.reactivate(definition.key(), new io.mohs.engine.ExecutableCatalog(java.util.Map.of(definition.key(), definition.inputContract())))).isTrue();
+        assertThat(store.reactivate(
+                definition.key(),
+                new ExecutableCatalog(Map.of(definition.key(), definition.inputContract()))
+        )).isTrue();
 
         assertThat(store.find(JobKey.of("dormant")).orElseThrow().paused()).isFalse();
     }
@@ -186,7 +250,13 @@ class JdbcJobStoreTest {
     void upsertOnExistingKeyAppliesDefinitionalChanges() {
         store.upsert(definition("welcome-email", new CronSpec("0 0 2 * * *", ZoneId.of("UTC"))));
 
-        JobDefinition changed = JobDefinition.of("welcome-email", new io.mohs.core.schedule.CronSpec("0 0 3 * * *", ZoneId.of("UTC")), io.mohs.core.definition.JobOptions.defaults().withRetries(9), io.mohs.core.schedule.Misfire.IGNORE, false);
+        JobDefinition changed = JobDefinition.of(
+                "welcome-email",
+                new CronSpec("0 0 3 * * *", ZoneId.of("UTC")),
+                JobOptions.defaults().withRetries(9),
+                Misfire.IGNORE,
+                false
+        );
         store.upsert(changed);
 
         StoredJob stored = store.find(JobKey.of("welcome-email")).orElseThrow();
@@ -217,11 +287,12 @@ class JdbcJobStoreTest {
         store.upsert(definition("b", new OnDemandSpec()));
 
         try (Stream<StoredJob> all = store.findAll()) {
-            assertThat(all).extracting(job -> job.definition().key()).containsExactlyInAnyOrder(JobKey.of("a"), JobKey.of("b"));
+            assertThat(all).extracting(job -> job.definition().key()).containsExactlyInAnyOrder(
+                    JobKey.of("a"),
+                    JobKey.of("b")
+            );
         }
     }
-
-
 
 
     @Test
@@ -236,19 +307,25 @@ class JdbcJobStoreTest {
         assertThat(store.find(key)).map(StoredJob::paused).contains(false);
     }
 
-    /** Advisory history (plus a queue entry while still pending) — a retired job normally does have executions. */
+    /**
+     * Advisory history (plus a queue entry while still pending) — a retired job normally does have executions.
+     */
     private void seedExecution(String id, String jobKey, String state, boolean queued) {
         JdbcTemplate raw = new JdbcTemplate(dataSource);
-        raw.update("""
-                INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, payload, input_contract)
-                VALUES (?, ?, ?, ?, ?, 'test', '{}', 'java.lang.String')
-                """, id, jobKey, state,
-                JdbcTimestamps.toUtcLocalDateTime(clock.instant()), JdbcTimestamps.toUtcLocalDateTime(clock.instant()));
+        raw.update(
+                """
+                        INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, payload, input_contract)
+                        VALUES (?, ?, ?, ?, ?, 'test', '{}', 'java.lang.String')
+                        """, id, jobKey, state,
+                JdbcTimestamps.toUtcLocalDateTime(clock.instant()), JdbcTimestamps.toUtcLocalDateTime(clock.instant())
+        );
         if (queued) {
-            raw.update("""
-                    INSERT INTO mohs_work (work_state, execution_id, job_key, shard, priority, attempt, visible_at)
-                    VALUES ('READY', ?, ?, 0, 20, 1, ?)
-                    """, id, jobKey, JdbcTimestamps.toUtcLocalDateTime(clock.instant()));
+            raw.update(
+                    """
+                            INSERT INTO mohs_work (work_state, execution_id, job_key, shard, priority, attempt, visible_at)
+                            VALUES ('READY', ?, ?, 0, 20, 1, ?)
+                            """, id, jobKey, JdbcTimestamps.toUtcLocalDateTime(clock.instant())
+            );
         }
     }
 
@@ -272,12 +349,25 @@ class JdbcJobStoreTest {
             assertThat(all).isEmpty();
         }
         JdbcTemplate raw = new JdbcTemplate(dataSource);
-        assertThat(raw.queryForObject("SELECT state FROM mohs_execution WHERE execution_id = ?", String.class, "01991337-0000-7000-8000-00000000002a")).isEqualTo("SUCCEEDED");
-        assertThat(raw.queryForObject("SELECT state FROM mohs_execution WHERE execution_id = ?", String.class, "01991337-0000-7000-8000-000000000047")).isEqualTo("CANCELLED");
-        assertThat(raw.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'", Integer.class)).isZero();
+        assertThat(raw.queryForObject(
+                "SELECT state FROM mohs_execution WHERE execution_id = ?",
+                String.class,
+                "01991337-0000-7000-8000-00000000002a"
+        )).isEqualTo("SUCCEEDED");
+        assertThat(raw.queryForObject(
+                "SELECT state FROM mohs_execution WHERE execution_id = ?",
+                String.class,
+                "01991337-0000-7000-8000-000000000047"
+        )).isEqualTo("CANCELLED");
+        assertThat(raw.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'",
+                Integer.class
+        )).isZero();
     }
 
-    /** The same rationale as {@link #upsertClearsOrphanedOnReupsert}: the upsert happening at all proves a real source wants the job again. */
+    /**
+     * The same rationale as {@link #upsertClearsOrphanedOnReupsert}: the upsert happening at all proves a real source wants the job again.
+     */
     @Test
     void upsertAfterRemoveResurrectsTheDefinitionWithItsHistory() {
         JobKey key = JobKey.of("welcome-email");
@@ -285,14 +375,20 @@ class JdbcJobStoreTest {
         seedExecution("01991337-0000-7000-8000-00000000002a", "welcome-email", "SUCCEEDED", false);
         store.remove(key);
 
-        store.reactivate(key, new io.mohs.engine.ExecutableCatalog(java.util.Map.of(key, key.value())));
+        store.reactivate(key, new ExecutableCatalog(Map.of(key, key.value())));
 
         assertThat(store.find(key)).isPresent();
         JdbcTemplate raw = new JdbcTemplate(dataSource);
-        assertThat(raw.queryForObject("SELECT COUNT(*) FROM mohs_execution WHERE job_key = ?", Integer.class, "welcome-email")).isEqualTo(1);
+        assertThat(raw.queryForObject(
+                "SELECT COUNT(*) FROM mohs_execution WHERE job_key = ?",
+                Integer.class,
+                "welcome-email"
+        )).isEqualTo(1);
     }
 
-    /** Two nodes seeing 0 rows from the UPDATE and racing for the first-time INSERT. */
+    /**
+     * Two nodes seeing 0 rows from the UPDATE and racing for the first-time INSERT.
+     */
     @Test
     void upsertHandlesConcurrentFirstTimeInsertWithoutThrowing() throws Exception {
         JobDefinition definitionToRegister = definition("welcome-email", new OnDemandSpec());
@@ -313,7 +409,9 @@ class JdbcJobStoreTest {
         assertThat(store.find(JobKey.of("welcome-email"))).map(StoredJob::definition).contains(definitionToRegister);
     }
 
-    /** The ceiling persists on the definition; the count of occupied slots derives from {@code mohs_lease} — no counter on the job's row. */
+    /**
+     * The ceiling persists on the definition; the count of occupied slots derives from {@code mohs_lease} — no counter on the job's row.
+     */
     @Test
     void upsertRoundTripsMaxConcurrentExecutions() {
         store.upsert(definitionWithCap("report-summary", 10));
@@ -329,28 +427,35 @@ class JdbcJobStoreTest {
         // the store (which demands a real Class<?>).
         LocalDateTime now = JdbcTimestamps.toUtcLocalDateTime(clock.instant());
         JdbcTemplate rawJdbcTemplate = new JdbcTemplate(dataSource);
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_job_definitions (
-                    job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
-                VALUES ('ghost-handler', 'ghost-handler', 'ghost-handler', 'ON_DEMAND', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
-                """, now, now);
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_job_definitions (
+                            job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
+                        VALUES ('ghost-handler', 'ghost-handler', 'ghost-handler', 'ON_DEMAND', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
+                        """, now, now
+        );
         store.upsert(definition("still-here", new OnDemandSpec()));
 
         try (Stream<StoredJob> all = store.findAll()) {
-            assertThat(all).extracting(job -> job.definition().key()).containsExactlyInAnyOrder(JobKey.of("ghost-handler"), JobKey.of("still-here"));
+            assertThat(all).extracting(job -> job.definition().key()).containsExactlyInAnyOrder(
+                    JobKey.of("ghost-handler"), JobKey.of("still-here"));
         }
     }
 
-    /** A corrupt schedule_type must not silently become ON_DEMAND — the same spirit as the unresolved-handler case: a garbage value has to be loud, not a valid variant by accident. */
+    /**
+     * A corrupt schedule_type must not silently become ON_DEMAND — the same spirit as the unresolved-handler case: a garbage value has to be loud, not a valid variant by accident.
+     */
     @Test
     void findFailsFastOnUnknownScheduleType() {
         LocalDateTime now = JdbcTimestamps.toUtcLocalDateTime(clock.instant());
         JdbcTemplate rawJdbcTemplate = new JdbcTemplate(dataSource);
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_job_definitions (
-                    job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
-                VALUES ('corrupt-schedule', 'corrupt-schedule', ?, 'GARBAGE', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
-                """, "corrupt-schedule", now, now);
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_job_definitions (
+                            job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
+                        VALUES ('corrupt-schedule', 'corrupt-schedule', ?, 'GARBAGE', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
+                        """, "corrupt-schedule", now, now
+        );
 
         assertThatThrownBy(() -> store.find(JobKey.of("corrupt-schedule")))
                 .isInstanceOf(IllegalStateException.class)
@@ -358,19 +463,24 @@ class JdbcJobStoreTest {
                 .hasMessageContaining("corrupt-schedule");
     }
 
-    /** A row with an unresolved handler becomes visible as ORPHANED rather than simply vanishing from both sides (find and findAll). */
+    /**
+     * A row with an unresolved handler becomes visible as ORPHANED rather than simply vanishing from both sides (find and findAll).
+     */
     @Test
     void streamingDefinitionsDoesNotMutateCatalogState() {
         LocalDateTime now = JdbcTimestamps.toUtcLocalDateTime(clock.instant());
         JdbcTemplate rawJdbcTemplate = new JdbcTemplate(dataSource);
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_job_definitions (
-                    job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
-                VALUES ('ghost-handler', 'ghost-handler', 'ghost-handler', 'ON_DEMAND', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
-                """, now, now);
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_job_definitions (
+                            job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
+                        VALUES ('ghost-handler', 'ghost-handler', 'ghost-handler', 'ON_DEMAND', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
+                        """, now, now
+        );
 
         try (Stream<StoredJob> all = store.findAll()) {
-            all.forEach(job -> { });
+            all.forEach(job -> {
+            });
         }
 
         Boolean retired = rawJdbcTemplate.queryForObject(
@@ -382,11 +492,13 @@ class JdbcJobStoreTest {
     void findingADefinitionDoesNotMutateCatalogState() {
         LocalDateTime now = JdbcTimestamps.toUtcLocalDateTime(clock.instant());
         JdbcTemplate rawJdbcTemplate = new JdbcTemplate(dataSource);
-        rawJdbcTemplate.update("""
-                INSERT INTO mohs_job_definitions (
-                    job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
-                VALUES ('ghost-handler', 'ghost-handler', 'ghost-handler', 'ON_DEMAND', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
-                """, now, now);
+        rawJdbcTemplate.update(
+                """
+                        INSERT INTO mohs_job_definitions (
+                            job_key, input_contract, executable_key, schedule_type, misfire, retries, source, paused, created_at, updated_at)
+                        VALUES ('ghost-handler', 'ghost-handler', 'ghost-handler', 'ON_DEMAND', 'IGNORE', 0, 'ANNOTATION', FALSE, ?, ?)
+                        """, now, now
+        );
 
         assertThat(store.find(JobKey.of("ghost-handler"))).isPresent();
 
@@ -395,7 +507,9 @@ class JdbcJobStoreTest {
         assertThat(retired).isFalse();
     }
 
-    /** The trigger's state: what arms, preserves, recomputes and cures {@code next_fire_at} is the upsert; the due read is {@code findDueRecurring}. */
+    /**
+     * The trigger's state: what arms, preserves, recomputes and cures {@code next_fire_at} is the upsert; the due read is {@code findDueRecurring}.
+     */
     @Nested
     class TriggerState {
 
@@ -435,7 +549,9 @@ class JdbcJobStoreTest {
             assertThat(nextFireAtOf("import-file")).isNull();
         }
 
-        /** Without this, every redeploy of an every-30-minutes job would push the firing forward forever. */
+        /**
+         * Without this, every redeploy of an every-30-minutes job would push the firing forward forever.
+         */
         @Test
         void upsertPreservesTheTriggerWhenTheScheduleIsUnchanged() {
             JobDefinition definition = definition("poll", new IntervalSpec(Duration.ofMinutes(5), false));
@@ -458,7 +574,9 @@ class JdbcJobStoreTest {
             assertThat(nextFireAtOf("poll")).isEqualTo(clock.instant().plus(Duration.ofMinutes(1)));
         }
 
-        /** Registration preserves operational state. Explicit rescheduling starts a new series. */
+        /**
+         * Registration preserves operational state. Explicit rescheduling starts a new series.
+         */
         @Test
         void upsertDoesNotRepairManuallyCorruptedTriggerState() {
             JobDefinition definition = definition("poll", new IntervalSpec(Duration.ofMinutes(5), false));
@@ -470,7 +588,9 @@ class JdbcJobStoreTest {
             assertThat(nextFireAtOf("poll")).isNull();
         }
 
-        /** afterFinish with a live scheduler occurrence does NOT cure — arming would create the overlap fixed-delay promises not to have. */
+        /**
+         * afterFinish with a live scheduler occurrence does NOT cure — arming would create the overlap fixed-delay promises not to have.
+         */
         @Test
         void upsertPreservesAnAfterFinishSeriesInFlight() {
             JobDefinition definition = definition("poll", new IntervalSpec(Duration.ofMinutes(5), true));
@@ -490,7 +610,12 @@ class JdbcJobStoreTest {
             store.upsert(definition);
             disarm("poll");
             seedExecution("01991337-0000-7000-8000-000000000074", "poll", "scheduler", "SUCCEEDED");
-            seedExecution("01991337-0000-7000-8000-00000000005c", "poll", "api:user", "PENDING"); // a manual execution is not the chain
+            seedExecution(
+                    "01991337-0000-7000-8000-00000000005c",
+                    "poll",
+                    "api:user",
+                    "PENDING"
+            ); // a manual execution is not the chain
 
             store.upsert(definition);
 
@@ -551,7 +676,9 @@ class JdbcJobStoreTest {
                     .noneMatch(sql -> sql.contains("next_fire_at"));
         }
 
-        /** The counterpoint: a schedule change writes the column — an explicit reconfiguration beats a concurrent firing. */
+        /**
+         * The counterpoint: a schedule change writes the column — an explicit reconfiguration beats a concurrent firing.
+         */
         @Test
         void upsertWritesTheTriggerColumnWhenTheScheduleChanges() {
             store.upsert(definition("poll", new IntervalSpec(Duration.ofMinutes(5), false)));
@@ -566,12 +693,15 @@ class JdbcJobStoreTest {
                     .anyMatch(sql -> sql.contains("next_fire_at = ?"));
         }
 
-        /** A DataSource that records the SQL of every prepareStatement — pass-through otherwise (the same proxy technique as JdbcExecutionStoreTest's). */
+        /**
+         * A DataSource that records the SQL of every prepareStatement — pass-through otherwise (the same proxy technique as JdbcExecutionStoreTest's).
+         */
         private DataSource sqlRecordingDataSource(List<String> statements) {
             InvocationHandler onDataSource = (_, method, args) -> {
                 Object result = method.invoke(dataSource, args);
                 if (result instanceof Connection connection) {
-                    return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Connection.class},
+                    return Proxy.newProxyInstance(
+                            getClass().getClassLoader(), new Class<?>[]{Connection.class},
                             (_, connectionMethod, connectionArgs) -> {
                                 if (connectionMethod.getName().equals("prepareStatement")
                                         && connectionArgs != null && connectionArgs.length > 0
@@ -579,14 +709,21 @@ class JdbcJobStoreTest {
                                     statements.add(sql);
                                 }
                                 return connectionMethod.invoke(connection, connectionArgs);
-                            });
+                            }
+                    );
                 }
                 return result;
             };
-            return (DataSource) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{DataSource.class}, onDataSource);
+            return (DataSource) Proxy.newProxyInstance(
+                    getClass().getClassLoader(),
+                    new Class<?>[]{DataSource.class},
+                    onDataSource
+            );
         }
 
-        /** The new schedule and the recomputed trigger land in the SAME UPDATE; policies (retries and so on) stay intact. */
+        /**
+         * The new schedule and the recomputed trigger land in the SAME UPDATE; policies (retries and so on) stay intact.
+         */
         @Test
         void rescheduleSwapsTheScheduleAndRearmsTheTrigger() {
             store.upsert(definition("poll", new IntervalSpec(Duration.ofMinutes(5), false)));
@@ -600,7 +737,9 @@ class JdbcJobStoreTest {
             assertThat(stored.nextFireAt()).isEqualTo(clock.instant().plus(Duration.ofMinutes(1)));
         }
 
-        /** Turning recurrence off at runtime is a valid case of the same endpoint. */
+        /**
+         * Turning recurrence off at runtime is a valid case of the same endpoint.
+         */
         @Test
         void rescheduleToOnDemandDisarmsTheTrigger() {
             store.upsert(definition("poll", new IntervalSpec(Duration.ofMinutes(5), false)));
@@ -621,12 +760,17 @@ class JdbcJobStoreTest {
         }
 
 
-        /** An unrealisable cron fails BEFORE any write — the old schedule stays intact. */
+        /**
+         * An unrealisable cron fails BEFORE any write — the old schedule stays intact.
+         */
         @Test
         void rescheduleWithAnImpossibleCronFailsWithoutWriting() {
             store.upsert(definition("poll", new IntervalSpec(Duration.ofMinutes(5), false)));
 
-            assertThatThrownBy(() -> store.reschedule(JobKey.of("poll"), new CronSpec("0 0 0 30 2 *", ZoneId.of("UTC"))))
+            assertThatThrownBy(() -> store.reschedule(
+                    JobKey.of("poll"),
+                    new CronSpec("0 0 0 30 2 *", ZoneId.of("UTC"))
+            ))
                     .isInstanceOf(IllegalArgumentException.class);
 
             assertThat(store.find(JobKey.of("poll")).orElseThrow().definition().schedule())
@@ -636,10 +780,12 @@ class JdbcJobStoreTest {
 
         private void seedExecution(String id, String jobKey, String actor, String state) {
             LocalDateTime now = JdbcTimestamps.toUtcLocalDateTime(clock.instant());
-            rawJdbc().update("""
-                    INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, priority, payload, input_contract)
-                    VALUES (?, ?, ?, ?, ?, ?, 20, '{}', 'java.util.LinkedHashMap')
-                    """, id, jobKey, state, now, now, actor);
+            rawJdbc().update(
+                    """
+                            INSERT INTO mohs_execution (execution_id, job_key, state, scheduled_at, created_at, actor, priority, payload, input_contract)
+                            VALUES (?, ?, ?, ?, ?, ?, 20, '{}', 'java.util.LinkedHashMap')
+                            """, id, jobKey, state, now, now, actor
+            );
         }
     }
 
@@ -656,12 +802,22 @@ class JdbcJobStoreTest {
         seedExecution("01991337-0000-7000-8000-000000000059", "welcome-email", "PENDING", true);
         seedExecution("01991337-0000-7000-8000-00000000005a", "welcome-email", "PENDING", true);
         seedExecution("01991337-0000-7000-8000-00000000005b", "welcome-email", "SUCCEEDED", false);
-        raw.update("UPDATE mohs_execution SET batch_id = ? WHERE execution_id IN (?, ?, ?)", "01991337-0000-7000-8000-00000000000c", "01991337-0000-7000-8000-000000000059", "01991337-0000-7000-8000-00000000005a", "01991337-0000-7000-8000-00000000005b");
+        raw.update(
+                "UPDATE mohs_execution SET batch_id = ? WHERE execution_id IN (?, ?, ?)",
+                "01991337-0000-7000-8000-00000000000c",
+                "01991337-0000-7000-8000-000000000059",
+                "01991337-0000-7000-8000-00000000005a",
+                "01991337-0000-7000-8000-00000000005b"
+        );
 
         store.remove(JobKey.of("welcome-email"));
 
         // Only the two in the queue were cancelled now; the SUCCEEDED one was already terminal
-        assertThat(raw.queryForObject("SELECT failed FROM mohs_batches WHERE id = ?", Integer.class, "01991337-0000-7000-8000-00000000000c"))
+        assertThat(raw.queryForObject(
+                "SELECT failed FROM mohs_batches WHERE id = ?",
+                Integer.class,
+                "01991337-0000-7000-8000-00000000000c"
+        ))
                 .isEqualTo(2);
     }
 }

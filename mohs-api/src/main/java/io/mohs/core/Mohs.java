@@ -24,7 +24,6 @@ import java.util.function.Consumer;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.job.JobRef;
 import org.springframework.lang.CheckReturnValue;
-
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
@@ -155,7 +154,7 @@ public interface Mohs {
      * @throws IllegalArgumentException if the reference, input or options violate the job contract
      */
     <T> RecurringSchedule scheduleRecurring(String scheduleId, JobRef<T> job, T input,
-                                            Schedule recurrence, RecurringOptions options);
+            Schedule recurrence, RecurringOptions options);
 
     /**
      * Accepts a nonempty batch and all of its input snapshots atomically. The name and counters
@@ -276,6 +275,15 @@ public interface Mohs {
     List<RunnerSnapshot> runners();
 
     /**
+     * Occupied slots and executor queues of the responding node.
+     *
+     * @return occupancy and queue counts measured on this node
+     */
+    default NodeCapacity nodeCapacity() {
+        throw new UnsupportedOperationException("Node capacity is unavailable");
+    }
+
+    /**
      * The declared rate limits and each one's current bucket balance, by name — bounded
      * cardinality, no pagination, like {@link #jobs()}. A pure read: checking the balance consumes
      * no token.
@@ -376,6 +384,16 @@ public interface Mohs {
     OverviewSnapshot overview(Duration throughputWindow);
 
     /**
+     * Read 24 equal intervals of retained terminal outcomes across the cluster.
+     *
+     * @param hours window length in hours, one of 1, 6 or 24
+     * @return terminal outcome counts and their retention coverage for the requested window
+     */
+    default ActivityHistory activityHistory(int hours) {
+        throw new UnsupportedOperationException("Historical activity is unavailable");
+    }
+
+    /**
      * Up to {@code query.limit()} executions, ordered by descending id (UUIDv7) — see
      * {@link ExecutionQuery}.
      *
@@ -387,6 +405,16 @@ public interface Mohs {
      * @return up to the requested limit of executions, ordered by descending ID
      */
     List<Execution> executions(ExecutionQuery query);
+
+    /**
+     * Explore history with global search, exact counts and a continuation that detects cohort changes.
+     *
+     * @param query filters, creation order and continuation token
+     * @return bounded execution summaries, cohort counts and a continuation if available
+     */
+    default ExecutionSlice browseExecutions(ExecutionBrowseQuery query) {
+        throw new UnsupportedOperationException("Execution browsing is not supported by this implementation");
+    }
 
     /**
      * Returns the lifecycle controls for this local engine.

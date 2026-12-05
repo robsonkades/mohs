@@ -15,15 +15,18 @@
  */
 package io.mohs.store.jdbc;
 
+import io.github.robsonkades.uuidv7.UUIDv7;
 import org.jspecify.annotations.Nullable;
 
+import java.sql.Types;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,9 +35,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
+import io.mohs.engine.Shards;
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.delegate.ClaimedReady;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
@@ -54,7 +57,9 @@ public final class JdbcWorkQueue implements WorkQueue {
     private static final int COUNT_TIMEOUT_SECONDS = 2;
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
-    /** The claim, the requeue and the idle-gate probe — the loop thread's statements. */
+    /**
+     * The claim, the requeue and the idle-gate probe — the loop thread's statements.
+     */
     private final NamedParameterJdbcTemplate tickTemplate;
     private final NamedParameterJdbcTemplate countTemplate;
     private final TransactionTemplate claimTransaction;
@@ -64,7 +69,7 @@ public final class JdbcWorkQueue implements WorkQueue {
      * Creates a {@code JdbcWorkQueue} with the supplied values.
      *
      * @param dataSource the configured database connection source
-     * @param delegate the database-specific SQL and timestamp adapter
+     * @param delegate   the database-specific SQL and timestamp adapter
      */
     public JdbcWorkQueue(DataSource dataSource, JdbcDelegate delegate) {
         Objects.requireNonNull(dataSource, "dataSource");
@@ -94,13 +99,17 @@ public final class JdbcWorkQueue implements WorkQueue {
     @Override
     public List<JobKey> findCandidateJobs(int shard, @Nullable JobKey after, int limit, Instant horizon) {
         Objects.requireNonNull(horizon, "horizon");
-        if (shard < 0 || shard >= io.mohs.engine.Shards.SHARD_COUNT || limit < 1 || limit > 1000) {
+        if (shard < 0 || shard >= Shards.SHARD_COUNT || limit < 1 || limit > 1000) {
             throw new IllegalArgumentException("candidate shard or page limit out of range");
         }
-        return tickTemplate.query(delegate.candidateJobKeys(), new MapSqlParameterSource("shard", shard)
-                .addValue("afterKey", after == null ? "" : after.value())
-                .addValue("now", delegate.splitTimestamp(horizon))
-                .addValue("limit", (long) limit, java.sql.Types.BIGINT), (rs, _) -> JobKey.of(rs.getString("job_key")));
+        return tickTemplate.query(
+                delegate.candidateJobKeys(),
+                new MapSqlParameterSource("shard", shard)
+                        .addValue("afterKey", after == null ? "" : after.value())
+                        .addValue("now", delegate.splitTimestamp(horizon))
+                        .addValue("limit", (long) limit, Types.BIGINT),
+                (rs, _) -> JobKey.of(rs.getString("job_key"))
+        );
     }
 
     @Override
@@ -111,9 +120,11 @@ public final class JdbcWorkQueue implements WorkQueue {
         if (limit <= 0) {
             return List.of();
         }
-        if (candidateJobs.size() > JdbcSupport.MAX_IDS_PER_QUERY) throw new IllegalArgumentException("too many candidate jobs");
+        if (candidateJobs.size() > JdbcSupport.MAX_IDS_PER_QUERY) {
+            throw new IllegalArgumentException("too many candidate jobs");
+        }
         int boundedLimit = Math.min(limit, JdbcSupport.MAX_IDS_PER_QUERY);
-        String claimToken = io.github.robsonkades.uuidv7.UUIDv7.randomUUIDString();
+        String claimToken = UUIDv7.randomUUIDString();
         List<String> candidateKeys = candidateJobs.stream().map(JobKey::value).toList();
         // requireNonNull documents the invariant for @NullMarked — the callback never returns null
         List<ClaimedReady> claimed = Objects.requireNonNull(claimTransaction.execute(_ -> {
@@ -125,14 +136,38 @@ public final class JdbcWorkQueue implements WorkQueue {
             }
             // A caller may request an earlier horizon; a forward local clock cannot advance eligibility.
             Instant eligibleThrough = now.isBefore(observed) ? now : observed;
-            var selected = new JdbcAdmission(tickTemplate, delegate).select(shard, boundedLimit, candidateKeys, eligibleThrough);
-            if (selected.isEmpty()) return List.of();
+            var selected = new JdbcAdmission(tickTemplate, delegate).select(
+                    shard,
+                    boundedLimit,
+                    candidateKeys,
+                    eligibleThrough
+            );
+            if (selected.isEmpty()) {
+                return List.of();
+            }
             Instant grantedAt = sessions.now();
-            if (!session.orElseThrow().validAt(grantedAt)) return List.of();
-            return delegate.claimReady(tickTemplate, shard, nodeId, claimToken, boundedLimit, selected, eligibleThrough, grantedAt);
+            if (!session.orElseThrow().validAt(grantedAt)) {
+                return List.of();
+            }
+            return delegate.claimReady(
+                    tickTemplate,
+                    shard,
+                    nodeId,
+                    claimToken,
+                    boundedLimit,
+                    selected,
+                    eligibleThrough,
+                    grantedAt
+            );
         }));
         return claimed.stream()
-                .map(row -> new ClaimedWork(ExecutionId.of(row.executionId()), JobKey.of(row.jobKey()), row.attempt(), row.priority(), claimToken))
+                .map(row -> new ClaimedWork(
+                        ExecutionId.of(row.executionId()),
+                        JobKey.of(row.jobKey()),
+                        row.attempt(),
+                        row.priority(),
+                        claimToken
+                ))
                 .toList();
     }
 
@@ -142,9 +177,11 @@ public final class JdbcWorkQueue implements WorkQueue {
         if (shards.isEmpty()) {
             return false;
         }
-        Integer found = tickTemplate.queryForObject(delegate.visibleWorkExists(), new MapSqlParameterSource()
-                .addValue("shards", shards)
-                .addValue("now", delegate.splitTimestamp(now)), Integer.class);
+        Integer found = tickTemplate.queryForObject(
+                delegate.visibleWorkExists(), new MapSqlParameterSource()
+                        .addValue("shards", shards)
+                        .addValue("now", delegate.splitTimestamp(now)), Integer.class
+        );
         return found != null && found == 1;
     }
 
@@ -164,8 +201,10 @@ public final class JdbcWorkQueue implements WorkQueue {
     @Override
     public long countVisible(Instant now) {
         Objects.requireNonNull(now, "now");
-        Long depth = countTemplate.queryForObject(delegate.visibleWorkCount(),
-                new MapSqlParameterSource("now", delegate.splitTimestamp(now)), Long.class);
+        Long depth = countTemplate.queryForObject(
+                delegate.visibleWorkCount(),
+                new MapSqlParameterSource("now", delegate.splitTimestamp(now)), Long.class
+        );
         return depth == null ? 0L : depth;
     }
 
@@ -183,7 +222,7 @@ public final class JdbcWorkQueue implements WorkQueue {
         // requireNonNull: the same invariant as claim()
         return Objects.requireNonNull(claimTransaction.execute(_ -> {
             var sessions = new JdbcSessions(tickTemplate, delegate);
-            var activeNodes = new java.util.HashSet<String>();
+            var activeNodes = new HashSet<String>();
             for (String nodeId : ordered.stream().map(Requeue::nodeId).distinct().sorted().toList()) {
                 sessions.lock(nodeId).filter(sessions::active).ifPresent(node -> activeNodes.add(node.nodeId()));
             }
@@ -192,23 +231,35 @@ public final class JdbcWorkQueue implements WorkQueue {
             transitions.lockJobs(metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList());
             var retired = transitions.retiredJobs(metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList());
             var cancelled = transitions.cancellationRequests(ordered.stream().map(Requeue::executionId).toList());
-            Map<ExecutionId, Instant> finishedCancellations = new java.util.LinkedHashMap<>();
+            Map<ExecutionId, Instant> finishedCancellations = new LinkedHashMap<>();
             int requeued = 0;
             for (Requeue order : ordered) {
                 if (!activeNodes.contains(order.nodeId())) {
                     continue;
                 }
                 var stored = metadata.get(order.executionId());
-                if (stored == null) continue;
+                if (stored == null) {
+                    continue;
+                }
                 boolean terminal = cancelled.contains(order.executionId()) || retired.contains(stored.jobKey());
-                var params = JdbcSupport.fencedLeaseDeleteParams(order.executionId().value(), order.nodeId(),
-                        order.claimToken(), order.attemptNumber());
-                if (!terminal) params.addValue("visibleAt", delegate.splitTimestamp(order.visibleAt()))
-                        .addValue("nextAttempt", order.attemptNumber()).addValue("cancelRequested", false);
-                int fenceWon = tickTemplate.update(terminal ? delegate.fencedLeaseDelete() : delegate.fencedReleaseWork(), params);
+                var params = JdbcSupport.fencedLeaseDeleteParams(
+                        order.executionId().value(), order.nodeId(),
+                        order.claimToken(), order.attemptNumber()
+                );
+                if (!terminal) {
+                    params.addValue("visibleAt", delegate.splitTimestamp(order.visibleAt()))
+                            .addValue("nextAttempt", order.attemptNumber()).addValue("cancelRequested", false);
+                }
+                int fenceWon = tickTemplate.update(
+                        terminal ? delegate.fencedLeaseDelete() : delegate.fencedReleaseWork(),
+                        params
+                );
                 if (fenceWon == 1) {
-                    if (terminal) finishedCancellations.put(order.executionId(), sessions.now());
-                    else requeued++;
+                    if (terminal) {
+                        finishedCancellations.put(order.executionId(), sessions.now());
+                    } else {
+                        requeued++;
+                    }
                 }
             }
             transitions.finishCancellations(finishedCancellations);
@@ -252,14 +303,18 @@ public final class JdbcWorkQueue implements WorkQueue {
             MapSqlParameterSource params = new MapSqlParameterSource("executionId", id.value());
             var transitions = new JdbcExecutionTransitions(jdbcTemplate, delegate);
             var job = transitions.jobOf(id);
-            if (job.isEmpty()) return false;
+            if (job.isEmpty()) {
+                return false;
+            }
             transitions.lockJobs(List.of(job.orElseThrow()));
             int rearmed = jdbcTemplate.update(delegate.rearmExecutionByCas(), params.addValue("retired", false));
             if (rearmed == 0) {
                 return false;
             }
-            jdbcTemplate.update(delegate.rearmReadyFromHistory(),
-                    params.addValue("visibleAt", delegate.splitTimestamp(now)));
+            jdbcTemplate.update(
+                    delegate.rearmReadyFromHistory(),
+                    params.addValue("visibleAt", delegate.splitTimestamp(now))
+            );
             return true;
         }));
     }

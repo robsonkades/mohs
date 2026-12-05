@@ -19,6 +19,8 @@ IF OBJECT_ID('mohs_job_definitions', 'U') IS NULL
 CREATE TABLE mohs_job_definitions (
     job_key         NVARCHAR(255) COLLATE Latin1_General_100_BIN2 PRIMARY KEY,
     name            NVARCHAR(255),
+    description     NVARCHAR(2000),
+    owner           NVARCHAR(255),
 
     schedule_type   NVARCHAR(20)  NOT NULL,
     schedule_revision BIGINT NOT NULL DEFAULT 1,
@@ -41,6 +43,9 @@ CREATE TABLE mohs_job_definitions (
     paused          BIT           NOT NULL DEFAULT 0,
     retired         BIT           NOT NULL DEFAULT 0,
     next_fire_at    DATETIME2(6),
+    last_execution_id NVARCHAR(36) COLLATE Latin1_General_100_BIN2,
+    last_started_attempt INT,
+    last_started_at DATETIME2(6),
     created_at      DATETIME2(6)     NOT NULL,
     updated_at      DATETIME2(6)     NOT NULL,
     executable_key         NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL,
@@ -132,6 +137,12 @@ CREATE TABLE mohs_execution (
     payload         NVARCHAR(MAX) NOT NULL,
     input_contract NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL,
     last_claim_token NVARCHAR(36) COLLATE Latin1_General_100_BIN2,
+    started_at DATETIME2(6),
+    started_attempt INT,
+    started_claim_token NVARCHAR(36) COLLATE Latin1_General_100_BIN2,
+    started_runner NVARCHAR(255) COLLATE Latin1_General_100_BIN2,
+    started_node_id NVARCHAR(36) COLLATE Latin1_General_100_BIN2,
+    started_context_token NVARCHAR(36) COLLATE Latin1_General_100_BIN2,
     last_attempt_number INT NOT NULL DEFAULT 0,
     last_attempt_node_id NVARCHAR(36) COLLATE Latin1_General_100_BIN2,
     last_attempt_started_at DATETIME2(6),
@@ -165,3 +176,13 @@ CREATE TABLE mohs_idempotency (
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_mohs_idempotency_created' AND object_id = OBJECT_ID('mohs_idempotency', 'U'))
     CREATE CLUSTERED INDEX ix_mohs_idempotency_created ON mohs_idempotency (expires_at);
+
+IF OBJECT_ID('mohs_history_coverage', 'U') IS NULL
+CREATE TABLE mohs_history_coverage (
+    singleton_id INT PRIMARY KEY CHECK (singleton_id = 1),
+    covered_since DATETIME2(6) NOT NULL
+);
+
+INSERT INTO mohs_history_coverage (singleton_id, covered_since)
+SELECT 1, SYSUTCDATETIME()
+WHERE NOT EXISTS (SELECT 1 FROM mohs_history_coverage WHERE singleton_id = 1);

@@ -8,9 +8,12 @@ import java.util.Objects;
  */
 public final class GeneratedId {
 
-    private GeneratedId() {}
+    private GeneratedId() {
+    }
 
     /**
+     * Validates a canonical lowercase UUIDv7 supplied at an API or storage boundary.
+     *
      * @param value the serialized identifier
      * @param name  the argument name for a validation failure
      * @return the unchanged canonical value
@@ -25,7 +28,9 @@ public final class GeneratedId {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             if (i == 8 || i == 13 || i == 18 || i == 23) {
-                if (c != '-') throw invalid(name);
+                if (c != '-') {
+                    throw invalid(name);
+                }
             } else if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) {
                 throw invalid(name);
             }

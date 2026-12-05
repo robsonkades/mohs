@@ -8,10 +8,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
-
 import javax.sql.DataSource;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -20,7 +20,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
@@ -48,10 +47,14 @@ class JdbcCompletionQueryCostTest {
         String nodeId = TestIds.value("completion-cost-node");
         var requests = IntStream.range(0, total).mapToObj(i -> new SubmissionStore.NewExecution(
                 ExecutionId.of(TestIds.value("completion-cost-" + i)), key, 0, 20, NOW, NOW, "test", batchId, null,
-                InputFixtures.encode(key, "input"), SubmissionStore.Origin.MANUAL, null)).toList();
+                InputFixtures.encode(key, "input"), SubmissionStore.Origin.MANUAL, null
+        )).toList();
         TestSubmissions.declare(source, dialect, requests);
-        new JdbcSubmissionStore(source, dialect, Duration.ofDays(7)).accept(requests,
-                new SubmissionStore.NewBatch(batchId, "cost"), () -> {});
+        new JdbcSubmissionStore(source, dialect, Duration.ofDays(7)).accept(
+                requests,
+                new SubmissionStore.NewBatch(batchId, "cost"), () -> {
+                }
+        );
         TestSessions.seed(source, dialect, nodeId, EngineState.RUNNING, Duration.ofMinutes(5));
         var claims = new JdbcWorkQueue(source, dialect).claim(0, nodeId, total, List.of(), NOW);
         assertThat(claims).hasSize(total);
@@ -62,8 +65,10 @@ class JdbcCompletionQueryCostTest {
                 case 1 -> ExecutionState.FAILED;
                 default -> ExecutionState.CANCELLED;
             };
-            return new LeaseStore.CompletionResult(claim.executionId(), key, nodeId, claim.claimToken(), 1,
-                    NOW, NOW, outcome, null, null, null);
+            return new LeaseStore.CompletionResult(
+                    claim.executionId(), key, nodeId, claim.claimToken(), 1,
+                    NOW, NOW, outcome, null, null, null
+            );
         }).toList();
 
         var counted = new CountingDataSource(source);
@@ -74,7 +79,7 @@ class JdbcCompletionQueryCostTest {
         var lastId = results.stream().map(LeaseStore.CompletionResult::executionId)
                 .max(Comparator.comparing(ExecutionId::value)).orElseThrow();
         assertThat(completed.entrySet().stream().filter(entry -> entry.getValue().closedBatch() != null)
-                .map(java.util.Map.Entry::getKey)).containsExactly(lastId);
+                .map(Map.Entry::getKey)).containsExactly(lastId);
         var counters = new JdbcBatchStore(source, dialect).find(batchId).orElseThrow();
         assertThat(counters.succeeded()).isEqualTo((total + 2) / 3);
         assertThat(counters.failed()).isEqualTo(total - counters.succeeded());
@@ -102,15 +107,19 @@ class JdbcCompletionQueryCostTest {
         }
 
         private Connection wrap(Connection connection) {
-            return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
+            return (Connection) Proxy.newProxyInstance(
+                    Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
                     (_, method, arguments) -> {
-                if (method.getName().equals("prepareStatement")) statements.incrementAndGet();
-                try {
-                    return method.invoke(connection, arguments);
-                } catch (InvocationTargetException failure) {
-                    throw failure.getCause();
-                }
-            });
+                        if (method.getName().equals("prepareStatement")) {
+                            statements.incrementAndGet();
+                        }
+                        try {
+                            return method.invoke(connection, arguments);
+                        } catch (InvocationTargetException failure) {
+                            throw failure.getCause();
+                        }
+                    }
+            );
         }
     }
 }

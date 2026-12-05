@@ -12,7 +12,7 @@ pinned explicitly, that is stated instead of guessing a number.
 | Java | **25** | The whole backend | `maven.compiler.release=25` |
 | Maven | Wrapper included | Build | `./mvnw` |
 | TypeScript | ~7.0.2 | The dashboard | `mohs-ui/frontend` |
-| Node.js | v22.12.0, pinned | Building the dashboard | `frontend-maven-plugin` |
+| Node.js | v22.23.5, pinned | Building the dashboard | `frontend-maven-plugin` |
 
 Java 25 features actually used: records, sealed interfaces, pattern matching in `switch`, record
 deconstruction patterns, unnamed variables (`_`), text blocks, virtual threads.
@@ -26,10 +26,10 @@ the tree is written in its shape with the stable API.
 
 | Technology | Version | Purpose | Where used |
 | --- | --- | --- | --- |
-| Spring Boot | **4.1.1** | Auto-configuration, lifecycle, the test slice | Imported as a BOM, not inherited as a parent |
+| Spring Boot | **4.1.2** | Auto-configuration, lifecycle, the test slice | Imported as a BOM, not inherited as a parent |
 | Spring Framework | BOM-managed | `spring-core` (annotations), `spring-context`, `spring-tx`, `spring-jdbc` | Across the reactor |
 | Spring Web MVC | BOM-managed, **`<optional>`** | The REST API and the dashboard's static handler | `mohs-rest`, the starter |
-| Jackson | BOM-managed (Jackson 3 — `tools.jackson.databind`) | Payload serialisation, REST bodies | `mohs-store-jdbc`, `mohs-rest` |
+| Jackson | Explicit Jackson BOM 3.1.8 (`tools.jackson.databind`) | Payload serialisation, REST bodies | `mohs-store-jdbc`, `mohs-rest` |
 | Micrometer | BOM-managed (`micrometer-core`) | The `mohs.*` metrics | `mohs-engine` |
 | SLF4J | BOM-managed | Logging façade | Everywhere |
 | JSpecify | BOM-managed | Nullness annotations | Every module |
@@ -72,17 +72,17 @@ threshold, so no single coverage figure is asserted.
 | TanStack Router | ^1.170.21 | Routing, with per-route code splitting |
 | TanStack Query | ^5.62.0 | Server state |
 | TanStack Table | ^9.1.2 | Tables |
-| Recharts | ^3.8.0 | Charts |
+| Recharts | ^3.10.1 | Charts |
 | Tailwind CSS | ^4.3.3 | Styling, via the Vite plugin |
-| Radix UI + shadcn | ^1.6.7 / ^4.16.2 | Component primitives |
+| Radix UI + shadcn components | ^1.6.7 / local source and MIT-licensed CSS | Component primitives; no shadcn CLI dependency |
 | lucide-react | ^1.31.0 | Icons |
 | cmdk | ^1.1.1 | The command palette |
 | react-day-picker | ^10.0.1 | Date filtering |
-| Vite | ^8.2.1 | Build and dev server |
+| Vite | ^8.3.8 | Build and dev server |
 | Fontsource Geist / JetBrains Mono | ^5.3.0 | Fonts, self-hosted |
 
-**Scripts defined**: `dev`, `build` (`tsc -b && vite build`), `typecheck`, `preview`. **No `test` and
-no `lint`.**
+**Scripts defined**: `dev`, `build` (`tsc -b && vite build`), `typecheck`, `test` (Node's built-in test
+runner), `preview`. No separate lint script.
 
 ## Build plugins
 
@@ -91,7 +91,7 @@ no `lint`.**
 | `maven-compiler-plugin` | 3.15.0 | Release 25, `-parameters` |
 | `maven-surefire-plugin` | 3.6.0 | Tests; its default include pattern keeps `*Scenario` out |
 | `maven-jar-plugin` | **3.5.1** | `Automatic-Module-Name`. Pinned so a published jar does not vary by build machine |
-| `spring-boot-maven-plugin` | 4.1.1 | Repackage, `mohs-demo` only |
+| `spring-boot-maven-plugin` | 4.1.2 | Repackage, `mohs-demo` only |
 | `frontend-maven-plugin` | 2.0.2 | Node, `npm ci`, `npm run build` |
 | `maven-resources-plugin` | 3.5.0 | Copies the bundle onto the classpath |
 | `spring-boot-configuration-processor` | BOM-managed | IDE metadata for `mohs.*` |

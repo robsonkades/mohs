@@ -34,10 +34,11 @@ import java.util.Objects;
  * @param outcome    the recorded outcome of the attempt
  * @param error      the recorded failure text, or {@code null} when unavailable
  */
-public record Attempt(int number, Instant startedAt, @Nullable Instant finishedAt, ExecutionState outcome, @Nullable String error) {
+public record Attempt(int number, Instant startedAt, @Nullable Instant finishedAt, ExecutionState outcome,
+                      @Nullable String error) {
 
     /**
-     * Creates a {@code Attempt} with the supplied values.
+     * Requires a one-based number and an error exactly when the outcome is failed.
      *
      * @param number     the one-based attempt number
      * @param startedAt  the instant this attempt began

@@ -10,50 +10,46 @@
    utilities that the generated ui/*.tsx components rely on (dialogs, selects,
    accordions...). Not decorative — required for those components to work. */
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./shadcn-variants.css";
+@import "./workspace.css";
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens — dark-first Mission Control
-   aesthetic. Depth comes from tonal layering (deep page → muted cards) and hard 1px
-   dividers, never soft shadows. Color is reserved for status semantics; the periwinkle
-   primary owns interactions and the lime accent marks high-visibility highlights.
-   The app never leaves dark mode — see `class="dark"` on <html> in index.html — so
-   every token below is defined once, here, rather than duplicated across a
-   light `:root` / `.dark` pair. */
+/* Light operational workspace: white working surfaces, quiet dividers and cobalt actions.
+   Status colors are dark enough to remain legible on their tinted light backgrounds. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
   /* Tonal layers */
-  --page: #0b0c0e; /* level 0 — base canvas (surface-deep) */
-  --surface: #16171a; /* level 1 — cards and tables (surface-muted) */
-  --surface-bright: #38393b; /* hover layer inside cards */
-  --ink: #e3e2e5; /* on-surface */
-  --ink-secondary: #c5c5d8; /* on-surface-variant */
-  --ink-muted: #a6a6b7; /* readable secondary text, including on the hover layer */
-  --gridline: #1f2124; /* border-subtle */
-  --baseline: #444655; /* outline-variant */
-  --border-hairline: #1f2124;
+  --page: #f7f8fa;
+  --surface: #ffffff;
+  --surface-bright: #eef3fa;
+  --ink: #202936;
+  --ink-secondary: #435169;
+  --ink-muted: #5e6b7f;
+  --gridline: #e0e5ed;
+  --baseline: #64748b;
+  --border-hairline: #e0e5ed;
 
-  /* Primary interaction color + lime highlight (never used for status) */
-  --brand: #bbc3ff;
-  --brand-strong: #dfe0ff; /* hover on solid primary */
-  --brand-light: #7586ff; /* primary-container — gradients, focus glow */
-  --on-brand: #001a97;
+  /* Blue is reserved for actions; status colors retain their own labels. */
+  --brand: #2457d6;
+  --brand-strong: #1b46b3;
+  --brand-light: #416ad6;
+  --on-brand: #ffffff;
   /* Named apart from shadcn's `--accent` (menu/sidebar hover fill, see below) —
      this is a single high-visibility pointer color (e.g. the "now" marker on a
      chart), a distinct concept that happens to share the word "accent". */
-  --accent-highlight: #b3f71e;
+  --accent-highlight: #855713;
 
   /* Status palette — the "north star" of the UI, workflow states only */
-  --status-good: #10b981; /* SUCCEEDED */
-  --status-warning: #f59e0b; /* PAUSED */
-  --status-serious: #e3711d; /* saturation / nearing limit */
-  --status-critical: #f43f5e; /* FAILED */
-  --status-info: #3b82f6; /* RUNNING */
-  --status-neutral: #94a3b8; /* WAITING */
-  --status-cancelled: #71717a; /* CANCELLED — dimmed */
-  --metric-rate: #a855f7; /* executions/s — a RATE, not a state: no badge may use it */
+  --status-good: #14704f; /* SUCCEEDED */
+  --status-warning: #855713; /* PAUSED */
+  --status-serious: #a64a12; /* saturation / nearing limit */
+  --status-critical: #b42339; /* FAILED */
+  --status-info: #2359b8; /* RUNNING */
+  --status-neutral: #526176; /* WAITING */
+  --status-cancelled: #596477;
+  --metric-rate: #087f8c; /* executions/s is a rate, distinct from status colors. */
 
   /* shadcn semantic tokens — aliased onto the tones above so every generated
      ui/*.tsx component themes correctly without introducing new colors. */
@@ -65,28 +61,33 @@
   --popover-foreground: var(--ink);
   --primary: var(--brand);
   --primary-foreground: var(--on-brand);
-  --secondary: var(--surface);
+  --secondary: #edf1f7;
   --secondary-foreground: var(--ink);
-  --muted: var(--surface);
+  --muted: #f0f3f7;
   --muted-foreground: var(--ink-muted);
   --accent: var(--surface-bright); /* hover/selected fill in menus, sidebar, etc. */
   --accent-foreground: var(--ink);
   --destructive: var(--status-critical);
   --border: var(--gridline);
-  --input: var(--gridline);
+  --input: #8390a2;
   --ring: var(--brand-light);
   --chart-1: var(--status-good);
   --chart-2: var(--status-info);
   --chart-3: var(--status-warning);
   --chart-4: var(--status-critical);
   --chart-5: var(--status-neutral);
-  --radius: 0.5rem;
-  --sidebar: var(--page);
+  --radius: 0.375rem;
+  --panel-radius: 9px;
+  --control-height: 36px;
+  --control-height-sm: 32px;
+  --control-height-lg: 44px;
+  --control-radius: 6px;
+  --sidebar: #f3f5f8;
   --sidebar-foreground: var(--ink);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: var(--on-brand);
-  --sidebar-accent: var(--surface);
-  --sidebar-accent-foreground: var(--ink);
+  --sidebar-accent: #e7edfc;
+  --sidebar-accent-foreground: var(--brand);
   --sidebar-border: var(--gridline);
   --sidebar-ring: var(--brand-light);
 }
@@ -180,9 +181,8 @@
 
   html {
     font-family: var(--font-sans);
-    /* Reserves the scrollbar's width on every route, so routes that don't need to scroll
-       don't shift the mx-auto-centered shell sideways relative to ones that do. */
-    scrollbar-gutter: stable;
+    /* Match Concept 01's available canvas, including the centered 1560px workspace. */
+    scrollbar-gutter: auto;
     @apply font-sans;
   }
 
@@ -190,6 +190,7 @@
     background-color: var(--page);
     color: var(--ink);
     @apply bg-background text-foreground;
+    -webkit-font-smoothing: antialiased;
   }
 
   button:not(:disabled),
@@ -202,21 +203,73 @@
     cursor: not-allowed;
   }
 
-  /* Focus is a glow, not a shadow: 1px primary stroke plus a soft primary halo. */
+  /* A visible focus boundary on both white surfaces and tinted controls. */
   :focus-visible {
-    outline: 1px solid var(--brand);
-    outline-offset: 1px;
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand-light) 25%, transparent);
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
   }
 }
 
 @layer components {
   .metric-cell {
-    box-shadow: 1px 1px 0 var(--gridline);
+    box-shadow: 1px 0 0 var(--gridline);
   }
 
+  .feedback-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, var(--status-critical) 25%, transparent);
+    border-radius: var(--control-radius);
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--status-critical) 4%, var(--surface));
+    overflow-wrap: anywhere;
+  }
+  .feedback-inline > span { width: 24px; height: 24px; }
+  .feedback-inline > p { text-align: left; max-width: none; }
+  .feedback-inline > p:nth-of-type(2) { flex: 1 1 200px; }
+  .feedback-inline > button { margin-left: auto; }
+
+  .workspace-native-select {
+    height: var(--control-height);
+    min-width: 0;
+    border: 1px solid var(--input);
+    border-radius: var(--control-radius);
+    background: var(--surface);
+    padding: 0 10px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .workspace-native-select:disabled { background: var(--muted); opacity: .6; cursor: not-allowed; }
+
+  [data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"],
+  [data-slot="dropdown-menu-radio-item"], [data-slot="select-item"] { min-height: 32px; }
+
+  .mohs-mark {
+    display: inline-flex;
+    width: 24px;
+    height: 28px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    transform: skewY(-14deg);
+  }
+
+  .mohs-mark span {
+    width: 6px;
+    height: 14px;
+    border-radius: 1px;
+    background: var(--brand);
+  }
+
+  .mohs-mark span:nth-child(2) { height: 24px; }
+  .mohs-mark span:nth-child(3) { height: 19px; }
+
   .workspace-content {
-    scroll-margin-top: 5.5rem;
+    scroll-margin-top: 4.5rem;
     animation: workspace-enter 180ms ease-out;
   }
 
@@ -291,5 +344,32 @@
       animation: none;
       opacity: 0;
     }
+  }
+
+  /* Keep dense desktop controls comfortable to operate on a narrow touch screen. */
+  @media (max-width: 760px) {
+    [data-variant][data-size]:not([data-day]),
+    [data-slot="sidebar-menu-button"],
+    [data-slot="select-trigger"],
+    [data-slot="toggle-group-item"] {
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+
+    [data-slot="input"] {
+      min-height: 2.75rem;
+    }
+
+    [data-slot="command-input-wrapper"] [data-slot="input-group"],
+    .workspace-native-select { min-height: 2.75rem; }
+    [data-slot="input"], [data-slot="textarea"], [data-slot="command-input"],
+    .workspace-native-select { font-size: 16px; }
+    [data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"], [data-slot="select-item"] { min-height: 44px; }
+  }
+
+  /* All primitives, including portalled menus and dialogs, honor reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   }
 }

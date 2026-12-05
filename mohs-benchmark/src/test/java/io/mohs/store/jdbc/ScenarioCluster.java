@@ -15,6 +15,11 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.resource.ExecutionWindow;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.SubmissionStore;
 
 import java.time.Clock;
@@ -27,14 +32,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-
+import java.util.function.UnaryOperator;
 import javax.sql.DataSource;
 
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
-
 import tools.jackson.databind.json.JsonMapper;
-
 import io.github.robsonkades.uuidv7.UUIDv7;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
@@ -58,6 +61,7 @@ import io.mohs.engine.MohsImpl;
 import io.mohs.engine.RunnerRegistry;
 import io.mohs.engine.Shards;
 import io.mohs.engine.WorkQueue;
+import io.mohs.test.InputFixtures;
 
 /**
  * A cluster of N nodes inside ONE JVM, against a real database in a container — PostgreSQL by
@@ -88,10 +92,14 @@ import io.mohs.engine.WorkQueue;
  */
 final class ScenarioCluster implements AutoCloseable {
 
-    /** A single offer of 100k would blow past the driver's parameter limit. */
+    /**
+     * A single offer of 100k would blow past the driver's parameter limit.
+     */
     private static final int OFFER_BATCH_SIZE = 1_000;
 
-    /** How often {@link #awaitUntil} re-reads the database while waiting. */
+    /**
+     * How often {@link #awaitUntil} re-reads the database while waiting.
+     */
     private static final Duration POLL_INTERVAL = Duration.ofMillis(50);
 
     /**
@@ -111,7 +119,7 @@ final class ScenarioCluster implements AutoCloseable {
      * on {@code close}.
      */
     record Node(Engine engine, HandlerRegistry handlers, RunnerRegistry runners, CompletionBatcher batcher,
-            SimpleAsyncTaskExecutor events, List<ExecutionListener> listeners) {
+                SimpleAsyncTaskExecutor events, List<ExecutionListener> listeners) {
     }
 
     private final DataSource dataSource;
@@ -127,7 +135,9 @@ final class ScenarioCluster implements AutoCloseable {
     private final JdbcBatchStore batchStore;
     private final List<Node> nodes = new ArrayList<>();
 
-    /** The reference dialect — the shape every scenario had hardcoded before there was a choice. */
+    /**
+     * The reference dialect — the shape every scenario had hardcoded before there was a choice.
+     */
     ScenarioCluster(DataSource dataSource, Clock clock) {
         this(dataSource, clock, new PostgresJdbcDelegate());
     }
@@ -166,9 +176,17 @@ final class ScenarioCluster implements AutoCloseable {
         return List.copyOf(nodes);
     }
 
-    /** Registers an on-demand job definition; {@code policy} receives the spec to point at a runner, a limit or a cap. */
-    void defineJob(String jobKey, java.util.function.UnaryOperator<io.mohs.core.definition.JobOptions> policy) {
-        jobStore.upsert(JobDefinition.of(jobKey, new io.mohs.core.schedule.OnDemandSpec(), policy.apply(io.mohs.core.definition.JobOptions.defaults()), io.mohs.core.schedule.Misfire.IGNORE, false));
+    /**
+     * Registers an on-demand job definition; {@code policy} receives the spec to point at a runner, a limit or a cap.
+     */
+    void defineJob(String jobKey, UnaryOperator<JobOptions> policy) {
+        jobStore.upsert(JobDefinition.of(
+                jobKey,
+                new OnDemandSpec(),
+                policy.apply(JobOptions.defaults()),
+                Misfire.IGNORE,
+                false
+        ));
     }
 
     /**
@@ -181,7 +199,13 @@ final class ScenarioCluster implements AutoCloseable {
      * from moving what the bench measures without anyone deciding to.
      */
     void defineRecurring(String jobKey, Duration every) {
-        jobStore.upsert(JobDefinition.of(jobKey, new io.mohs.core.schedule.IntervalSpec(every, false), io.mohs.core.definition.JobOptions.defaults().withRetries(0), io.mohs.core.schedule.Misfire.IGNORE, false));
+        jobStore.upsert(JobDefinition.of(
+                jobKey,
+                new IntervalSpec(every, false),
+                JobOptions.defaults().withRetries(0),
+                Misfire.IGNORE,
+                false
+        ));
     }
 
     /**
@@ -193,7 +217,7 @@ final class ScenarioCluster implements AutoCloseable {
     }
 
     Node addNode(EngineSettings settings, List<ExecutionListener> listeners,
-            List<io.mohs.core.resource.ExecutionWindow> windows) {
+            List<ExecutionWindow> windows) {
         HandlerRegistry handlers = new HandlerRegistry();
         EngineMetrics metrics = new EngineMetrics(new SimpleMeterRegistry());
         RunnerRegistry runners = new RunnerRegistry(
@@ -208,13 +232,29 @@ final class ScenarioCluster implements AutoCloseable {
         // Events scale WITH dispatch (PERFORMANCE.md: "under high throughput, 16 becomes a queue;
         // raise it along with dispatch") — the production default is the 4:1 ratio of 64/16, not
         // the literal 16
-        SimpleAsyncTaskExecutor events = MohsExecutors.ioBoundExecutor("mohs-events-scenario",
-                Math.max(1, settings.dispatchConcurrency() / DISPATCH_TO_EVENT_RATIO));
-        Dispatcher dispatcher = new Dispatcher(leaseStore, jobStore, handlers, clock, List.of(), listeners,
-                events, metrics, batcher);
-        Engine engine = new Engine(workQueue, dispatcher, historyStore, leaseStore, jobStore, nodeStore,
-                new JdbcSubmissionStore(dataSource, delegate, java.time.Duration.ofDays(7)), new ExecutionWindowRegistry(windows),
-                rateLimitStore, clock, settings, runners, metrics);
+        SimpleAsyncTaskExecutor events = MohsExecutors.ioBoundExecutor(
+                "mohs-events-scenario",
+                Math.max(1, settings.dispatchConcurrency() / DISPATCH_TO_EVENT_RATIO)
+        );
+        Dispatcher dispatcher = new Dispatcher(
+                leaseStore, jobStore, handlers, clock, List.of(), listeners,
+                events, metrics, batcher
+        );
+        Engine engine = new Engine(
+                workQueue,
+                dispatcher,
+                historyStore,
+                leaseStore,
+                jobStore,
+                nodeStore,
+                new JdbcSubmissionStore(dataSource, delegate, Duration.ofDays(7)),
+                new ExecutionWindowRegistry(windows),
+                rateLimitStore,
+                clock,
+                settings,
+                runners,
+                metrics
+        );
         Node node = new Node(engine, handlers, runners, batcher, events, List.copyOf(listeners));
         nodes.add(node);
         return node;
@@ -228,11 +268,28 @@ final class ScenarioCluster implements AutoCloseable {
      * engine PLUS the entry path, which is where a batch is born.
      */
     MohsImpl facadeFor(Node node) {
-        return new MohsImpl(jobStore, workQueue, historyStore, leaseStore, new JdbcSubmissionStore(dataSource, delegate, java.time.Duration.ofDays(7)),
-                nodeStore, rateLimitStore, node.handlers(), clock, node.engine(), batchStore, node.runners(), node.engine()::signalWorkScheduled, List.of(), Runnable::run);
+        return new MohsImpl(
+                jobStore,
+                workQueue,
+                historyStore,
+                leaseStore,
+                new JdbcSubmissionStore(dataSource, delegate, Duration.ofDays(7)),
+                nodeStore,
+                rateLimitStore,
+                node.handlers(),
+                clock,
+                node.engine(),
+                batchStore,
+                node.runners(),
+                node.engine()::signalWorkScheduled,
+                List.of(),
+                Runnable::run
+        );
     }
 
-    /** Registers the same handler on every node created so far. */
+    /**
+     * Registers the same handler on every node created so far.
+     */
     void registerEverywhere(String jobKey, JobHandler handler) {
         nodes.forEach(node -> node.handlers().register(JobKey.of(jobKey), handler, Object.class));
     }
@@ -255,17 +312,35 @@ final class ScenarioCluster implements AutoCloseable {
             ExecutionId id = ExecutionId.of(UUIDv7.randomUUID().toString());
             int shard = Shards.of(id);
             ids.add(id);
-            rows.add(new SubmissionStore.NewExecution(id, key, shard, priority, now, now, "scenario", null, null, io.mohs.test.InputFixtures.encode(key, ""), io.mohs.engine.SubmissionStore.Origin.MANUAL, null));
+            rows.add(new SubmissionStore.NewExecution(
+                    id,
+                    key,
+                    shard,
+                    priority,
+                    now,
+                    now,
+                    "scenario",
+                    null,
+                    null,
+                    InputFixtures.encode(key, ""),
+                    SubmissionStore.Origin.MANUAL,
+                    null
+            ));
         }
         for (int from = 0; from < count; from += OFFER_BATCH_SIZE) {
             int to = Math.min(from + OFFER_BATCH_SIZE, count);
-            new JdbcSubmissionStore(dataSource, delegate, java.time.Duration.ofDays(7))
-                    .accept(rows.subList(from, to), null, () -> {});
+            new JdbcSubmissionStore(dataSource, delegate, Duration.ofDays(7))
+                    .accept(
+                            rows.subList(from, to), null, () -> {
+                            }
+                    );
         }
         return ids;
     }
 
-    /** Waits until the condition holds or the ceiling expires; returns whether it held (the scenario decides whether that is a failure). */
+    /**
+     * Waits until the condition holds or the ceiling expires; returns whether it held (the scenario decides whether that is a failure).
+     */
     static boolean awaitUntil(Duration timeout, BooleanSupplier condition) {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (System.nanoTime() < deadline) {
@@ -282,7 +357,9 @@ final class ScenarioCluster implements AutoCloseable {
         return condition.getAsBoolean();
     }
 
-    /** Queue and ownership empty at the same time: every backlog scenario's definition of "drained". */
+    /**
+     * Queue and ownership empty at the same time: every backlog scenario's definition of "drained".
+     */
     boolean isDrained() {
         return countReady() == 0 && countLease() == 0;
     }
@@ -298,8 +375,10 @@ final class ScenarioCluster implements AutoCloseable {
      * a time zone is worse than no bench.
      */
     Duration oldestQueuedAge() {
-        Instant oldest = jdbcTemplate.query("SELECT MIN(visible_at) AS oldest FROM mohs_work WHERE work_state = 'READY'",
-                rs -> rs.next() ? delegate.readSplitTimestamp(rs, "oldest") : null);
+        Instant oldest = jdbcTemplate.query(
+                "SELECT MIN(visible_at) AS oldest FROM mohs_work WHERE work_state = 'READY'",
+                rs -> rs.next() ? delegate.readSplitTimestamp(rs, "oldest") : null
+        );
         return oldest == null ? Duration.ZERO : Duration.between(oldest, clock.instant());
     }
 
@@ -312,7 +391,8 @@ final class ScenarioCluster implements AutoCloseable {
     int countMaterialisedJobs(String jobKeyPrefix) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(DISTINCT job_key) FROM mohs_execution WHERE job_key LIKE ?", Integer.class,
-                jobKeyPrefix + "%");
+                jobKeyPrefix + "%"
+        );
         return count == null ? 0 : count;
     }
 
@@ -350,19 +430,21 @@ final class ScenarioCluster implements AutoCloseable {
         // harness that formats rather than counts and so has to hold on every backend a run can
         // select: `||` is logical OR in MySQL, and MySQL's only_full_group_by rejects a selected
         // expression that is not itself grouped.
-        return jdbcTemplate.query("""
-                SELECT CONCAT(last_attempt_error_type, ': ', LEFT(last_attempt_error, 60)) AS kind, count(*) AS total
-                  FROM mohs_execution
-                 WHERE last_attempt_error_type IS NOT NULL
-                 GROUP BY CONCAT(last_attempt_error_type, ': ', LEFT(last_attempt_error, 60))
-                 ORDER BY count(*) DESC
-                """, rs -> {
-            Map<String, Integer> kinds = new LinkedHashMap<>();
-            while (rs.next()) {
-                kinds.put(rs.getString("kind"), rs.getInt("total"));
-            }
-            return kinds;
-        });
+        return jdbcTemplate.query(
+                """
+                        SELECT CONCAT(last_attempt_error_type, ': ', LEFT(last_attempt_error, 60)) AS kind, count(*) AS total
+                          FROM mohs_execution
+                         WHERE last_attempt_error_type IS NOT NULL
+                         GROUP BY CONCAT(last_attempt_error_type, ': ', LEFT(last_attempt_error, 60))
+                         ORDER BY count(*) DESC
+                        """, rs -> {
+                    Map<String, Integer> kinds = new LinkedHashMap<>();
+                    while (rs.next()) {
+                        kinds.put(rs.getString("kind"), rs.getInt("total"));
+                    }
+                    return kinds;
+                }
+        );
     }
 
     private int count(String sql, Object... args) {

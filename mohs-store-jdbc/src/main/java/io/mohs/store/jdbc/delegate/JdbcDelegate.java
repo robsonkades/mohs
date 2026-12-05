@@ -17,14 +17,15 @@ package io.mohs.store.jdbc.delegate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-
 import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
@@ -34,6 +35,38 @@ import io.mohs.store.jdbc.JdbcTimestamps;
  * Transaction-owning stores may keep SQL specific to their complete operation locally.
  */
 public interface JdbcDelegate {
+
+    /**
+     * Lock the current incarnation before admitting an attempt; session and job locks precede it.
+     *
+     * @return SQL that locks and reads the current execution lease
+     */
+    default String lockAttemptStart() {
+        return "SELECT job_key, node_id, claim_token, attempt, cancel_requested FROM mohs_work WHERE execution_id = :executionId AND work_state = 'LEASED' FOR UPDATE";
+    }
+
+    /**
+     * Records admission to the handler for the claimed execution.
+     *
+     * @return update statement for the admitted execution's start time, token and runner
+     */
+    default String recordAttemptStart() {
+        return "UPDATE mohs_execution SET started_at = :startedAt, started_attempt = :attempt, started_claim_token = :claimToken, started_runner = :runner, started_node_id = :nodeId, started_context_token = :claimToken WHERE execution_id = :executionId AND job_key = :jobKey";
+    }
+
+    /**
+     * Advances a job's latest admission using execution ID to break timestamp ties.
+     *
+     * @return conditional update of the job's latest recorded start
+     */
+    default String recordJobStart() {
+        return """
+                UPDATE mohs_job_definitions
+                SET last_execution_id = :executionId, last_started_attempt = :attempt, last_started_at = :startedAt
+                WHERE job_key = :jobKey AND (last_started_at IS NULL OR last_started_at < :startedAt
+                    OR (last_started_at = :startedAt AND last_execution_id <= :executionId))
+                """;
+    }
 
     /**
      * Reads identity, active state and schedule while holding the definition's update lock until transaction end.
@@ -46,12 +79,20 @@ public interface JdbcDelegate {
      */
     String lockBindingOwner();
 
-    /** Current catalog fingerprint under its singleton mutex, independent of an older host snapshot. */
+    /**
+     * Current catalog fingerprint under its singleton mutex, independent of an older host snapshot.
+     *
+     * @return SQL that locks the singleton catalog row and reads its fingerprint
+     */
     default String lockCatalog() {
         return "SELECT fingerprint FROM mohs_catalog WHERE singleton = 1 FOR UPDATE";
     }
 
-    /** findJobBinding statement for the durable executable binding. */
+    /**
+     * findJobBinding statement for the durable executable binding.
+     *
+     * @return SQL that selects the executable binding and stored input for a job key
+     */
     default String findJobBinding() {
         return """
                 SELECT job_key, executable_key, recurring_payload, input_contract
@@ -59,14 +100,22 @@ public interface JdbcDelegate {
                 """;
     }
 
-    /** Indexed identity lookup; deliberately excludes potentially large recurring inputs. */
+    /**
+     * Indexed identity lookup; deliberately excludes potentially large recurring inputs.
+     *
+     * @return SQL that selects only the bound executable key for a job
+     */
     default String findExecutableKey() {
         return """
                 SELECT executable_key FROM mohs_job_definitions WHERE job_key = :jobKey AND executable_key IS NOT NULL
                 """;
     }
 
-    /** Returns 1 when another active job depends on the executable, otherwise 0. */
+    /**
+     * Returns 1 when another active job depends on the executable, otherwise 0.
+     *
+     * @return SQL that tests for active jobs bound to the given executable
+     */
     default String hasActiveJobDependents() {
         return """
                 SELECT CASE WHEN EXISTS (
@@ -76,7 +125,11 @@ public interface JdbcDelegate {
                 """;
     }
 
-    /** findActiveJobBindings statement for the durable executable binding. */
+    /**
+     * findActiveJobBindings statement for the durable executable binding.
+     *
+     * @return SQL that reads executable bindings of active job definitions
+     */
     default String findActiveJobBindings() {
         return """
                 SELECT job_key, executable_key, recurring_payload, input_contract
@@ -96,7 +149,7 @@ public interface JdbcDelegate {
         if (writeNextFire) {
             return """
                     UPDATE mohs_job_definitions SET
-                        name = :name, schedule_type = :scheduleType,
+                        name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                         cron_expression = :cronExpression, cron_zone = :cronZone,
                         interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                         runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -113,7 +166,7 @@ public interface JdbcDelegate {
         }
         return """
                 UPDATE mohs_job_definitions SET
-                    name = :name, schedule_type = :scheduleType,
+                    name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                     cron_expression = :cronExpression, cron_zone = :cronZone,
                     interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                     runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -160,7 +213,11 @@ public interface JdbcDelegate {
      */
     String nowQuery();
 
-    /** Exclusive session lock shared by claim, completion, renewal and revocation. */
+    /**
+     * Exclusive session lock shared by claim, completion, renewal and revocation.
+     *
+     * @return SQL that locks and reads the node session
+     */
     default String lockNode() {
         return "SELECT node_id, state, last_heartbeat_at, expires_at, revoked FROM mohs_nodes WHERE node_id = :nodeId FOR UPDATE";
     }
@@ -175,14 +232,26 @@ public interface JdbcDelegate {
      */
     Instant readNow(ResultSet rs) throws SQLException;
 
-    /** Operational timestamps are UTC local JDBC 4.2 values at microsecond precision. */
+    /**
+     * Operational timestamps are UTC local JDBC 4.2 values at microsecond precision.
+     *
+     * @param instant instant to represent in the SQL parameter
+     * @return UTC timestamp parameter suitable for the configured JDBC driver
+     */
     default Object splitTimestamp(Instant instant) {
         return JdbcTimestamps.toUtcLocalDateTime(instant);
     }
 
-    /** Reads a nullable operational timestamp without consulting JVM or session time zones. */
+    /**
+     * Reads a nullable operational timestamp without consulting JVM or session time zones.
+     *
+     * @param rs     result set positioned on the row to read
+     * @param column timestamp column label
+     * @return instant stored in the column, or null for SQL NULL
+     * @throws SQLException if the JDBC driver cannot read the requested column
+     */
     default @Nullable Instant readSplitTimestamp(ResultSet rs, String column) throws SQLException {
-        return JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject(column, java.time.LocalDateTime.class));
+        return JdbcTimestamps.fromUtcLocalDateTimeOrNull(rs.getObject(column, LocalDateTime.class));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -200,7 +269,11 @@ public interface JdbcDelegate {
      */
     String readyCandidates();
 
-    /** Visible work identities in stable key order; one bounded page per shard probe. */
+    /**
+     * Visible work identities in stable key order; one bounded page per shard probe.
+     *
+     * @return SQL for a bounded page of visible job keys after the given key
+     */
     default String candidateJobKeys() {
         return """
                 SELECT DISTINCT job_key FROM mohs_work
@@ -209,12 +282,21 @@ public interface JdbcDelegate {
                 """;
     }
 
-    /** Bounded bulk policy read, using the same explicit projection as single-definition reads. */
+    /**
+     * Bounded bulk policy read, using the same explicit projection as single-definition reads.
+     *
+     * @return SQL for the definitions matching the supplied job keys
+     */
     default String findJobsByKeys() {
         return findAllJobs() + " AND job_key IN (:jobKeys)";
     }
 
-    /** Advisory candidates only. Job locks and a fresh occupancy read decide admission afterwards. */
+    /**
+     * Advisory candidates only. Job locks and a fresh occupancy read decide admission afterwards.
+     *
+     * @param restrictJobs whether to restrict candidates to the supplied job keys
+     * @return SQL for ordered ready work that may still pass admission
+     */
     default String admissionCandidates(boolean restrictJobs) {
         return """
                 SELECT r.execution_id, r.job_key, r.attempt, r.priority
@@ -257,10 +339,10 @@ public interface JdbcDelegate {
      * call (Postgres runs the whole claim as one statement and never reaches here).
      *
      * @param jdbcTemplate the template used to execute database operations
-     * @param shard the deterministic queue partition
-     * @param limit the maximum number of results in one batch
+     * @param shard        the deterministic queue partition
+     * @param limit        the maximum number of results in one batch
      * @param executionIds the execution identities admitted under the authoritative job locks
-     * @param now the current instant from the configured time source
+     * @param now          the current instant from the configured time source
      * @return the locked ready candidates matching the claim
      */
     default List<ClaimedReady> selectReadyCandidates(NamedParameterJdbcTemplate jdbcTemplate, int shard, int limit,
@@ -268,38 +350,55 @@ public interface JdbcDelegate {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("shard", shard)
                 .addValue("now", splitTimestamp(now))
-                .addValue("limit", (long) limit, java.sql.Types.BIGINT).addValue("ids", executionIds);
+                .addValue("limit", (long) limit, Types.BIGINT).addValue("ids", executionIds);
         return jdbcTemplate.query(readyCandidates(), params, ClaimedReady::fromReadyRow);
     }
 
     /**
- * Acquires selected ready identities inside the caller's locked session/job transaction.
- * MySQL/H2 use a locking pick and guarded update; PostgreSQL/SQL Server fold this into one statement.
- * @param jdbcTemplate transaction-bound template
- * @param shard selected shard
- * @param nodeId locked session identity
- * @param claimToken fresh acquisition identity
- * @param limit maximum result count
- * @param executionIds identities admitted under job locks
- * @param now database-bounded eligibility horizon
- * @param grantedAt fresh database observation after admission locks
- * @return acquired rows in priority, visibility and identity order
- */
-    default List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate, int shard, String nodeId, String claimToken,
-            int limit, Collection<String> executionIds, Instant now, Instant grantedAt) {
+     * Acquires selected ready identities inside the caller's locked session/job transaction.
+     * MySQL/H2 use a locking pick and guarded update; PostgreSQL/SQL Server fold this into one statement.
+     *
+     * @param jdbcTemplate transaction-bound template
+     * @param shard        selected shard
+     * @param nodeId       locked session identity
+     * @param claimToken   fresh acquisition identity
+     * @param limit        maximum result count
+     * @param executionIds identities admitted under job locks
+     * @param now          database-bounded eligibility horizon
+     * @param grantedAt    fresh database observation after admission locks
+     * @return acquired rows in priority, visibility and identity order
+     */
+    default List<ClaimedReady> claimReady(NamedParameterJdbcTemplate jdbcTemplate,
+            int shard,
+            String nodeId,
+            String claimToken,
+            int limit,
+            Collection<String> executionIds,
+            Instant now,
+            Instant grantedAt) {
         List<ClaimedReady> picked = selectReadyCandidates(jdbcTemplate, shard, limit, executionIds, now);
-        if (picked.isEmpty()) return picked;
-        int changed = jdbcTemplate.update(claimPickedWork(), new MapSqlParameterSource()
-                .addValue("ids", picked.stream().map(ClaimedReady::executionId).toList())
-                .addValue("nodeId", nodeId).addValue("claimToken", claimToken)
-                .addValue("grantedAt", splitTimestamp(grantedAt)));
-        if (changed != picked.size()) throw new IllegalStateException("locked work changed during claim");
+        if (picked.isEmpty()) {
+            return picked;
+        }
+        int changed = jdbcTemplate.update(
+                claimPickedWork(), new MapSqlParameterSource()
+                        .addValue("ids", picked.stream().map(ClaimedReady::executionId).toList())
+                        .addValue("nodeId", nodeId).addValue("claimToken", claimToken)
+                        .addValue("grantedAt", splitTimestamp(grantedAt))
+        );
+        if (changed != picked.size()) {
+            throw new IllegalStateException("locked work changed during claim");
+        }
         return picked;
     }
 
 
-
     // ---------------------------------------------------------------------------------------------
+    /**
+     * Transfers the selected ready rows to the node under a new claim token.
+     *
+     * @return update statement for assigning selected ready rows to the claimant
+     */
     default String claimPickedWork() {
         return """
                 UPDATE mohs_work SET work_state = 'LEASED', visible_at = NULL,
@@ -312,9 +411,10 @@ public interface JdbcDelegate {
     // ---------------------------------------------------------------------------------------------
 
     /**
- * Initial READY work INSERT owned by atomic acceptance. Retry/requeue update the existing row.
- * @return complete work-birth SQL
- */
+     * Initial READY work INSERT owned by atomic acceptance. Retry/requeue update the existing row.
+     *
+     * @return complete work-birth SQL
+     */
     default String readyInsert() {
         return """
                 INSERT INTO mohs_work (execution_id, job_key, shard, priority, attempt, visible_at, work_state)
@@ -471,7 +571,11 @@ public interface JdbcDelegate {
                 """;
     }
 
-    /** The receipt retained with the deduplication key, falling back to legacy history. */
+    /**
+     * The receipt retained with the deduplication key, falling back to legacy history.
+     *
+     * @return SQL that reads the unexpired receipt for a job and idempotency key
+     */
     default String findIdempotencyReceipt() {
         return """
                 SELECT execution_id, scheduled_at, actor FROM mohs_idempotency
@@ -568,13 +672,16 @@ public interface JdbcDelegate {
     default String findExecutionById() {
         return """
                 SELECT e.execution_id, e.job_key, e.state, e.scheduled_at, e.created_at, e.actor, e.priority,
-                       e.batch_id, e.idempotency_key,
+                       e.batch_id, e.idempotency_key, e.started_at, e.started_attempt,
+                       e.started_runner, e.started_node_id, e.started_context_token, e.started_claim_token, e.last_claim_token,
+                       e.finished_at, j.name AS job_name, w.claim_token AS current_claim_token,
                        e.last_attempt_number, e.last_attempt_started_at, e.last_attempt_finished_at,
                        e.last_attempt_outcome, e.last_attempt_error,
                        w.node_id AS lease_node, w.claimed_at AS lease_claimed_at,
                        CASE WHEN w.work_state = 'READY' THEN w.execution_id END AS ready_id, w.attempt AS ready_attempt, w.visible_at AS ready_visible_at
                 FROM mohs_execution e
                 LEFT JOIN mohs_work w ON w.execution_id = e.execution_id
+                LEFT JOIN mohs_job_definitions j ON j.job_key = e.job_key
                 WHERE e.execution_id = :executionId
                 """;
     }
@@ -584,9 +691,9 @@ public interface JdbcDelegate {
      * time-ordered by construction, which is what makes the cursor a keyset).
      *
      * @param whereClause the filters the caller assembled, already prefixed with {@code WHERE} and
-     *        terminated by a newline, or empty for an unfiltered page. The PREDICATES are the caller's
-     *        (they are driven by which filters the request carried); where the row ceiling goes in the
-     *        statement is the delegate's, which is the whole reason this is a method and not a constant.
+     *                    terminated by a newline, or empty for an unfiltered page. The PREDICATES are the caller's
+     *                    (they are driven by which filters the request carried); where the row ceiling goes in the
+     *                    statement is the delegate's, which is the whole reason this is a method and not a constant.
      * @return the SQL statement for reading a filtered page of execution summaries
      */
     String findExecutionPage(String whereClause);
@@ -617,7 +724,11 @@ public interface JdbcDelegate {
     // Ownership: mohs_work and the completion (JdbcLeaseStore)
     // ---------------------------------------------------------------------------------------------
 
-    /** One session's bounded grant page, using the node/claimed-time index. */
+    /**
+     * One session's bounded grant page, using the node/claimed-time index.
+     *
+     * @return SQL for one node's leases ordered by claim time and execution identity
+     */
     default String nodeLeasePage() {
         return """
                 SELECT execution_id, job_key, node_id, claim_token, attempt, priority, claimed_at, cancel_requested
@@ -685,9 +796,13 @@ public interface JdbcDelegate {
     }
 
 
-
     // ---------------------------------------------------------------------------------------------
-    /** SQL for the fenced winner's latest attempt and optional terminal state, in one update. */
+
+    /**
+     * SQL for the fenced winner's latest attempt and optional terminal state, in one update.
+     *
+     * @return SQL that records the winning attempt and any terminal execution state
+     */
     default String completeExecution() {
         return """
                 UPDATE mohs_execution SET
@@ -708,15 +823,15 @@ public interface JdbcDelegate {
      * the extra round trip, and the time-of-check/time-of-use race, of a prior {@code SELECT COUNT}.
      *
      * @param writeNextFire whether {@code next_fire_at} is part of the SET. Preserving it means NOT
-     *        writing the column, because rewriting the value that was read would be a lost update
-     *        (DDIA ch. 7) against the firing CAS and the completion's guarded rearm.
+     *                      writing the column, because rewriting the value that was read would be a lost update
+     *                      (DDIA ch. 7) against the firing CAS and the completion's guarded rearm.
      * @return the SQL statement for updating an existing job definition
      */
     default String upsertJobUpdate(boolean writeNextFire) {
         if (writeNextFire) {
             return """
                     UPDATE mohs_job_definitions SET
-                        name = :name, schedule_type = :scheduleType,
+                        name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                         cron_expression = :cronExpression, cron_zone = :cronZone,
                         interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                         runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -731,7 +846,7 @@ public interface JdbcDelegate {
         }
         return """
                 UPDATE mohs_job_definitions SET
-                    name = :name, schedule_type = :scheduleType,
+                    name = :name, description = :description, owner = :owner, schedule_type = :scheduleType,
                     cron_expression = :cronExpression, cron_zone = :cronZone,
                     interval_micros = :intervalMicros, interval_after_finish = :intervalAfterFinish,
                     runner = :runner, window_name = :windowName, rate_limit = :rateLimit,
@@ -753,13 +868,13 @@ public interface JdbcDelegate {
     default String insertJob() {
         return """
                 INSERT INTO mohs_job_definitions (
-                    job_key, name, schedule_type, cron_expression, cron_zone,
+                    job_key, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions, retries,
                     timeout_micros, retry_policy, source, executable_key, recurring_payload, input_contract,
                     retired, paused, next_fire_at, created_at, updated_at)
                 VALUES (
-                    :jobKey, :name, :scheduleType, :cronExpression, :cronZone,
+                    :jobKey, :name, :description, :owner, :scheduleType, :cronExpression, :cronZone,
                     :intervalMicros, :intervalAfterFinish, :runner, :windowName, :rateLimit,
                     :misfire, :startPaused, :maxConcurrentExecutions, :retries,
                     :timeout_micros, :retryPolicy, :source, :executableKey, :recurringPayload, :inputContract,
@@ -851,11 +966,12 @@ public interface JdbcDelegate {
      */
     default String findJobByKey() {
         return """
-                SELECT job_key, executable_key, input_contract, name, schedule_type, cron_expression, cron_zone,
+                SELECT job_key, executable_key, input_contract, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions,
                     retries, timeout_micros, retry_policy, source, paused, retired,
-                    next_fire_at, schedule_revision, created_at, updated_at
+                    next_fire_at, schedule_revision, created_at, updated_at,
+                    last_execution_id, last_started_attempt, last_started_at
                 FROM mohs_job_definitions WHERE job_key = :jobKey AND retired = :retired
                 """;
     }
@@ -867,11 +983,12 @@ public interface JdbcDelegate {
      */
     default String findAllJobs() {
         return """
-                SELECT job_key, executable_key, input_contract, name, schedule_type, cron_expression, cron_zone,
+                SELECT job_key, executable_key, input_contract, name, description, owner, schedule_type, cron_expression, cron_zone,
                     interval_micros, interval_after_finish, runner, window_name, rate_limit,
                     misfire, start_paused, max_concurrent_executions,
                     retries, timeout_micros, retry_policy, source, paused, retired,
-                    next_fire_at, schedule_revision, created_at, updated_at
+                    next_fire_at, schedule_revision, created_at, updated_at,
+                    last_execution_id, last_started_attempt, last_started_at
                 FROM mohs_job_definitions WHERE retired = :retired
                 """;
     }

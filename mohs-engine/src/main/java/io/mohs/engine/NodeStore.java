@@ -19,28 +19,75 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+
 import io.mohs.core.EngineState;
 
-/** Durable sessions. The store arbitrates renewal and irrevocable revocation with its own clock. */
+/**
+ * Durable sessions. The store arbitrates renewal and irrevocable revocation with its own clock.
+ */
 public interface NodeStore {
-    /** The identity is known but cannot be renewed or reused. */
+    /**
+     * The identity is known but cannot be renewed or reused.
+     */
     final class SessionExpired extends IllegalStateException {
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Signals that a worker must register a fresh session identity before continuing.
+         */
         public SessionExpired() {
             super("session identity expired; rejoin with a fresh node ID");
         }
     }
-    /** Creates a fresh session; repeating an unconfirmed creation with the same ID is safe. */
+
+    /**
+     * Creates a fresh session; repeating an unconfirmed creation with the same ID is safe.
+     *
+     * @param nodeId  identifier of the owning node session
+     * @param state   lifecycle state to record with the heartbeat
+     * @param ttl     session lifetime measured on the database clock
+     * @param catalog locally registered executable keys and input contracts
+     * @return persisted session and its database-clock expiry
+     */
     StoredNode register(String nodeId, EngineState state, Duration ttl, ExecutableCatalog catalog);
-    /** Empty means the session expired or was revoked, and rejoining requires a fresh identity. */
+
+    /**
+     * Empty means the session expired or was revoked, and rejoining requires a fresh identity.
+     *
+     * @param nodeId identifier of the owning node session
+     * @param state  lifecycle state to record with the heartbeat
+     * @param ttl    session lifetime measured on the database clock
+     * @return renewed session, or empty if it can no longer be renewed
+     */
     Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl);
-    /** Revalidates expiration under the same lock as renewal, then irrevocably revokes the session. */
+
+    /**
+     * Revalidates expiration under the same lock as renewal, then irrevocably revokes the session.
+     *
+     * @param nodeId identifier of the owning node session
+     * @return true if the session is now revoked, including a session already revoked
+     */
     boolean revokeExpired(String nodeId);
-    /** Revokes after graceful draining; outstanding work becomes recoverable. */
+
+    /**
+     * Revokes after graceful draining; outstanding work becomes recoverable.
+     *
+     * @param nodeId identifier of the owning node session
+     */
     void stop(String nodeId);
-    /** Includes revoked sessions awaiting cleanup; lifecycle and validity are separate facts. */
+
+    /**
+     * Includes revoked sessions awaiting cleanup; lifecycle and validity are separate facts.
+     *
+     * @return retained sessions, including revoked sessions awaiting cleanup
+     */
     List<StoredNode> findAll();
-    /** Deletes only old revoked sessions without outstanding work. */
+
+    /**
+     * Deletes only old revoked sessions without outstanding work.
+     *
+     * @param cutoff exclusive upper bound on the last heartbeat time
+     * @return number of old, revoked and unreferenced sessions deleted
+     */
     int deleteHeartbeatsBefore(Instant cutoff);
 }

@@ -17,9 +17,13 @@ package io.mohs.engine;
 
 import java.util.Optional;
 
-/** Queries durable batch counters. Complete submission, completion and cancellation own their writes. */
+/**
+ * Queries durable batch counters. Complete submission, completion and cancellation own their writes.
+ */
 public interface BatchStore {
     /**
+     * Reads the durable counters for a batch.
+     *
      * @param batchId the batch identity
      * @return the durable counters, or empty when no retained batch exists
      */

@@ -18,6 +18,7 @@ package io.mohs.store.jdbc;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Optional;
+
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import io.mohs.core.job.JobKey;
@@ -25,13 +26,18 @@ import io.mohs.engine.JobBinding;
 import io.mohs.engine.JobPayload;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
-/** Shared binding reads; the firing path invokes these only after locking its owning definition. */
+/**
+ * Shared binding reads; the firing path invokes these only after locking its owning definition.
+ */
 final class JdbcJobBindings {
-    private JdbcJobBindings() {}
+    private JdbcJobBindings() {
+    }
 
     static Optional<JobBinding> find(NamedParameterJdbcTemplate jdbc, JdbcDelegate delegate, JobKey key) {
-        return JdbcSupport.findOne(jdbc, delegate.findJobBinding(),
-                new MapSqlParameterSource("jobKey", key.value()), JdbcJobBindings::map);
+        return JdbcSupport.findOne(
+                jdbc, delegate.findJobBinding(),
+                new MapSqlParameterSource("jobKey", key.value()), JdbcJobBindings::map
+        );
     }
 
     static JobBinding map(ResultSet rs) throws SQLException {

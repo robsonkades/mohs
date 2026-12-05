@@ -15,6 +15,8 @@ SELECT 1, NULL WHERE NOT EXISTS (SELECT 1 FROM mohs_catalog WHERE singleton = 1)
 CREATE TABLE IF NOT EXISTS mohs_job_definitions (
     job_key         VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     name            VARCHAR(255),
+    description     VARCHAR(2000),
+    owner           VARCHAR(255),
 
     schedule_type   VARCHAR(20)  NOT NULL,
     schedule_revision BIGINT NOT NULL DEFAULT 1,
@@ -37,6 +39,9 @@ CREATE TABLE IF NOT EXISTS mohs_job_definitions (
     paused          BOOLEAN      NOT NULL DEFAULT FALSE,
     retired         BOOLEAN      NOT NULL DEFAULT FALSE,
     next_fire_at    DATETIME(6),
+    last_execution_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
+    last_started_attempt INT,
+    last_started_at DATETIME(6),
     created_at      DATETIME(6)  NOT NULL,
     updated_at      DATETIME(6)  NOT NULL,
     executable_key         VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -123,6 +128,12 @@ CREATE TABLE IF NOT EXISTS mohs_execution (
     payload         MEDIUMTEXT   NOT NULL,
     input_contract VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     last_claim_token VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
+    started_at DATETIME(6),
+    started_attempt INT,
+    started_claim_token VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
+    started_runner VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin,
+    started_node_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
+    started_context_token VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
     last_attempt_number INT NOT NULL DEFAULT 0,
     last_attempt_node_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin,
     last_attempt_started_at DATETIME(6),
@@ -152,3 +163,12 @@ CREATE TABLE IF NOT EXISTS mohs_idempotency (
     PRIMARY KEY (job_key, idempotency_key),
     INDEX idx_mohs_idempotency_expires (expires_at)
 ) DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS mohs_history_coverage (
+    singleton_id INT PRIMARY KEY CHECK (singleton_id = 1),
+    covered_since DATETIME(6) NOT NULL
+) DEFAULT CHARACTER SET utf8mb4;
+
+INSERT INTO mohs_history_coverage (singleton_id, covered_since)
+SELECT 1, UTC_TIMESTAMP(6)
+WHERE NOT EXISTS (SELECT 1 FROM mohs_history_coverage WHERE singleton_id = 1);

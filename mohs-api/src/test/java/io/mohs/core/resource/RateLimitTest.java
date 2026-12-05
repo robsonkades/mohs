@@ -58,7 +58,9 @@ class RateLimitTest {
                 .hasMessageContaining("sub-microsecond");
     }
 
-    /** The exact limit — one token per nanosecond — remains valid: the rejection is of what is not representable, not of what is aggressive. */
+    /**
+     * The exact limit — one token per nanosecond — remains valid: the rejection is of what is not representable, not of what is aggressive.
+     */
     @Test
     void acceptsMoreThanOneTokenPerMicrosecond() {
         assertThat(new RateLimit("smtp", 1_000_000, Duration.ofMillis(1)).max()).isEqualTo(1_000_000);

@@ -27,6 +27,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -45,10 +46,16 @@ import io.mohs.engine.LeaseStore.CompletionResult;
 public final class CompletionBatcher implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(CompletionBatcher.class);
     private static final Duration IDLE_POLL = Duration.ofMillis(50);
-    private record Pending(CompletionResult result, Consumer<Completion> onOutcome) {}
-    private record Claim(ExecutionId executionId, String token) {
-        static Claim of(CompletionResult result) { return new Claim(result.executionId(), result.claimToken()); }
+
+    private record Pending(CompletionResult result, Consumer<Completion> onOutcome) {
     }
+
+    private record Claim(ExecutionId executionId, String token) {
+        static Claim of(CompletionResult result) {
+            return new Claim(result.executionId(), result.claimToken());
+        }
+    }
+
     private final LeaseStore leaseStore;
     private final int flushSize;
     private final Duration flushInterval;
@@ -59,9 +66,18 @@ public final class CompletionBatcher implements AutoCloseable {
     private volatile boolean aborted;
     private volatile long stopAt = Long.MAX_VALUE;
 
+    /**
+     * Prepares a bounded completion queue. Call {@link #start()} to start its flusher.
+     *
+     * @param leaseStore    store that applies fenced attempt outcomes
+     * @param flushSize     maximum completions per flush, from 1 through 1000
+     * @param flushInterval time to wait for more completions after the first one arrives
+     */
     public CompletionBatcher(LeaseStore leaseStore, int flushSize, Duration flushInterval) {
         this.leaseStore = Objects.requireNonNull(leaseStore, "leaseStore");
-        if (flushSize < 1 || flushSize > 1000) throw new IllegalArgumentException("flushSize must be between 1 and 1000");
+        if (flushSize < 1 || flushSize > 1000) {
+            throw new IllegalArgumentException("flushSize must be between 1 and 1000");
+        }
         if (!Objects.requireNonNull(flushInterval, "flushInterval").isPositive()) {
             throw new IllegalArgumentException("flushInterval must be positive");
         }
@@ -72,16 +88,27 @@ public final class CompletionBatcher implements AutoCloseable {
         this.flusher = Thread.ofVirtual().name("mohs-completion-flusher").unstarted(this::flushLoop);
     }
 
-    /** Safe to call repeatedly; construction never starts a thread. */
+    /**
+     * Safe to call repeatedly; construction never starts a thread.
+     */
     public synchronized void start() {
-        if (flusher.getState() == Thread.State.NEW) flusher.start();
+        if (flusher.getState() == Thread.State.NEW) {
+            flusher.start();
+        }
     }
 
-    /** Blocks on a full queue while running. The callback receives only a database verdict. */
+    /**
+     * Blocks on a full queue while running. The callback receives only a database verdict.
+     *
+     * @param result    attempt outcome to persist
+     * @param onOutcome callback receiving the durable completion decision
+     */
     public void submit(CompletionResult result, Consumer<Completion> onOutcome) {
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(onOutcome, "onOutcome");
-        if (closed || !inTransit.add(Claim.of(result))) return;
+        if (closed || !inTransit.add(Claim.of(result))) {
+            return;
+        }
         var pending = new Pending(result, onOutcome);
         try {
             queue.put(pending);
@@ -91,7 +118,9 @@ public final class CompletionBatcher implements AutoCloseable {
             return;
         }
         // A close can drain between the first check and put. The queue decides who removes it.
-        if (closed && queue.remove(pending)) inTransit.remove(Claim.of(result));
+        if (closed && queue.remove(pending)) {
+            inTransit.remove(Claim.of(result));
+        }
     }
 
     boolean completionInTransit(ExecutionId id, String claimToken) {
@@ -104,16 +133,25 @@ public final class CompletionBatcher implements AutoCloseable {
             while (!aborted && !(closed && queue.isEmpty())) {
                 try {
                     var first = queue.poll(IDLE_POLL.toNanos(), TimeUnit.NANOSECONDS);
-                    if (first == null) continue;
+                    if (first == null) {
+                        continue;
+                    }
                     buffer.add(first);
                     long deadline = System.nanoTime() + flushInterval.toNanos();
                     while (buffer.size() < flushSize && !aborted) {
                         Pending next = queue.poll();
-                        if (next != null) { buffer.add(next); continue; }
+                        if (next != null) {
+                            buffer.add(next);
+                            continue;
+                        }
                         long remaining = deadline - System.nanoTime();
-                        if (closed || remaining <= 0) break;
+                        if (closed || remaining <= 0) {
+                            break;
+                        }
                         next = queue.poll(Math.min(remaining, IDLE_POLL.toNanos()), TimeUnit.NANOSECONDS);
-                        if (next != null) buffer.add(next);
+                        if (next != null) {
+                            buffer.add(next);
+                        }
                     }
                     flush(buffer);
                 } catch (InterruptedException interrupted) {
@@ -137,7 +175,9 @@ public final class CompletionBatcher implements AutoCloseable {
         var ids = new HashSet<ExecutionId>();
         for (var pending : buffer) {
             if (!ids.add(pending.result().executionId())) {
-                if (!persist(group)) return;
+                if (!persist(group)) {
+                    return;
+                }
                 group.clear();
                 ids.clear();
                 ids.add(pending.result().executionId());
@@ -148,7 +188,9 @@ public final class CompletionBatcher implements AutoCloseable {
     }
 
     private boolean persist(List<Pending> group) throws InterruptedException {
-        if (group.isEmpty()) return true;
+        if (group.isEmpty()) {
+            return true;
+        }
         var results = group.stream().map(Pending::result).toList();
         for (int attempt = 0; attempt < 2 && withinBudget(); attempt++) {
             try {
@@ -156,7 +198,9 @@ public final class CompletionBatcher implements AutoCloseable {
                 for (var pending : group) {
                     inTransit.remove(Claim.of(pending.result()));
                     var verdict = verdicts.get(pending.result().executionId());
-                    if (verdict == null) throw new IllegalStateException("store omitted a completion verdict");
+                    if (verdict == null) {
+                        throw new IllegalStateException("store omitted a completion verdict");
+                    }
                     try {
                         pending.onOutcome().accept(verdict);
                     } catch (RuntimeException failure) {
@@ -169,9 +213,15 @@ public final class CompletionBatcher implements AutoCloseable {
                         || failure instanceof DataAccessResourceFailureException
                         || failure instanceof RecoverableDataAccessException;
                 if (!retryable || attempt == 1) {
-                    log.warn("{} completions unresolved; no per-result fallback, recovery retains authority", group.size(), failure);
+                    log.warn(
+                            "{} completions unresolved; no per-result fallback, recovery retains authority",
+                            group.size(),
+                            failure
+                    );
                     // Protect subsequent groups too: an unavailable database must not produce a busy loop.
-                    if (retryable) backoff();
+                    if (retryable) {
+                        backoff();
+                    }
                     return false;
                 }
                 backoff();
@@ -186,25 +236,42 @@ public final class CompletionBatcher implements AutoCloseable {
 
     private void backoff() throws InterruptedException {
         long nanos = TimeUnit.MILLISECONDS.toNanos(ThreadLocalRandom.current().nextLong(50, 151));
-        if (stopAt != Long.MAX_VALUE) nanos = Math.min(nanos, Math.max(0, stopAt - System.nanoTime()));
-        if (nanos > 0) TimeUnit.NANOSECONDS.sleep(nanos);
+        if (stopAt != Long.MAX_VALUE) {
+            nanos = Math.min(nanos, Math.max(0, stopAt - System.nanoTime()));
+        }
+        if (nanos > 0) {
+            TimeUnit.NANOSECONDS.sleep(nanos);
+        }
     }
 
     @Override
-    public void close() { close(Duration.ofSeconds(10)); }
+    public void close() {
+        close(Duration.ofSeconds(10));
+    }
 
-    /** No synchronous sweep after the deadline: an unresponsive driver cannot multiply the wait by queue size. */
+    /**
+     * No synchronous sweep after the deadline: an unresponsive driver cannot multiply the wait by queue size.
+     *
+     * @param drainBudget time available to finish pending completions
+     */
     public void close(Duration drainBudget) {
         Objects.requireNonNull(drainBudget, "drainBudget");
-        if (drainBudget.isNegative()) throw new IllegalArgumentException("drainBudget must be nonnegative");
+        if (drainBudget.isNegative()) {
+            throw new IllegalArgumentException("drainBudget must be nonnegative");
+        }
         long budget = drainBudget.toNanos();
         long remaining;
         synchronized (this) {
             long now = System.nanoTime();
             // Concurrent/repeated close may shorten the common drain deadline, never extend it.
-            if (stopAt == Long.MAX_VALUE || stopAt - now > budget) stopAt = now + budget;
+            if (stopAt == Long.MAX_VALUE || stopAt - now > budget) {
+                stopAt = now + budget;
+            }
             closed = true;
-            if (aborted || flusher.getState() == Thread.State.TERMINATED) { abandonQueued(); return; }
+            if (aborted || flusher.getState() == Thread.State.TERMINATED) {
+                abandonQueued();
+                return;
+            }
             start();
             remaining = Math.max(0, stopAt - System.nanoTime());
         }
@@ -224,6 +291,8 @@ public final class CompletionBatcher implements AutoCloseable {
     }
 
     private void abandonQueued() {
-        for (Pending pending; (pending = queue.poll()) != null;) inTransit.remove(Claim.of(pending.result()));
+        for (Pending pending; (pending = queue.poll()) != null; ) {
+            inTransit.remove(Claim.of(pending.result()));
+        }
     }
 }

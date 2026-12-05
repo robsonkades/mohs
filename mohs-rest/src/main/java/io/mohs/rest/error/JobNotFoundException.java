@@ -45,7 +45,7 @@ public final class JobNotFoundException extends RuntimeException {
     /**
      * Creates a {@code JobNotFoundException} with the supplied values.
      *
-     * @param jobKey the stable identity of the job
+     * @param jobKey        the stable identity of the job
      * @param nearbyJobKeys the nearby registered keys offered as suggestions
      */
     public JobNotFoundException(JobKey jobKey, List<JobKey> nearbyJobKeys) {

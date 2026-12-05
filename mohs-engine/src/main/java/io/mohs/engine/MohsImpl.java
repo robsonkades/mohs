@@ -16,10 +16,12 @@
 package io.mohs.engine;
 
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,16 +31,21 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
-
 import io.github.robsonkades.uuidv7.UUIDv7;
-
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.util.ClassUtils;
+import io.mohs.core.ActivityHistory;
 import io.mohs.core.Batch;
 import io.mohs.core.BatchBuilder;
 import io.mohs.core.BatchSnapshot;
+import io.mohs.core.ExecutionBrowseQuery;
 import io.mohs.core.ExecutionQuery;
+import io.mohs.core.ExecutionSlice;
+import io.mohs.core.GeneratedId;
 import io.mohs.core.JobSnapshot;
 import io.mohs.core.Mohs;
 import io.mohs.core.MohsLifecycle;
+import io.mohs.core.NodeCapacity;
 import io.mohs.core.NodeSnapshot;
 import io.mohs.core.OverviewSnapshot;
 import io.mohs.core.RateLimitSnapshot;
@@ -89,18 +96,21 @@ public final class MohsImpl implements Mohs {
      */
     private static final Duration RECENT_WINDOW = Duration.ofSeconds(10);
 
-    /** The ceiling of mohs_batches' `name` column in all four databases — validated here so it becomes an error that teaches, not an INSERT failure. */
+    /**
+     * The ceiling of mohs_batches' `name` column in all four databases — validated here so it becomes an error that teaches, not an INSERT failure.
+     */
     private static final int MAX_BATCH_NAME_LENGTH = 255;
 
     private static final Logger log = LoggerFactory.getLogger(MohsImpl.class);
 
-    /** Default application audit identity for batch members. */
+    /**
+     * Default application audit identity for batch members.
+     */
     static final String DEFAULT_ACTOR = "application";
 
     private final JobStore jobStore;
     private final WorkQueue workQueue;
     private final HistoryStore historyStore;
-    private final LeaseStore leaseStore;
     private final SubmissionStore submissionStore;
     private final NodeStore nodeStore;
     private final RateLimitStore rateLimitStore;
@@ -109,29 +119,33 @@ public final class MohsImpl implements Mohs {
     private final MohsLifecycle lifecycle;
     private final BatchStore batchStore;
     private final RunnerRegistry runnerRegistry;
-    /** The local wake-up tier: wakes the local engine's loop after the commit — {@code Engine#signalWorkScheduled}; best-effort by contract. */
+    /**
+     * The local wake-up tier: wakes the local engine's loop after the commit — {@code Engine#signalWorkScheduled}; best-effort by contract.
+     */
     private final Runnable localWakeSignal;
-    /** The same listeners the dispatcher publishes to — {@code Enqueued} is the one event born on this side of the engine. */
+    /**
+     * The same listeners the dispatcher publishes to — {@code Enqueued} is the one event born on this side of the engine.
+     */
     private final ExecutionEventPublisher events;
 
     /**
      * Creates a {@code MohsImpl} with the supplied values.
      *
-     * @param jobStore the persistence port for job definitions and triggers
-     * @param workQueue the persistence port for ready work
-     * @param historyStore the persistence port for execution history
-     * @param leaseStore the persistence port for execution ownership
+     * @param jobStore        the persistence port for job definitions and triggers
+     * @param workQueue       the persistence port for ready work
+     * @param historyStore    the persistence port for execution history
+     * @param leaseStore      the persistence port for execution ownership
      * @param submissionStore the transaction boundary shared by store operations
-     * @param nodeStore the persistence port for node heartbeats
-     * @param rateLimitStore the persistence port for shared rate-limit buckets
+     * @param nodeStore       the persistence port for node heartbeats
+     * @param rateLimitStore  the persistence port for shared rate-limit buckets
      * @param handlerRegistry the registry of local job handlers and payload types
-     * @param clock the time source used by the component
-     * @param lifecycle the local engine lifecycle controls
-     * @param batchStore the persistence port for batch counters
-     * @param runnerRegistry the registry of local execution resources
+     * @param clock           the time source used by the component
+     * @param lifecycle       the local engine lifecycle controls
+     * @param batchStore      the persistence port for batch counters
+     * @param runnerRegistry  the registry of local execution resources
      * @param localWakeSignal the callback that wakes the local poll loop after durable enqueue
-     * @param listeners the listeners receiving execution events
-     * @param eventExecutor the executor that delivers execution events
+     * @param listeners       the listeners receiving execution events
+     * @param eventExecutor   the executor that delivers execution events
      */
     public MohsImpl(JobStore jobStore, WorkQueue workQueue, HistoryStore historyStore, LeaseStore leaseStore,
             SubmissionStore submissionStore, NodeStore nodeStore, RateLimitStore rateLimitStore,
@@ -141,7 +155,7 @@ public final class MohsImpl implements Mohs {
         this.jobStore = Objects.requireNonNull(jobStore, "jobStore");
         this.workQueue = Objects.requireNonNull(workQueue, "workQueue");
         this.historyStore = Objects.requireNonNull(historyStore, "historyStore");
-        this.leaseStore = Objects.requireNonNull(leaseStore, "leaseStore");
+        Objects.requireNonNull(leaseStore, "leaseStore");
         this.submissionStore = Objects.requireNonNull(submissionStore, "submissionStore");
         this.nodeStore = Objects.requireNonNull(nodeStore, "nodeStore");
         this.rateLimitStore = Objects.requireNonNull(rateLimitStore, "rateLimitStore");
@@ -151,8 +165,10 @@ public final class MohsImpl implements Mohs {
         this.batchStore = Objects.requireNonNull(batchStore, "batchStore");
         this.runnerRegistry = Objects.requireNonNull(runnerRegistry, "runnerRegistry");
         this.localWakeSignal = Objects.requireNonNull(localWakeSignal, "localWakeSignal");
-        this.events = new ExecutionEventPublisher(Objects.requireNonNull(listeners, "listeners"),
-                Objects.requireNonNull(eventExecutor, "eventExecutor"));
+        this.events = new ExecutionEventPublisher(
+                Objects.requireNonNull(listeners, "listeners"),
+                Objects.requireNonNull(eventExecutor, "eventExecutor")
+        );
     }
 
     @Override
@@ -163,11 +179,13 @@ public final class MohsImpl implements Mohs {
     @Override
     public <T> Enqueued scheduleAfter(JobRef<T> job, T input, Duration delay, SubmissionOptions options) {
         Objects.requireNonNull(delay, "delay");
-        if (delay.isNegative()) throw new IllegalArgumentException("delay must not be negative");
+        if (delay.isNegative()) {
+            throw new IllegalArgumentException("delay must not be negative");
+        }
         final Instant when;
         try {
             when = clock.instant().plus(delay);
-        } catch (java.time.DateTimeException | ArithmeticException e) {
+        } catch (DateTimeException | ArithmeticException e) {
             throw new IllegalArgumentException("delay exceeds the supported instant range", e);
         }
         return scheduleAt(job, input, when, options);
@@ -181,18 +199,32 @@ public final class MohsImpl implements Mohs {
         JobPayload encoded = prepare(job, input);
         ExecutionId id = ExecutionId.of(UUIDv7.randomUUIDString());
         Enqueued receipt = new Enqueued(id, job.key(), when, options.actor());
-        var execution = new SubmissionStore.NewExecution(id, job.key(), Shards.of(id), options.priority().value(),
+        var execution = new SubmissionStore.NewExecution(
+                id, job.key(), Shards.of(id), options.priority().value(),
                 receipt.scheduledAt(), clock.instant(), options.actor(), null, options.idempotencyKey(), encoded,
-                SubmissionStore.Origin.MANUAL, null);
+                SubmissionStore.Origin.MANUAL, null
+        );
         try {
-            submissionStore.accept(List.of(execution), null, () -> {
-                events.publish(receipt);
-                if (!receipt.scheduledAt().isAfter(clock.instant())) localWakeSignal.run();
-            });
+            submissionStore.accept(
+                    List.of(execution), null, () -> {
+                        events.publish(receipt);
+                        // The receipt rounds up to a microsecond. A repeated clock reading must not turn
+                        // an immediate request into a future one for wake-up; the queue still enforces
+                        // the rounded timestamp, so this signal never grants early execution.
+                        if (!when.isAfter(clock.instant())) {
+                            localWakeSignal.run();
+                        }
+                    }
+            );
             return receipt;
-        } catch (org.springframework.dao.DuplicateKeyException conflict) {
-            if (options.idempotencyKey() == null) throw conflict;
-            return historyStore.findReceiptByIdempotencyKey(job.key(), options.idempotencyKey()).orElseThrow(() -> conflict);
+        } catch (DuplicateKeyException conflict) {
+            if (options.idempotencyKey() == null) {
+                throw conflict;
+            }
+            return historyStore.findReceiptByIdempotencyKey(
+                    job.key(),
+                    options.idempotencyKey()
+            ).orElseThrow(() -> conflict);
         }
     }
 
@@ -206,17 +238,31 @@ public final class MohsImpl implements Mohs {
             throw new IllegalArgumentException("scheduleRecurring requires CronSpec or IntervalSpec");
         }
         ResolvedExecutable executable = requireExecutable(job, input);
-        if (key.equals(job.key())) throw new IllegalArgumentException("schedule ID must differ from executable ID");
+        if (key.equals(job.key())) {
+            throw new IllegalArgumentException("schedule ID must differ from executable ID");
+        }
         if (!job.key().equals(executable.key())) {
             throw new IllegalArgumentException("a recurrence must reference executable code, not another recurrence");
         }
         JobOptions policy = options.jobOptions() == null ? JobDefinitions.options(executable.definition()) : options.jobOptions();
-        JobDefinition definition = JobDefinitions.definition(key, policy, recurrence, options.misfire(), options.startPaused())
+        JobDefinition definition = JobDefinitions.definition(
+                        key,
+                        policy,
+                        recurrence,
+                        options.misfire(),
+                        options.startPaused()
+                )
                 .withExecutableKey(job.key()).withInputContract(job.inputContract());
         handlerRegistry.validatePolicy(definition);
         JobPayload encoded = prepare(job, input);
         StoredJob stored = jobStore.upsertBound(definition, new JobBinding(key, job.key(), encoded));
-        return new RecurringSchedule(key, job.key(), stored.definition().schedule(), stored.paused(), stored.nextFireAt());
+        return new RecurringSchedule(
+                key,
+                job.key(),
+                stored.definition().schedule(),
+                stored.paused(),
+                stored.nextFireAt()
+        );
     }
 
     private ResolvedExecutable requireExecutable(JobRef<?> ref, Object input) {
@@ -230,10 +276,10 @@ public final class MohsImpl implements Mohs {
             throw new IllegalArgumentException("job '" + ref.key().value()
                     + "' has no registered executable; declare a JobRegistration bean or an @OnDemandJob handler");
         }
-        Class<?> expected = org.springframework.util.ClassUtils.resolvePrimitiveIfNecessary(
+        Class<?> expected = ClassUtils.resolvePrimitiveIfNecessary(
                 handlerRegistry.payloadType(executable).orElseThrow(() ->
-                new IllegalArgumentException("job '" + ref.key().value() + "' declares no typed input")));
-        if (!expected.equals(org.springframework.util.ClassUtils.resolvePrimitiveIfNecessary(ref.payloadType()))
+                        new IllegalArgumentException("job '" + ref.key().value() + "' declares no typed input")));
+        if (!expected.equals(ClassUtils.resolvePrimitiveIfNecessary(ref.payloadType()))
                 || !expected.isInstance(input)) {
             throw new IllegalArgumentException("job '" + ref.key().value() + "' expects " + expected.getName()
                     + "; reference declares " + ref.payloadType().getName() + "; received " + input.getClass().getName());
@@ -242,13 +288,17 @@ public final class MohsImpl implements Mohs {
         return new ResolvedExecutable(executable, stored.definition());
     }
 
-    private record ResolvedExecutable(JobKey key, JobDefinition definition) {}
+    private record ResolvedExecutable(JobKey key, JobDefinition definition) {
+    }
 
     private JobPayload prepare(JobRef<?> ref, Object input) {
         try {
             return InputCodec.JSON.encode(ref, input);
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("invalid input for job '" + ref.key().value() + "': " + e.getMessage(), e);
+            throw new IllegalArgumentException(
+                    "invalid input for job '" + ref.key().value() + "': " + e.getMessage(),
+                    e
+            );
         }
     }
 
@@ -277,15 +327,19 @@ public final class MohsImpl implements Mohs {
         for (Member member : members) {
             ExecutionId id = ExecutionId.of(UUIDv7.randomUUIDString());
             JobPayload encoded = InputCodec.JSON.encode(member.job(), member.payload());
-            var execution = new SubmissionStore.NewExecution(id, member.job().key(), Shards.of(id), Priority.NORMAL.value(),
-                    scheduledAt, scheduledAt, DEFAULT_ACTOR, batchId, null, encoded, SubmissionStore.Origin.MANUAL, null);
+            var execution = new SubmissionStore.NewExecution(
+                    id, member.job().key(), Shards.of(id), Priority.NORMAL.value(),
+                    scheduledAt, scheduledAt, DEFAULT_ACTOR, batchId, null, encoded, SubmissionStore.Origin.MANUAL, null
+            );
             prepared.add(execution);
             receipts.add(new Enqueued(id, member.job().key(), scheduledAt, DEFAULT_ACTOR));
         }
-        submissionStore.accept(prepared, new SubmissionStore.NewBatch(batchId, name), () -> {
-            receipts.forEach(events::publish);
-            localWakeSignal.run();
-        });
+        submissionStore.accept(
+                prepared, new SubmissionStore.NewBatch(batchId, name), () -> {
+                    receipts.forEach(events::publish);
+                    localWakeSignal.run();
+                }
+        );
         return new Batch(batchId);
     }
 
@@ -323,11 +377,13 @@ public final class MohsImpl implements Mohs {
      * validating 1,000 members of a single job is one question, not a thousand.
      */
     private void requireAllDefined(List<Member> members) {
-        Map<JobKey, JobDefinition> definitions = new java.util.HashMap<>();
+        Map<JobKey, JobDefinition> definitions = new HashMap<>();
         for (Member member : members) {
-            JobDefinition definition = definitions.computeIfAbsent(member.job().key(), key ->
-                    jobStore.find(key).orElseThrow(() ->
-                            new IllegalArgumentException("no active job '" + key.value() + "'")).definition());
+            JobDefinition definition = definitions.computeIfAbsent(
+                    member.job().key(), key ->
+                            jobStore.find(key).orElseThrow(() ->
+                                    new IllegalArgumentException("no active job '" + key.value() + "'")).definition()
+            );
             handlerRegistry.validateInput(definition.executableKey(), member.payload(), member.job().payloadType());
             handlerRegistry.requireContract(definition.executableKey(), member.job().inputContract());
         }
@@ -335,10 +391,12 @@ public final class MohsImpl implements Mohs {
 
     @Override
     public Optional<BatchSnapshot> findBatch(String batchId) {
-        io.mohs.core.GeneratedId.require(batchId, "batchId");
+        GeneratedId.require(batchId, "batchId");
         return batchStore.find(batchId)
-                .map(counters -> new BatchSnapshot(counters.batchId(), counters.name(), counters.total(), counters.succeeded(),
-                        counters.failed()));
+                .map(counters -> new BatchSnapshot(
+                        counters.batchId(), counters.name(), counters.total(), counters.succeeded(),
+                        counters.failed()
+                ));
     }
 
     /**
@@ -358,7 +416,9 @@ public final class MohsImpl implements Mohs {
     private record Member(JobRef<?> job, Object payload) {
     }
 
-    /** Accumulates the members; nothing is persisted while the total is not closed. */
+    /**
+     * Accumulates the members; nothing is persisted while the total is not closed.
+     */
     private static final class CollectingBatchBuilder implements BatchBuilder {
 
         private final List<Member> members = new ArrayList<>();
@@ -371,7 +431,9 @@ public final class MohsImpl implements Mohs {
         }
     }
 
-    /** An unknown (or already retired) job is a no-op — the same stance as {@link Mohs#pause}. */
+    /**
+     * An unknown (or already retired) job is a no-op — the same stance as {@link Mohs#pause}.
+     */
     @Override
     public void remove(JobKey jobKey) {
         Objects.requireNonNull(jobKey, "jobKey");
@@ -431,13 +493,17 @@ public final class MohsImpl implements Mohs {
         Objects.requireNonNull(jobKey, "jobKey");
         return jobStore.find(jobKey).flatMap(stored -> {
             var executable = stored.definition().executableKey();
-            if (handlerRegistry.find(executable).isEmpty()) return Optional.empty();
+            if (handlerRegistry.find(executable).isEmpty()) {
+                return Optional.empty();
+            }
             var local = handlerRegistry.reference(executable);
             return Optional.of(new JobRef<>(jobKey, local.payloadType(), local.inputContract()));
         });
     }
 
-    /** The store arbitrates queued cancellation and a running cancellation request in one transaction. */
+    /**
+     * The store arbitrates queued cancellation and a running cancellation request in one transaction.
+     */
     @Override
     public Optional<Execution> cancel(ExecutionId executionId) {
         Objects.requireNonNull(executionId, "executionId");
@@ -464,7 +530,10 @@ public final class MohsImpl implements Mohs {
     public Optional<Execution> retry(ExecutionId executionId) {
         Objects.requireNonNull(executionId, "executionId");
         if (workQueue.rearmForManualRetry(executionId, clock.instant())) {
-            log.info("execution {} manually rearmed for retry — rejoins the claim path bypassing the retries budget", executionId.value());
+            log.info(
+                    "execution {} manually rearmed for retry — rejoins the claim path bypassing the retries budget",
+                    executionId.value()
+            );
             return historyStore.find(executionId, clock.instant());
         }
         Execution current = historyStore.find(executionId, clock.instant()).orElse(null);
@@ -475,7 +544,7 @@ public final class MohsImpl implements Mohs {
             case FAILED -> current.batchId() != null
                     ? batchMemberNotRetryable(executionId, current.batchId())
                     : new IllegalStateException("execution " + executionId + " cannot be reopened — only standalone manual executions of an active job can be retried; "
-                            + "submit a new execution to repeat a completed automatic occurrence");
+                    + "submit a new execution to repeat a completed automatic occurrence");
             case ENQUEUED, RETRY_WAITING -> new IllegalStateException("execution " + executionId
                     + " is already queued to run again — likely a duplicate retry request");
             default -> new IllegalStateException("execution " + executionId + " is " + current.state()
@@ -488,10 +557,25 @@ public final class MohsImpl implements Mohs {
     public List<Execution> executions(ExecutionQuery query) {
         Objects.requireNonNull(query, "query");
         ExecutionId cursor = query.cursor() == null ? null : ExecutionId.of(query.cursor());
-        return historyStore.findPage(query.jobKey(), query.status(), query.from(), query.to(), cursor, query.limit(), clock.instant());
+        return historyStore.findPage(
+                query.jobKey(),
+                query.status(),
+                query.from(),
+                query.to(),
+                cursor,
+                query.limit(),
+                clock.instant()
+        );
     }
 
-    /** Most recent first (ties broken by nodeId — an order exposed through an API is contract, never the table's physical order): the living matter before the suspect, and the heartbeat's age IS the information. */
+    @Override
+    public ExecutionSlice browseExecutions(ExecutionBrowseQuery query) {
+        return historyStore.browse(Objects.requireNonNull(query, "query"), clock.instant());
+    }
+
+    /**
+     * Most recent first (ties broken by nodeId — an order exposed through an API is contract, never the table's physical order): the living matter before the suspect, and the heartbeat's age IS the information.
+     */
     @Override
     public List<NodeSnapshot> nodes() {
         return nodeStore.findAll().stream()
@@ -501,13 +585,27 @@ public final class MohsImpl implements Mohs {
                 .toList();
     }
 
-    /** The only facade read that does not touch the database: a runner is this process's thread pool (see {@link RunnerSnapshot}). */
+    /**
+     * The only facade read that does not touch the database: a runner is this process's thread pool (see {@link RunnerSnapshot}).
+     */
+    @Override
+    public NodeCapacity nodeCapacity() {
+        return new NodeCapacity(
+                lifecycle.localNodeId(),
+                lifecycle.state(),
+                clock.instant(),
+                runnerRegistry.capacity()
+        );
+    }
+
     @Override
     public List<RunnerSnapshot> runners() {
         return runnerRegistry.snapshots();
     }
 
-    /** Ordered by name: the list is read by people, and a stable order between calls is the minimum for comparing two snapshots. */
+    /**
+     * Ordered by name: the list is read by people, and a stable order between calls is the minimum for comparing two snapshots.
+     */
     @Override
     public List<RateLimitSnapshot> rateLimits() {
         try (var declared = rateLimitStore.findAll()) {
@@ -552,8 +650,10 @@ public final class MohsImpl implements Mohs {
         // ONE clock for all three reads: with now re-read between them, the short window could end
         // after the long one and the rate would come from an interval other than the one it declares
         Instant now = clock.instant();
-        return new OverviewSnapshot(historyStore.countActiveByState(now),
-                reading(throughputWindow, now), reading(RECENT_WINDOW, now));
+        return new OverviewSnapshot(
+                historyStore.countActiveByState(now),
+                reading(throughputWindow, now), reading(RECENT_WINDOW, now)
+        );
     }
 
     /**
@@ -563,9 +663,16 @@ public final class MohsImpl implements Mohs {
      */
     private ThroughputReading reading(Duration window, Instant now) {
         Map<ExecutionState, Long> outcomes = historyStore.countTerminalOutcomesSince(now.minus(window));
-        return new ThroughputReading(window,
+        return new ThroughputReading(
+                window,
                 outcomes.getOrDefault(ExecutionState.SUCCEEDED, 0L),
-                outcomes.getOrDefault(ExecutionState.FAILED, 0L));
+                outcomes.getOrDefault(ExecutionState.FAILED, 0L)
+        );
+    }
+
+    @Override
+    public ActivityHistory activityHistory(int hours) {
+        return historyStore.activityHistory(hours, clock.instant());
     }
 
     @Override
@@ -579,6 +686,11 @@ public final class MohsImpl implements Mohs {
      * misfire. A paused job shows {@code null}: a pause blocks the trigger.
      */
     private JobSnapshot toSnapshot(StoredJob stored) {
-        return new JobSnapshot(stored.definition(), stored.paused(), stored.paused() ? null : stored.nextFireAt());
+        return new JobSnapshot(
+                stored.definition(),
+                stored.paused(),
+                stored.paused() ? null : stored.nextFireAt(),
+                stored.lastExecution()
+        );
     }
 }

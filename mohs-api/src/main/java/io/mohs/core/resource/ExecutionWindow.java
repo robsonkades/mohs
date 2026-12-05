@@ -54,7 +54,7 @@ import java.util.function.Predicate;
 public record ExecutionWindow(String name, List<Predicate<Instant>> exclusions) {
 
     /**
-     * Creates a {@code ExecutionWindow} with the supplied values.
+     * Copies the exclusion list so later edits cannot change the declared window.
      *
      * @param name       the stable name used by job definitions to select this window
      * @param exclusions predicates that exclude firing instants; the list is defensively copied

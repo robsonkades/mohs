@@ -18,8 +18,26 @@ package io.mohs.rest.batch;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class BatchResponseTest {
+
+    @Test
+    void factoryRejectsCountsThatOverflowThePendingCalculation() {
+        assertThatIllegalArgumentException().isThrownBy(
+                () -> BatchResponse.of("batch-1", "nightly", 0, Long.MAX_VALUE, Long.MAX_VALUE)
+        );
+    }
+
+    @Test
+    void explicitPendingAndStateMustAgreeWithTheCounters() {
+        assertThatIllegalArgumentException().isThrownBy(
+                () -> new BatchResponse("batch-1", "nightly", BatchState.RUNNING, 10, 6, 1, 2)
+        );
+        assertThatIllegalArgumentException().isThrownBy(
+                () -> new BatchResponse("batch-1", "nightly", BatchState.COMPLETED, 10, 6, 1, 3)
+        );
+    }
 
     @Test
     void ofDerivesPendingAndRunningState() {

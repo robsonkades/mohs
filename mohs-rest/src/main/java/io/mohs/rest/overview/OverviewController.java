@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
 import io.mohs.core.Mohs;
 import io.mohs.rest.ApiPaths;
 import io.mohs.rest.CursorPage;
@@ -43,7 +42,9 @@ import io.mohs.rest.error.PayloadValidationException;
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/overview")
 public class OverviewController {
 
-    /** The {@code ?window=} default — 60s reads as "throughput per minute" with no arithmetic on the consumer's side. The applied window travels in the response ({@code throughput.window}). */
+    /**
+     * The {@code ?window=} default — 60s reads as "throughput per minute" with no arithmetic on the consumer's side. The applied window travels in the response ({@code throughput.window}).
+     */
     static final Duration DEFAULT_THROUGHPUT_WINDOW = Duration.ofSeconds(60);
 
     /**
@@ -61,7 +62,7 @@ public class OverviewController {
     /**
      * Creates a {@code OverviewController} with the supplied values.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs        the scheduling and operations facade
      * @param broadcaster the shared overview event broadcaster
      */
     public OverviewController(Mohs mohs, OverviewStreamBroadcaster broadcaster) {
@@ -84,6 +85,23 @@ public class OverviewController {
         return OverviewResponse.from(mohs.overview(resolveWindow(window)));
     }
 
+    /**
+     * Historical activity is read separately from the periodic live snapshot.
+     *
+     * @param window activity window, one of 1h, 6h or 24h
+     * @return retained successful and failed execution counts by finish time
+     */
+    @GetMapping("/activity")
+    public ActivityHistoryResponse activity(@RequestParam(defaultValue = "1h") String window) {
+        Duration duration = parseWindow(window);
+        for (int hours : new int[]{1, 6, 24}) {
+            if (duration.equals(Duration.ofHours(hours))) {
+                return ActivityHistoryResponse.from(mohs.activityHistory(hours));
+            }
+        }
+        throw new PayloadValidationException("window", "Expected 1h, 6h or 24h");
+    }
+
     private static Duration resolveWindow(@Nullable String window) {
         if (window == null || window.isBlank()) {
             return DEFAULT_THROUGHPUT_WINDOW;
@@ -102,7 +120,10 @@ public class OverviewController {
         try {
             return DurationStyle.detectAndParse(window);
         } catch (IllegalArgumentException invalidFormat) {
-            throw new PayloadValidationException("window", "window must be a duration like 15m, 90s or PT15M, got '" + window + "'");
+            throw new PayloadValidationException(
+                    "window",
+                    "window must be a duration like 15m, 90s or PT15M, got '" + window + "'"
+            );
         }
     }
 
@@ -117,7 +138,10 @@ public class OverviewController {
         return switch (executionMode) {
             case "snapshot" -> broadcaster.subscribe();
             case "invalidation" -> broadcaster.subscribe(false);
-            default -> throw new PayloadValidationException("executionMode", "executionMode must be snapshot or invalidation");
+            default -> throw new PayloadValidationException(
+                    "executionMode",
+                    "executionMode must be snapshot or invalidation"
+            );
         };
     }
 }

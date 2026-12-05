@@ -18,7 +18,9 @@ package io.mohs.rest.error;
 import java.io.Serial;
 import java.util.Objects;
 
-/** A nonexistent batch on a route that expects a valid {@code batchId}. */
+/**
+ * A nonexistent batch on a route that expects a valid {@code batchId}.
+ */
 public final class BatchNotFoundException extends RuntimeException {
 
     @Serial

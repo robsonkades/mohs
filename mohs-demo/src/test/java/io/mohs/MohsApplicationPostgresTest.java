@@ -22,7 +22,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Runs the same startup and execution contract against the demo's external database configuration. */
+/**
+ * Runs the same startup and execution contract against the demo's external database configuration.
+ */
 @Tag("docker")
 @Testcontainers
 class MohsApplicationPostgresTest extends MohsApplicationTest {

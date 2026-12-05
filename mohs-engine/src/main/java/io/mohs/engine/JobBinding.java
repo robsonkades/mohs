@@ -16,11 +16,21 @@
 package io.mohs.engine;
 
 import java.util.Objects;
+
 import org.jspecify.annotations.Nullable;
 import io.mohs.core.job.JobKey;
 
-/** A direct executable binding; a self-binding has no automatic input. */
+/**
+ * A direct executable binding; a self-binding has no automatic input.
+ *
+ * @param key           identity of the scheduled job
+ * @param executableKey registered executable serving this binding
+ * @param input         stored recurring input, or null for a self-binding
+ */
 public record JobBinding(JobKey key, JobKey executableKey, @Nullable JobPayload input) {
+    /**
+     * Requires stored input for a named schedule and an absent input for a self-binding.
+     */
     public JobBinding {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(executableKey, "executableKey");

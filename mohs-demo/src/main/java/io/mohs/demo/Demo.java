@@ -46,7 +46,7 @@ public class Demo {
 
     @RecurringJob(id = "every-job", every = "PT1S", retries = 10)
     void everyMethod() {
-     log.info("Hello, world!");
+        log.info("Hello, world!");
     }
 
     @OnDemandJob(id = "every-job2", retries = 10)

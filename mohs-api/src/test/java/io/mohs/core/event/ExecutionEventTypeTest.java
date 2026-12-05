@@ -48,7 +48,9 @@ class ExecutionEventTypeTest {
                 .containsExactlyInAnyOrderElementsOf(permitted);
     }
 
-    /** {@code AttemptFailed} → {@code ATTEMPT_FAILED}. */
+    /**
+     * {@code AttemptFailed} → {@code ATTEMPT_FAILED}.
+     */
     private static String toConstantCase(String simpleName) {
         return simpleName.replaceAll("(?<=[a-z])(?=[A-Z])", "_").toUpperCase(Locale.ROOT);
     }

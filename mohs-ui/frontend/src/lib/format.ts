@@ -1,9 +1,11 @@
-const relativeFormatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-const dateTimeFormatter = new Intl.DateTimeFormat("en", {
+import { UI_LOCALE } from "./locale.ts";
+
+const relativeFormatter = new Intl.RelativeTimeFormat(UI_LOCALE, { numeric: "auto" });
+const dateTimeFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
   dateStyle: "medium",
   timeStyle: "medium",
 });
-const shortDateTimeFormatter = new Intl.DateTimeFormat("en", {
+const shortDateTimeFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
   month: "short",
   day: "numeric",
   hour: "2-digit",
@@ -11,7 +13,7 @@ const shortDateTimeFormatter = new Intl.DateTimeFormat("en", {
   hour12: false,
 });
 
-const rangeDayFormatter = new Intl.DateTimeFormat("en", { month: "short", day: "2-digit", year: "numeric" });
+const rangeDayFormatter = new Intl.DateTimeFormat(UI_LOCALE, { month: "short", day: "2-digit", year: "numeric" });
 
 const DIVISIONS: { amount: number; unit: Intl.RelativeTimeFormatUnit }[] = [
   { amount: 60, unit: "seconds" },
@@ -71,7 +73,7 @@ export function titleCase(value: string): string {
   return value.charAt(0) + value.slice(1).toLowerCase();
 }
 
-const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/;
+const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d{1,9})?)S)?)?$/;
 
 /**
  * Seconds in a Java ISO-8601 duration ("PT1M", "PT15M", "PT1H30M", "PT0.5S"). Mohs serializes every
@@ -80,13 +82,14 @@ const ISO_DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/;
  */
 export function durationSeconds(iso: string): number | null {
   const match = ISO_DURATION.exec(iso);
-  if (!match) {
+  if (!match || iso === "P") {
     return null;
   }
   const [, days, hours, minutes, seconds] = match;
-  return (
+  const total = (
     Number(days ?? 0) * 86400 + Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds ?? 0)
   );
+  return Number.isFinite(total) ? total : null;
 }
 
 /** "PT15M" → "15m". Falls back to the raw string when it cannot parse, rather than inventing a number. */
@@ -124,4 +127,4 @@ export function formatDuration(iso: string): string {
  * two components. Lives here rather than in the chart because the chart is lazy-loaded — importing
  * it from there would pull the whole chart bundle into the Overview's first paint.
  */
-export const rateFormatter = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+export const rateFormatter = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 1 });

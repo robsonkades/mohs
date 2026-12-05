@@ -16,7 +16,11 @@
 package io.mohs.autoconfigure;
 
 import java.time.Clock;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -27,8 +31,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.web.servlet.DispatcherServlet;
-
 import io.mohs.core.Mohs;
+import io.mohs.engine.InputCodec;
 import io.mohs.rest.ActorResolver;
 import io.mohs.rest.HeaderActorResolver;
 import io.mohs.rest.batch.BatchesController;
@@ -90,11 +94,13 @@ public class MohsRestAutoConfiguration {
             throw new IllegalStateException("mohs.api.base-path must start with '/' and must not end with one, got '"
                     + basePath + "' — it is the prefix of every route and of the Location header on every 202");
         }
-        log.warn("mohs.api.enabled=true: the operational API is served at {} with NO authentication. It can trigger"
-                + " any registered job with a caller-supplied payload, cancel and retry executions, pause, resume"
-                + " and reschedule jobs, and change rate limits. Restrict it to an internal network, or put a"
-                + " gateway/mTLS in front of {} and /mohs-ui before exposing this instance.",
-                basePath, basePath);
+        log.warn(
+                "mohs.api.enabled=true: the operational API is served at {} with NO authentication. It can trigger"
+                        + " any registered job with a caller-supplied payload, cancel and retry executions, pause, resume"
+                        + " and reschedule jobs, and change rate limits. Restrict it to an internal network, or put a"
+                        + " gateway/mTLS in front of {} and /mohs-ui before exposing this instance.",
+                basePath, basePath
+        );
     }
 
     /**
@@ -121,22 +127,27 @@ public class MohsRestAutoConfiguration {
     /**
      * Creates the {@code JobsController} bean for Mohs integration.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs              the scheduling and operations facade
      * @param mohsActorResolver the resolver that attributes HTTP operations to an actor
-     * @param properties the bound Mohs configuration properties
+     * @param properties        the bound Mohs configuration properties
      * @return the configured {@code JobsController} bean
      */
     @Bean
     public JobsController mohsJobsController(Mohs mohs, ActorResolver mohsActorResolver, MohsProperties properties) {
         // The request body is converted with Mohs' own mapper, the one the store reads with — never
         // the context's ObjectMapper. HTTP conversion and durable snapshots share the same format.
-        return new JobsController(mohs, mohsActorResolver, io.mohs.engine.InputCodec.JSON.requestMapper(), properties.api().basePath());
+        return new JobsController(
+                mohs,
+                mohsActorResolver,
+                InputCodec.JSON.requestMapper(),
+                properties.api().basePath()
+        );
     }
 
     /**
      * Creates the {@code ExecutionsController} bean for Mohs integration.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs              the scheduling and operations facade
      * @param mohsActorResolver the resolver that attributes HTTP operations to an actor
      * @return the configured {@code ExecutionsController} bean
      */
@@ -170,30 +181,50 @@ public class MohsRestAutoConfiguration {
     /**
      * Node-local by nature: it describes the process answering the request, not the cluster (see {@link io.mohs.core.RunnerSnapshot}).
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs       the scheduling and operations facade
+     * @param properties the bound Mohs configuration properties
      * @return the configured {@code RunnersController} bean
      */
     @Bean
-    public RunnersController mohsRunnersController(Mohs mohs) {
-        return new RunnersController(mohs);
+    public RunnersController mohsRunnersController(Mohs mohs, MohsProperties properties) {
+        return new RunnersController(mohs, descriptions(properties.runners(), MohsProperties.Runner::description));
     }
 
     /**
      * Creates the {@code RateLimitsController} bean for Mohs integration.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs              the scheduling and operations facade
      * @param mohsActorResolver the resolver that attributes HTTP operations to an actor
+     * @param properties        the bound Mohs configuration properties
      * @return the configured {@code RateLimitsController} bean
      */
     @Bean
-    public RateLimitsController mohsRateLimitsController(Mohs mohs, ActorResolver mohsActorResolver) {
-        return new RateLimitsController(mohs, mohsActorResolver);
+    public RateLimitsController mohsRateLimitsController(Mohs mohs,
+            ActorResolver mohsActorResolver,
+            MohsProperties properties) {
+        return new RateLimitsController(
+                mohs,
+                mohsActorResolver,
+                descriptions(properties.rateLimits(), MohsProperties.RateLimitSpec::description)
+        );
+    }
+
+    private static <T> Map<String, String> descriptions(Map<String, T> declarations,
+            Function<T, @Nullable String> description) {
+        Map<String, String> result = new HashMap<>();
+        declarations.forEach((name, declaration) -> {
+            String text = description.apply(declaration);
+            if (text != null && !text.isBlank()) {
+                result.put(name, text.strip());
+            }
+        });
+        return result;
     }
 
     /**
      * {@code AutoCloseable}: the bean's destroy method is the backstop — what closes the streams within the deadline that matters is {@link MohsOverviewStreamLifecycle}.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs      the scheduling and operations facade
      * @param mohsClock the time source used by the component
      * @return the configured {@code OverviewStreamBroadcaster} bean
      */
@@ -216,12 +247,13 @@ public class MohsRestAutoConfiguration {
     /**
      * Creates the {@code OverviewController} bean for Mohs integration.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs                          the scheduling and operations facade
      * @param mohsOverviewStreamBroadcaster the shared overview event broadcaster
      * @return the configured {@code OverviewController} bean
      */
     @Bean
-    public OverviewController mohsOverviewController(Mohs mohs, OverviewStreamBroadcaster mohsOverviewStreamBroadcaster) {
+    public OverviewController mohsOverviewController(Mohs mohs,
+            OverviewStreamBroadcaster mohsOverviewStreamBroadcaster) {
         return new OverviewController(mohs, mohsOverviewStreamBroadcaster);
     }
 }

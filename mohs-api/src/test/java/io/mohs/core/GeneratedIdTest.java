@@ -1,7 +1,10 @@
 package io.mohs.core;
 
 import java.util.List;
+import java.util.Locale;
+
 import org.junit.jupiter.api.Test;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,8 +14,10 @@ class GeneratedIdTest {
     @Test
     void identityIsExactAndCanonicalWithoutNormalization() {
         assertThat(GeneratedId.require(VALID, "id")).isSameAs(VALID);
-        for (String invalid : List.of("", "execution-1", VALID.toUpperCase(java.util.Locale.ROOT), " " + VALID,
-                VALID.replace("-7", "-4"), VALID.replace("-8123-", "-c123-"), VALID.replace('-', '_'), VALID + "0")) {
+        for (String invalid : List.of(
+                "", "execution-1", VALID.toUpperCase(Locale.ROOT), " " + VALID,
+                VALID.replace("-7", "-4"), VALID.replace("-8123-", "-c123-"), VALID.replace('-', '_'), VALID + "0"
+        )) {
             assertThatThrownBy(() -> GeneratedId.require(invalid, "id")).isInstanceOf(IllegalArgumentException.class);
         }
     }

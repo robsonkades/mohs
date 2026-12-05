@@ -53,7 +53,9 @@ class ScheduleJobRequestTest {
                 .isInstanceOf(NullPointerException.class);
     }
 
-    /** "When it runs" OR "how long from now" — both together is client indecision, rejected with a message that teaches. */
+    /**
+     * "When it runs" OR "how long from now" — both together is client indecision, rejected with a message that teaches.
+     */
     @Test
     void rejectsAtAndDelayTogether() {
         assertThatThrownBy(() -> new ScheduleJobRequest(Map.of(), Instant.now(), Duration.ofMinutes(5), null))
@@ -61,7 +63,9 @@ class ScheduleJobRequestTest {
                 .hasMessageContaining("mutually exclusive");
     }
 
-    /** A negative delay would silently become at(now - X) — an execution immediately due, with no warning. */
+    /**
+     * A negative delay would silently become at(now - X) — an execution immediately due, with no warning.
+     */
     @Test
     void rejectsANegativeDelay() {
         assertThatThrownBy(() -> new ScheduleJobRequest(Map.of(), null, Duration.ofMinutes(-5), null))

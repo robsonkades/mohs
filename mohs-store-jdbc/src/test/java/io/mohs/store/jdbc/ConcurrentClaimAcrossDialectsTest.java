@@ -15,9 +15,15 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.EngineState;
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.SubmissionStore;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -30,7 +36,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Tag;
@@ -38,7 +43,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.WorkQueue;
@@ -46,6 +50,8 @@ import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
 import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
 import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
+import io.mohs.test.InputFixtures;
+import io.mohs.test.TestIds;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -66,9 +72,22 @@ class ConcurrentClaimAcrossDialectsTest {
 
     static List<Arguments> dialects() {
         return List.of(
-                Arguments.of("postgres", (Supplier<DataSource>) PostgresTestSupport::freshSchema, (Supplier<JdbcDelegate>) PostgresJdbcDelegate::new),
-                Arguments.of("mysql", (Supplier<DataSource>) MySqlTestSupport::freshSchema, (Supplier<JdbcDelegate>) MySqlJdbcDelegate::new),
-                Arguments.of("sqlserver", (Supplier<DataSource>) SqlServerTestSupport::freshSchema, (Supplier<JdbcDelegate>) SqlServerJdbcDelegate::new));
+                Arguments.of(
+                        "postgres",
+                        (Supplier<DataSource>) PostgresTestSupport::freshSchema,
+                        (Supplier<JdbcDelegate>) PostgresJdbcDelegate::new
+                ),
+                Arguments.of(
+                        "mysql",
+                        (Supplier<DataSource>) MySqlTestSupport::freshSchema,
+                        (Supplier<JdbcDelegate>) MySqlJdbcDelegate::new
+                ),
+                Arguments.of(
+                        "sqlserver",
+                        (Supplier<DataSource>) SqlServerTestSupport::freshSchema,
+                        (Supplier<JdbcDelegate>) SqlServerJdbcDelegate::new
+                )
+        );
     }
 
     @ParameterizedTest(name = "{0}")
@@ -79,20 +98,55 @@ class ConcurrentClaimAcrossDialectsTest {
         JdbcBatchStore batchStore = new JdbcBatchStore(dataSource, newDelegate.get());
         JdbcWorkQueue queue = new JdbcWorkQueue(dataSource, newDelegate.get());
         new JdbcJobStore(dataSource, Clock.fixed(NOW, ZoneOffset.UTC), newDelegate.get()).upsert(
-                io.mohs.core.definition.JobDefinition.of(JOB.value(), new io.mohs.core.schedule.OnDemandSpec(), io.mohs.core.definition.JobOptions.defaults(), io.mohs.core.schedule.Misfire.IGNORE, false));
-        TestWork.history(dataSource, newDelegate.get(), IntStream.rangeClosed(1, ENTRIES).mapToObj(i -> new io.mohs.engine.SubmissionStore.NewExecution(
-                        ExecutionId.of(io.mohs.test.TestIds.value("exec-" + i)), JOB, 0, 20, NOW.minusSeconds(1), NOW,
-                        "test", null, null, io.mohs.test.InputFixtures.encode(JOB, "input"), io.mohs.engine.SubmissionStore.Origin.MANUAL, null)).toList());
-        TestWork.ready(dataSource, newDelegate.get(), IntStream.rangeClosed(1, ENTRIES)
-                .mapToObj(i -> new WorkQueue.ReadyEntry(ExecutionId.of(io.mohs.test.TestIds.value("exec-" + i)), JOB, 0, 20, 1, NOW.minusSeconds(1)))
-                .toList());
+                JobDefinition.of(
+                        JOB.value(),
+                        new OnDemandSpec(),
+                        JobOptions.defaults(),
+                        Misfire.IGNORE,
+                        false
+                ));
+        TestWork.history(
+                dataSource,
+                newDelegate.get(),
+                IntStream.rangeClosed(1, ENTRIES).mapToObj(i -> new SubmissionStore.NewExecution(
+                        ExecutionId.of(TestIds.value("exec-" + i)),
+                        JOB,
+                        0,
+                        20,
+                        NOW.minusSeconds(1),
+                        NOW,
+                        "test",
+                        null,
+                        null,
+                        InputFixtures.encode(JOB, "input"),
+                        SubmissionStore.Origin.MANUAL,
+                        null
+                )).toList()
+        );
+        TestWork.ready(
+                dataSource, newDelegate.get(), IntStream.rangeClosed(1, ENTRIES)
+                        .mapToObj(i -> new WorkQueue.ReadyEntry(
+                                ExecutionId.of(TestIds.value("exec-" + i)),
+                                JOB,
+                                0,
+                                20,
+                                1,
+                                NOW.minusSeconds(1)
+                        ))
+                        .toList()
+        );
         // Every node starts its first claim on the same barrier, so the contention is real from the
         // first statement, not a sequence the executor happened to serialise
         CyclicBarrier allNodesReady = new CyclicBarrier(NODES);
         List<Callable<List<String>>> nodes = new ArrayList<>();
         for (int n = 0; n < NODES; n++) {
-            new JdbcNodeStore(dataSource, newDelegate.get()).register(io.mohs.test.TestIds.value("node-" + n), io.mohs.core.EngineState.RUNNING, java.time.Duration.ofMinutes(5), io.mohs.store.jdbc.TestSessions.catalog(dataSource));
-            nodes.add(claimingUntilEmpty(queue, io.mohs.test.TestIds.value("node-" + n), allNodesReady));
+            new JdbcNodeStore(dataSource, newDelegate.get()).register(
+                    TestIds.value("node-" + n),
+                    EngineState.RUNNING,
+                    Duration.ofMinutes(5),
+                    TestSessions.catalog(dataSource)
+            );
+            nodes.add(claimingUntilEmpty(queue, TestIds.value("node-" + n), allNodesReady));
         }
 
         List<String> claimed = new ArrayList<>();
@@ -105,14 +159,27 @@ class ConcurrentClaimAcrossDialectsTest {
         }
 
         assertThat(claimed).as("%s: every entry exactly once", dialect)
-                .containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1, ENTRIES).mapToObj(i -> io.mohs.test.TestIds.value("exec-" + i)).toList());
+                .containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(
+                        1,
+                        ENTRIES
+                ).mapToObj(i -> TestIds.value("exec-" + i)).toList());
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'LEASED'", Integer.class)).isEqualTo(ENTRIES);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'",
+                Integer.class
+        )).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'LEASED'",
+                Integer.class
+        )).isEqualTo(ENTRIES);
     }
 
-    /** One node's whole run: wait for the others, then claim the shard until it hands back nothing. */
-    private static Callable<List<String>> claimingUntilEmpty(JdbcWorkQueue queue, String nodeId, CyclicBarrier allNodesReady) {
+    /**
+     * One node's whole run: wait for the others, then claim the shard until it hands back nothing.
+     */
+    private static Callable<List<String>> claimingUntilEmpty(JdbcWorkQueue queue,
+            String nodeId,
+            CyclicBarrier allNodesReady) {
         return () -> {
             allNodesReady.await(10, TimeUnit.SECONDS);
             List<String> claimedByThisNode = new ArrayList<>();

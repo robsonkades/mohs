@@ -28,7 +28,7 @@ about its runtime.
 | Requirement | Value |
 | --- | --- |
 | JRE | **Java 25** (`maven.compiler.release=25`) |
-| Spring Boot | 4.1.1 in the host, or a compatible version |
+| Spring Boot | 4.1.2 in the host, or a compatible version |
 | Database | PostgreSQL, MySQL 8.0+ or SQL Server (which **requires `READ_COMMITTED_SNAPSHOT ON`** — the boot refuses without it). **H2 is dev/test only** and warns at boot |
 | JDBC driver | Supplied by the host — Mohs declares none at compile scope |
 | Web server | Only if the REST API or the dashboard is enabled (`spring-boot-starter-webmvc`) |
@@ -197,5 +197,7 @@ Serve the dashboard HTML without shared caching (`Cache-Control: no-store`). The
 provides context-aware API/UI paths and an optional host CSRF token in `#mohs-config` JSON;
 relative assets use the injected base path. Keep host authentication/authorization and CSRF
 checks enabled as appropriate. Reload after session changes to refresh the bootstrap token.
+Direct requests to the Executions page include same-origin module preload links generated
+from the packaged dashboard. These links resolve against the dashboard base path.
 See [dashboard deployment](dashboard.md) for nested paths and [streaming](../05-api/streaming.md)
 for the default array contract and optional execution invalidations.

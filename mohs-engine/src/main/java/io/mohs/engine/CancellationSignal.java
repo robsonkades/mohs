@@ -39,19 +39,30 @@ import org.jspecify.annotations.Nullable;
  */
 final class CancellationSignal {
 
-    /** The first reason registered wins — it decides the outcome mapping in the {@code Dispatcher}. */
-    enum Reason { TIMEOUT, SHUTDOWN, MANUAL }
+    /**
+     * The first reason registered wins — it decides the outcome mapping in the {@code Dispatcher}.
+     */
+    enum Reason {TIMEOUT, SHUTDOWN, MANUAL}
 
     private final ReentrantLock lock = new ReentrantLock();
 
     private volatile @Nullable Reason reason;
-    /** A monotonic stamp of the handler's REAL start — time queued in a runner does not count; read by the tick without a lock. */
+    /**
+     * A monotonic stamp of the handler's REAL start — time queued in a runner does not count; read by the tick without a lock.
+     */
     private volatile long handlerStartedNanos;
     private volatile boolean handlerStarted;
     private volatile boolean handlerFinished;
 
-    /** Guarded by {@code lock}; {@code null} outside the register-to-deregister window. */
+    /**
+     * Guarded by {@code lock}; {@code null} outside the register-to-deregister window.
+     */
     private @Nullable Thread handlerThread;
+    /**
+     * Admission wins the local start/cancel race before the fenced store write, outside the interrupt window.
+     */
+    private boolean startAdmitted;
+    private boolean interruptPending;
 
     boolean cancellationRequested() {
         return reason != null;
@@ -81,20 +92,45 @@ final class CancellationSignal {
             }
             if (interrupt && handlerThread != null) {
                 handlerThread.interrupt();
+            } else if (interrupt && startAdmitted) {
+                interruptPending = true;
             }
         } finally {
             lock.unlock();
         }
     }
 
-    /** Called by the handler thread: atomically refuses a start after cancellation, or opens the interrupt window and starts the timeout clock. */
+    /**
+     * Final local pre-start gate. Cancellation after this point is cooperative with admitted work.
+     */
+    boolean admitStart() {
+        lock.lock();
+        try {
+            if (reason != null) {
+                return false;
+            }
+            startAdmitted = true;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Opens the interrupt window only after the store transaction; deferred interrupts never hit JDBC.
+     */
     boolean registerHandlerThread() {
         lock.lock();
         try {
-            if (reason != null) return false;
+            if (reason != null && !startAdmitted) {
+                return false;
+            }
             handlerThread = Thread.currentThread();
             handlerStartedNanos = System.nanoTime();
             handlerStarted = true;
+            if (interruptPending) {
+                handlerThread.interrupt();
+            }
             return true;
         } finally {
             lock.unlock();

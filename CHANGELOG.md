@@ -218,6 +218,14 @@ Nothing has been released yet. This section is the running record of what `0.1.0
 
 ### Changed
 
+- Custom providers of `ExecutionSlice` must supply both timestamps and nonnegative counts.
+  Providers of `NodeCapacity` must supply the observation time and engine state. Each runner
+  requires a nonblank name, a mode, a positive ceiling and nonnegative active and queued counts.
+  Invalid readings now fail at construction. A node can still report capacity before it has an ID.
+
+- Custom history providers must supply non-null, strictly increasing endpoints and non-negative
+  counts for each `ActivityHistory.Bucket`. Its constructor now rejects invalid buckets immediately.
+
 - Unexpected coordinator termination now exposes `EngineState.FAILED` and health DOWN; normal
   stop still drains resources. It cannot be resumed.
 - The `job` metric tag keeps its name and identifies the registered executable, aggregating

@@ -54,16 +54,16 @@ Terminal executions remain unchanged. No client-side two-pass race is part of th
 
 ## Observing a `MANUAL` cancel
 
-`Engine#pollCancelRequests`, once per tick:
+`Engine#pollCancelRequests` runs as one of the rotating maintenance stages.
 
-1. Collect the in-flight ids whose signal is **not yet raised**.
+1. Visit up to 1,000 local in-flight entries, keeping the IDs whose signal has yet to be raised.
 2. If none, return without touching the database.
 3. `leaseStore.findCancelRequested(ids)` — one batched read over the ownership table.
 4. Raise `MANUAL` on each match, **without** an interrupt.
 
-Staleness is at most one loop interval — between `mohs.engine.poll-interval` and
-`min(max-poll-interval, node-lease-ttl/3)` depending on the backoff — plus coordinator processing and continuation-page delay.
-The poll runs in `PAUSED` and `DRAINING` too.
+The next visit continues from the saved cursor. A busy node can need several rounds to reach
+a particular execution. Tick backoff, the shared maintenance budget and database reads all
+affect delivery time. Polling continues in `PAUSED` and `DRAINING`.
 
 A request arriving before completion is arbitrated by the store: it can suppress a retry even
 if the owner has not yet polled the flag. A successful completion may still win, as required by
@@ -77,7 +77,7 @@ sweep — zero new threads.
 | Property | Value |
 | --- | --- |
 | Clock | The handler's **real start**, stamped monotonically in `CancellationSignal#registerHandlerThread`. Time queued in a runner does **not** count |
-| Detection latency | Up to one loop interval |
+| Detection latency | The coordinator checks deadlines after its heartbeat. Its current work, sleep and time spent obtaining the next heartbeat affect when the check runs. |
 | Effect | Raise `TIMEOUT` **and** interrupt the handler's thread |
 | Outcome | Passive — recorded when the handler actually stops, never by the tick |
 | Active in | `RUNNING`, `PAUSED` and `DRAINING` |
@@ -171,6 +171,6 @@ flowchart TB
 
 | Limit | Consequence |
 | --- | --- |
-| Cancellation is never immediate | The owner observes it within at most one loop interval |
+| Manual cancellation is cooperative | The owner observes the request when its bounded scan reaches the execution. |
 | Cancellation is never guaranteed | A completion may win the race, and in that case it stands |
 | A handler that never checks the flag and never blocks is uncancellable | Only the watchdog bound (if configured) or node death resolves it |

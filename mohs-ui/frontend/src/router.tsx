@@ -29,7 +29,13 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: lazyRouteComponent(() => import("./pages/OverviewPage"), "OverviewPage"),
+  component: lazyRouteComponent(() => {
+    const page = import("./pages/OverviewPage");
+    // Discover the chart alongside this route; its Suspense boundary still lets cards render first.
+    // Rendering the chart reports a failed import through the existing error boundary.
+    void import("./components/HistoryPlot").catch(() => {});
+    return page;
+  }, "OverviewPage"),
 });
 
 const jobsRoute = createRoute({
@@ -62,7 +68,13 @@ const runnersRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/RunnersPage"), "RunnersPage"),
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, jobsRoute, executionsRoute, rateLimitsRoute, runnersRoute]);
+const capacityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/capacity",
+  component: lazyRouteComponent(() => import("./pages/CapacityPage"), "CapacityPage"),
+});
+
+const routeTree = rootRoute.addChildren([capacityRoute, indexRoute, jobsRoute, executionsRoute, rateLimitsRoute, runnersRoute]);
 
 export const router = createRouter({ routeTree, basepath: UI_BASE });
 

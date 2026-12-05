@@ -134,10 +134,19 @@ attempt's own thread and is documented as "the place for MDC, tracing spans and 
 @Bean
 ExecutionInterceptor mdcContext() {
     return (ctx, chain) -> {
-        MDC.put("executionId", ctx.executionId().value());
-        MDC.put("jobKey", ctx.jobKey().value());
-        MDC.put("attempt", String.valueOf(ctx.attempt()));
-        try { chain.proceed(); } finally { MDC.clear(); }
+        var previousContext = MDC.getCopyOfContextMap();
+        try {
+            MDC.put("executionId", ctx.executionId().value());
+            MDC.put("jobKey", ctx.jobKey().value());
+            MDC.put("attempt", String.valueOf(ctx.attempt()));
+            chain.proceed();
+        } finally {
+            if (previousContext == null) {
+                MDC.clear();
+            } else {
+                MDC.setContextMap(previousContext);
+            }
+        }
     };
 }
 ```

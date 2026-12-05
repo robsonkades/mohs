@@ -15,7 +15,9 @@
  */
 package io.mohs.rest.batch;
 
-/** A batch's aggregate state — {@code COMPLETED} once no pending execution is left. */
+/**
+ * A batch's aggregate state — {@code COMPLETED} once no pending execution is left.
+ */
 public enum BatchState {
     /**
      * At least one member has not reached a terminal outcome.

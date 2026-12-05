@@ -17,9 +17,12 @@ package io.mohs.engine;
 
 import io.mohs.core.job.JobKey;
 
-/** Lets the opt-in I/O harness exercise the exact dispatcher resolution path. */
+/**
+ * Lets the opt-in I/O harness exercise the exact dispatcher resolution path.
+ */
 public final class ProgrammaticDispatchProbe {
-    private ProgrammaticDispatchProbe() {}
+    private ProgrammaticDispatchProbe() {
+    }
 
     public static JobHandler resolve(JobKey key, JobStore store, HandlerRegistry registry) {
         return store.find(key).flatMap(job -> registry.find(job.definition().executableKey())).orElseThrow();

@@ -39,11 +39,13 @@ import java.util.Objects;
 public record ThroughputReading(Duration window, long succeeded, long failed) {
 
     /**
-     * Creates a {@code ThroughputReading} with the supplied values.
+     * Counts successful and failed executions independently. Each counter may use the full
+     * nonnegative {@code long} range.
      *
      * @param window    the positive duration over which completions were counted
      * @param succeeded the number of successful terminal executions
      * @param failed    the number of failed terminal executions
+     * @throws IllegalArgumentException if the window is zero or negative, or either counter is negative
      */
     public ThroughputReading {
         Objects.requireNonNull(window, "window");
@@ -71,6 +73,7 @@ public record ThroughputReading(Duration window, long succeeded, long failed) {
      */
     public double perSecond() {
         double seconds = window.toSeconds() + window.toNanosPart() / 1_000_000_000.0;
-        return (succeeded + failed) / seconds;
+        double completions = (double) succeeded + failed;
+        return completions / seconds;
     }
 }

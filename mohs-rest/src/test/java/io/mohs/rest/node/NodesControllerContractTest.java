@@ -25,7 +25,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.Mohs;
 import io.mohs.core.NodeSnapshot;
@@ -37,7 +36,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** See {@link io.mohs.rest.job.JobsControllerContractTest}'s Javadoc — the same test pattern. */
+/**
+ * See {@link io.mohs.rest.job.JobsControllerContractTest}'s Javadoc — the same test pattern.
+ */
 @WebMvcTest(properties = "mohs.enabled=false")
 class NodesControllerContractTest {
 
@@ -63,12 +64,15 @@ class NodesControllerContractTest {
     @MockitoBean
     private Mohs mohs;
 
-    /** The response is the flat form of NodeSnapshot, in the facade's order (most recent first) — the controller neither reorders nor derives anything. */
+    /**
+     * The response is the flat form of NodeSnapshot, in the facade's order (most recent first) — the controller neither reorders nor derives anything.
+     */
     @Test
     void listReturnsTheClusterNodesInFacadeOrder() throws Exception {
         when(mohs.nodes()).thenReturn(List.of(
                 new NodeSnapshot("01991337-0000-7000-8000-00000000006a", EngineState.RUNNING, NOW),
-                new NodeSnapshot("01991337-0000-7000-8000-000000000070", EngineState.STOPPED, NOW.minusSeconds(30))));
+                new NodeSnapshot("01991337-0000-7000-8000-000000000070", EngineState.STOPPED, NOW.minusSeconds(30))
+        ));
 
         mockMvc.perform(get(ApiPaths.V1 + "/nodes"))
                 .andExpect(status().isOk())

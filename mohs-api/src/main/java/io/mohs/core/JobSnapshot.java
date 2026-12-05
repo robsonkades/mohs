@@ -26,22 +26,35 @@ import java.util.Objects;
  * ({@code paused}) and the computed next firing ({@code nextFireAt}) — the read form returned by
  * {@link Mohs#findJob}/{@link Mohs#jobs}.
  *
- * <p>It is the public mirror of {@code io.mohs.engine.StoredJob}, without
- * {@code runningExecutionCount} (too operational to expose through the API yet, with no consumer
- * outside the engine needing them).
+ * <p>The latest recorded attempt admission is independent of scheduling and of history retention.
+ * Null means no recorded start, including data preceding that contract.
  *
- * @param nextFireAt the next firing instant, or {@code null} when paused, on demand or disarmed
- * @param definition the registered job definition
- * @param paused     whether automatic firing is suspended
+ * @param nextFireAt    the next firing instant, or {@code null} when paused, on demand or disarmed
+ * @param definition    the registered job definition
+ * @param paused        whether automatic firing is suspended
+ * @param lastExecution the latest observed start, or null when none has been recorded
  */
-public record JobSnapshot(JobDefinition definition, boolean paused, @Nullable Instant nextFireAt) {
+public record JobSnapshot(JobDefinition definition, boolean paused, @Nullable Instant nextFireAt,
+                          @Nullable JobExecutionStart lastExecution) {
 
     /**
-     * Creates a {@code JobSnapshot} with the supplied values.
+     * Source-compatible construction without recorded start information.
+     *
+     * @param definition registered job definition
+     * @param paused     whether automatic firing is suspended
+     * @param nextFireAt the next firing instant, or {@code null} when paused, on demand or disarmed
+     */
+    public JobSnapshot(JobDefinition definition, boolean paused, @Nullable Instant nextFireAt) {
+        this(definition, paused, nextFireAt, null);
+    }
+
+    /**
+     * Requires the registered definition even when there is no next firing or previous execution.
      *
      * @param definition the registered job definition
      * @param paused     whether automatic firing is suspended
      * @param nextFireAt the next firing instant, or {@code null} when paused, on demand or disarmed
+     * @param lastExecution the most recent recorded start, or {@code null} before the first start
      */
     public JobSnapshot {
         Objects.requireNonNull(definition, "definition");

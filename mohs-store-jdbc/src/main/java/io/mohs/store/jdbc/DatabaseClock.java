@@ -22,14 +22,12 @@ import java.time.ZoneId;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
-
 import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.mohs.engine.SyncableClock;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
@@ -53,7 +51,9 @@ public final class DatabaseClock extends Clock implements SyncableClock {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseClock.class);
 
-    /** At most 500 ms of midpoint uncertainty; a stalled connection is not a clock measurement. */
+    /**
+     * At most 500 ms of midpoint uncertainty; a stalled connection is not a clock measurement.
+     */
     private static final Duration MAX_SAMPLE_ROUND_TRIP = Duration.ofSeconds(1);
 
     private final JdbcTemplate jdbcTemplate;
@@ -70,7 +70,9 @@ public final class DatabaseClock extends Clock implements SyncableClock {
     private final LongSupplier nanoTime;
     private final AtomicReference<Sample> sample = new AtomicReference<>(Sample.UNSYNCED);
 
-    /** The accepted offset and last returned instant move atomically, including across a resample. */
+    /**
+     * The accepted offset and last returned instant move atomically, including across a resample.
+     */
     private record Sample(Duration offset, boolean measured, Instant lastReturned) {
 
         static final Sample UNSYNCED = new Sample(Duration.ZERO, false, Instant.MIN);
@@ -84,15 +86,19 @@ public final class DatabaseClock extends Clock implements SyncableClock {
     /**
      * Creates a {@code DatabaseClock} with the supplied values.
      *
-     * @param dataSource the configured database connection source
+     * @param dataSource        the configured database connection source
      * @param skewWarnThreshold the offset magnitude above which a warning is logged
-     * @param delegate the database-specific time query and timestamp adapter
+     * @param delegate          the database-specific time query and timestamp adapter
      */
     public DatabaseClock(DataSource dataSource, Duration skewWarnThreshold, JdbcDelegate delegate) {
         this(dataSource, skewWarnThreshold, delegate, ZoneId.of("UTC"), Clock.systemUTC());
     }
 
-    DatabaseClock(DataSource dataSource, Duration skewWarnThreshold, JdbcDelegate delegate, ZoneId zone, Clock systemClock) {
+    DatabaseClock(DataSource dataSource,
+            Duration skewWarnThreshold,
+            JdbcDelegate delegate,
+            ZoneId zone,
+            Clock systemClock) {
         this(dataSource, skewWarnThreshold, delegate, zone, systemClock, System::nanoTime);
     }
 
@@ -112,7 +118,9 @@ public final class DatabaseClock extends Clock implements SyncableClock {
         return zone;
     }
 
-    /** A view in another zone, delegating {@link #instant()} to this same clock. */
+    /**
+     * A view in another zone, delegating {@link #instant()} to this same clock.
+     */
     @Override
     public Clock withZone(ZoneId zone) {
         Objects.requireNonNull(zone, "zone");
@@ -157,7 +165,9 @@ public final class DatabaseClock extends Clock implements SyncableClock {
         return sample.get().measured();
     }
 
-    /** Serialises measurements, not reads: a slow older query cannot overwrite a newer sample. */
+    /**
+     * Serialises measurements, not reads: a slow older query cannot overwrite a newer sample.
+     */
     @Override
     public synchronized void sync() {
         try {
@@ -168,8 +178,10 @@ public final class DatabaseClock extends Clock implements SyncableClock {
             Duration roundTrip = Duration.ofNanos(nanoTime.getAsLong() - startNanos);
 
             if (roundTrip.compareTo(MAX_SAMPLE_ROUND_TRIP) > 0) {
-                log.warn("clock sample discarded: round trip {} exceeds {}; keeping last known offset {}",
-                        roundTrip, MAX_SAMPLE_ROUND_TRIP, currentOffset());
+                log.warn(
+                        "clock sample discarded: round trip {} exceeds {}; keeping last known offset {}",
+                        roundTrip, MAX_SAMPLE_ROUND_TRIP, currentOffset()
+                );
                 return;
             }
 

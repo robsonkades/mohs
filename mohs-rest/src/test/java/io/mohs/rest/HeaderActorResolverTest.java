@@ -16,12 +16,10 @@
 package io.mohs.rest;
 
 import jakarta.servlet.http.HttpServletRequest;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
-
 import io.mohs.core.execution.Execution;
 import io.mohs.rest.error.InvalidActorException;
 
@@ -56,7 +54,9 @@ class HeaderActorResolverTest {
         assertThat(resolver.resolve(request)).isEqualTo(ActorResolver.ANONYMOUS);
     }
 
-    /** actor is VARCHAR(255) in the schema — a longer header becomes a 400 that teaches at the boundary, never an INSERT error answered as a 500. */
+    /**
+     * actor is VARCHAR(255) in the schema — a longer header becomes a 400 that teaches at the boundary, never an INSERT error answered as a 500.
+     */
     @Test
     void rejectsAHeaderLongerThanTheActorColumn() {
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
@@ -78,13 +78,14 @@ class HeaderActorResolverTest {
 
     @Test
     void acceptsSchedulerAsAnAuditIdentity() {
-        for (String forged : new String[] {Execution.SCHEDULER_ACTOR, "Scheduler", "SCHEDULER"}) {
+        for (String forged : new String[]{Execution.SCHEDULER_ACTOR, "Scheduler", "SCHEDULER"}) {
             HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
             Mockito.when(request.getHeader("X-Mohs-Actor")).thenReturn(forged);
 
             assertThat(resolver.resolve(request)).isEqualTo(forged);
         }
     }
+
     /**
      * The actor is the only caller-supplied string Mohs persists AND writes into the audit trail, so
      * it validates content. The rule denies the THREAT (C0/C1 controls and directional overrides)
@@ -110,7 +111,9 @@ class HeaderActorResolverTest {
         assertThat(resolver.resolve(request)).isEqualTo(actor);
     }
 
-    /** Controls and directional overrides tamper with how the trail READS — that is what the rule exists to block. */
+    /**
+     * Controls and directional overrides tamper with how the trail READS — that is what the rule exists to block.
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             "a\u001B[31mvermelho",   // an ANSI sequence in an operator's terminal

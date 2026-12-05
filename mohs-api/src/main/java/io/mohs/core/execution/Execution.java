@@ -27,27 +27,31 @@ import java.util.Optional;
 /**
  * A single firing of a {@link JobDefinition}: its identity, current state, the actor that caused
  * the firing, and its latest completed {@link Attempt}. Earlier attempt details are not retained.
- * Summary listings omit attempt details; use the execution lookup to inspect the latest result.
+ * Summary listings omit completed-attempt diagnostics; use the execution lookup for the latest result.
  *
  * <p>{@code firedAt} is the instant the execution was claimed by a node, and is {@code null} until
  * that happens (in {@link ExecutionState#ENQUEUED}, for instance). Since ownership moved into
- * LEASED {@code mohs_work} it also returns to {@code null} AFTER completion — the historical question
- * "when did the last completed attempt start" belongs to {@link Attempt#startedAt}.
+ * LEASED {@code mohs_work} it also returns to {@code null} AFTER completion. Historical
+ * completed-attempt timing belongs to {@link Attempt#startedAt}. That legacy timing also covers
+ * pre-start failures; only {@code lastStartedAttempt} establishes a durable admission to the chain.
  *
  * <p>{@code owner} answers "WHO is running this right now": the {@code node_id} holding ownership
  * while {@link ExecutionState#RUNNING}, and {@code null} otherwise.
  *
- * @param id             the identity of the execution
- * @param jobKey         the stable identity of the job
- * @param state          the current derived execution state
- * @param scheduledAt    the intended firing instant
- * @param firedAt        the instant this attempt began
- * @param lastAttempt    the latest completed attempt; empty before completion or in a summary
- * @param actor          the identity attributed to the operation
- * @param priority       the ordering priority used when claiming work
- * @param idempotencyKey the optional key used to deduplicate scheduling requests
- * @param batchId        the identity of the batch
- * @param owner          the node currently owning the execution
+ * @param id                 the identity of the execution
+ * @param jobKey             the stable identity of the job
+ * @param state              the current derived execution state
+ * @param scheduledAt        the intended firing instant
+ * @param firedAt            the current claim acquisition instant, not handler start
+ * @param lastAttempt        the latest completed attempt; empty before completion or in a summary
+ * @param actor              the identity attributed to the operation
+ * @param priority           the ordering priority used when claiming work
+ * @param idempotencyKey     the optional key used to deduplicate scheduling requests
+ * @param batchId            the identity of the batch
+ * @param owner              the node currently owning the execution
+ * @param lastStartedAttempt the latest admitted attempt, retained through retry queueing and completion;
+ *                           null when no start was recorded (also for older data)
+ * @param context            execution context, or null when unavailable
  */
 public record Execution(
         ExecutionId id,
@@ -60,7 +64,69 @@ public record Execution(
         Priority priority,
         @Nullable String idempotencyKey,
         @Nullable String batchId,
-        @Nullable String owner) {
+        @Nullable String owner,
+        @Nullable AttemptStart lastStartedAttempt,
+        @Nullable ExecutionContext context) {
+
+    /**
+     * Source-compatible construction for stores without the richer read context.
+     *
+     * @param id                 the identity of the execution
+     * @param jobKey             the stable identity of the job
+     * @param state              the current derived execution state
+     * @param scheduledAt        the intended firing instant
+     * @param firedAt            the current claim acquisition instant, not handler start
+     * @param lastAttempt        the latest completed attempt; empty before completion or in a summary
+     * @param actor              the identity attributed to the operation
+     * @param priority           the ordering priority used when claiming work
+     * @param idempotencyKey     the optional key used to deduplicate scheduling requests
+     * @param batchId            the identity of the batch
+     * @param owner              the node currently owning the execution
+     * @param lastStartedAttempt most recent recorded admission, or null if unavailable
+     */
+    public Execution(ExecutionId id, JobKey jobKey, ExecutionState state, Instant scheduledAt,
+            @Nullable Instant firedAt, Optional<Attempt> lastAttempt, String actor, Priority priority,
+            @Nullable String idempotencyKey, @Nullable String batchId, @Nullable String owner,
+            @Nullable AttemptStart lastStartedAttempt) {
+        this(
+                id, jobKey, state, scheduledAt, firedAt, lastAttempt, actor, priority, idempotencyKey,
+                batchId, owner, lastStartedAttempt, null
+        );
+    }
+
+    /**
+     * Source-compatible construction; legacy timing does not establish a durable start.
+     *
+     * @param id             the identity of the execution
+     * @param jobKey         the stable identity of the job
+     * @param state          the current derived execution state
+     * @param scheduledAt    the intended firing instant
+     * @param firedAt        the current claim acquisition instant, not handler start
+     * @param lastAttempt    the latest completed attempt; empty before completion or in a summary
+     * @param actor          the identity attributed to the operation
+     * @param priority       the ordering priority used when claiming work
+     * @param idempotencyKey the optional key used to deduplicate scheduling requests
+     * @param batchId        the identity of the batch
+     * @param owner          the node currently owning the execution
+     */
+    public Execution(ExecutionId id, JobKey jobKey, ExecutionState state, Instant scheduledAt,
+            @Nullable Instant firedAt, Optional<Attempt> lastAttempt, String actor, Priority priority,
+            @Nullable String idempotencyKey, @Nullable String batchId, @Nullable String owner) {
+        this(
+                id,
+                jobKey,
+                state,
+                scheduledAt,
+                firedAt,
+                lastAttempt,
+                actor,
+                priority,
+                idempotencyKey,
+                batchId,
+                owner,
+                null
+        );
+    }
 
     /**
      * The actor of occurrences materialised by a recurring trigger — how a firing by the engine
@@ -71,13 +137,13 @@ public record Execution(
     public static final String SCHEDULER_ACTOR = "scheduler";
 
     /**
-     * Creates a {@code Execution} with the supplied values.
+     * Normalizes the scheduled instant to queue eligibility precision.
      *
      * @param id             the identity of the execution
      * @param jobKey         the stable identity of the job
      * @param state          the current derived execution state
      * @param scheduledAt    the intended firing instant
-     * @param firedAt        the instant this attempt began
+     * @param firedAt        the current claim acquisition instant, not handler start
      * @param lastAttempt    the latest completed attempt; empty before completion or in a summary
      * @param actor          the identity attributed to the operation
      * @param priority       the ordering priority used when claiming work
@@ -118,11 +184,17 @@ public record Execution(
      * @param jobKey      the stable identity of the job
      * @param state       the current derived execution state
      * @param scheduledAt the intended firing instant
-     * @param firedAt     the instant this attempt began
+     * @param firedAt     the current claim acquisition instant, not handler start
      * @param lastAttempt the latest completed attempt; empty before completion or in a summary
      * @param actor       the identity attributed to the operation
      */
-    public Execution(ExecutionId id, JobKey jobKey, ExecutionState state, Instant scheduledAt, @Nullable Instant firedAt, Optional<Attempt> lastAttempt, String actor) {
+    public Execution(ExecutionId id,
+            JobKey jobKey,
+            ExecutionState state,
+            Instant scheduledAt,
+            @Nullable Instant firedAt,
+            Optional<Attempt> lastAttempt,
+            String actor) {
         this(id, jobKey, state, scheduledAt, firedAt, lastAttempt, actor, Priority.NORMAL, null, null, null);
     }
 
@@ -145,7 +217,23 @@ public record Execution(
      * @param priority    the ordering priority used when claiming work
      * @return the new execution with no attempts or owner
      */
-    public static Execution enqueued(ExecutionId id, JobKey jobKey, Instant scheduledAt, String actor, Priority priority) {
-        return new Execution(id, jobKey, ExecutionState.ENQUEUED, scheduledAt, null, Optional.empty(), actor, priority, null, null, null);
+    public static Execution enqueued(ExecutionId id,
+            JobKey jobKey,
+            Instant scheduledAt,
+            String actor,
+            Priority priority) {
+        return new Execution(
+                id,
+                jobKey,
+                ExecutionState.ENQUEUED,
+                scheduledAt,
+                null,
+                Optional.empty(),
+                actor,
+                priority,
+                null,
+                null,
+                null
+        );
     }
 }

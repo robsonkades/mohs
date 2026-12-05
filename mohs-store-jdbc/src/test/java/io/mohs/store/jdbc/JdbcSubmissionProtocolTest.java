@@ -1,13 +1,16 @@
 package io.mohs.store.jdbc;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -17,6 +20,8 @@ import io.mohs.core.execution.ExecutionId;
 import io.mohs.engine.HistoryStore;
 import io.mohs.engine.SubmissionStore;
 import io.mohs.engine.WorkQueue;
+import io.mohs.test.InputFixtures;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -50,17 +55,22 @@ class JdbcSubmissionProtocolTest {
         var durable = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var submission = executor.submit(() -> host(backend).executeWithoutResult(_ -> {
-                store(backend, f, f.queue).accept(List.of(prepared(f, "01991337-0003-7000-8000-00000000009d", null, "key")), null,
-                        durable::incrementAndGet);
+                store(backend, f, f.queue).accept(
+                        List.of(prepared(f, "01991337-0003-7000-8000-00000000009d", null, "key")), null,
+                        durable::incrementAndGet
+                );
                 accepted.countDown();
                 await(commit);
             }));
             try {
                 assertThat(accepted.await(5, TimeUnit.SECONDS)).isTrue();
-                var retirement = executor.submit(() -> { retireStarted.countDown(); f.jobs.remove(f.job); });
+                var retirement = executor.submit(() -> {
+                    retireStarted.countDown();
+                    f.jobs.remove(f.job);
+                });
                 assertThat(retireStarted.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> retirement.get(100, TimeUnit.MILLISECONDS))
-                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                        .isInstanceOf(TimeoutException.class);
                 assertThat(durable).hasValue(0);
                 commit.countDown();
                 submission.get(5, TimeUnit.SECONDS);
@@ -70,9 +80,15 @@ class JdbcSubmissionProtocolTest {
             }
         }
         assertThat(durable).hasValue(1);
-        assertThat(f.jdbc.queryForObject("SELECT state FROM mohs_execution WHERE execution_id = '01991337-0003-7000-8000-00000000009d'", String.class))
+        assertThat(f.jdbc.queryForObject(
+                "SELECT state FROM mohs_execution WHERE execution_id = '01991337-0003-7000-8000-00000000009d'",
+                String.class
+        ))
                 .isEqualTo("CANCELLED");
-        assertThat(f.jdbc.queryForObject("SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'", Long.class)).isZero();
+        assertThat(f.jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mohs_work WHERE work_state = 'READY'",
+                Long.class
+        )).isZero();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -81,8 +97,10 @@ class JdbcSubmissionProtocolTest {
         var f = new JdbcOwnershipProtocolTest.Fixture(backend);
         var durable = new AtomicInteger();
         host(backend).executeWithoutResult(status -> {
-            store(backend, f, f.queue).accept(List.of(prepared(f, "01991337-0003-7000-8000-00000000009e", null, "key")), null,
-                    durable::incrementAndGet);
+            store(backend, f, f.queue).accept(
+                    List.of(prepared(f, "01991337-0003-7000-8000-00000000009e", null, "key")), null,
+                    durable::incrementAndGet
+            );
             assertThat(durable).hasValue(0);
             status.setRollbackOnly();
         });
@@ -94,24 +112,60 @@ class JdbcSubmissionProtocolTest {
     @MethodSource("io.mohs.store.jdbc.JdbcJobBindingTest#backends")
     void failureAfterQueueInsertionRollsBackAllBatchMembers(JdbcJobBindingTest.Backend backend) {
         var f = new JdbcOwnershipProtocolTest.Fixture(backend);
-        var broken = new JdbcSubmissionStore(new TestJdbcFaults(backend.dataSource()), backend.delegate(), java.time.Duration.ofDays(7));
+        var broken = new JdbcSubmissionStore(
+                new TestJdbcFaults(backend.dataSource()),
+                backend.delegate(),
+                Duration.ofDays(7)
+        );
         var durable = new AtomicInteger();
         assertThatThrownBy(() -> broken.accept(
-                List.of(prepared(f, "01991337-0003-7000-8000-00000000009f", "01991337-0000-7000-8000-00000000000d", null), prepared(f, "01991337-0003-7000-8000-0000000000a0", "01991337-0000-7000-8000-00000000000d", null)),
-                new SubmissionStore.NewBatch("01991337-0000-7000-8000-00000000000d", "atomic members"), durable::incrementAndGet))
+                List.of(
+                        prepared(
+                                f,
+                                "01991337-0003-7000-8000-00000000009f",
+                                "01991337-0000-7000-8000-00000000000d",
+                                null
+                        ),
+                        prepared(
+                                f,
+                                "01991337-0003-7000-8000-0000000000a0",
+                                "01991337-0000-7000-8000-00000000000d",
+                                null
+                        )
+                ),
+                new SubmissionStore.NewBatch("01991337-0000-7000-8000-00000000000d", "atomic members"),
+                durable::incrementAndGet
+        ))
                 .hasMessageContaining("queue response lost");
         assertEmpty(f);
         assertThat(f.jdbc.queryForObject("SELECT COUNT(*) FROM mohs_batches", Long.class)).isZero();
         assertThat(durable).hasValue(0);
     }
 
-    private static JdbcSubmissionStore store(JdbcJobBindingTest.Backend backend, JdbcOwnershipProtocolTest.Fixture f, WorkQueue queue) {
-        return new JdbcSubmissionStore(backend.dataSource(), backend.delegate(), java.time.Duration.ofDays(7));
+    private static JdbcSubmissionStore store(JdbcJobBindingTest.Backend backend,
+            JdbcOwnershipProtocolTest.Fixture f,
+            WorkQueue queue) {
+        return new JdbcSubmissionStore(backend.dataSource(), backend.delegate(), Duration.ofDays(7));
     }
 
-    private static SubmissionStore.NewExecution prepared(JdbcOwnershipProtocolTest.Fixture f, String id, String batch, String key) {
-        return new SubmissionStore.NewExecution(ExecutionId.of(id), f.job, 0, 20,
-                NOW, NOW, "test", batch, key, io.mohs.test.InputFixtures.encode(f.job, "input"), SubmissionStore.Origin.MANUAL, null);
+    private static SubmissionStore.NewExecution prepared(JdbcOwnershipProtocolTest.Fixture f,
+            String id,
+            String batch,
+            String key) {
+        return new SubmissionStore.NewExecution(
+                ExecutionId.of(id),
+                f.job,
+                0,
+                20,
+                NOW,
+                NOW,
+                "test",
+                batch,
+                key,
+                InputFixtures.encode(f.job, "input"),
+                SubmissionStore.Origin.MANUAL,
+                null
+        );
     }
 
     private static TransactionTemplate host(JdbcJobBindingTest.Backend backend) {
@@ -123,7 +177,9 @@ class JdbcSubmissionProtocolTest {
 
     private static void await(CountDownLatch latch) {
         try {
-            if (!latch.await(5, TimeUnit.SECONDS)) throw new AssertionError("barrier timed out");
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("barrier timed out");
+            }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new AssertionError(interrupted);

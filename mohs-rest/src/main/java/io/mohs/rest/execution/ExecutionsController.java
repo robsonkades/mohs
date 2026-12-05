@@ -22,7 +22,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
-
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,9 +32,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
+import io.mohs.core.ExecutionBrowseQuery;
 import io.mohs.core.ExecutionQuery;
 import io.mohs.core.Mohs;
+import io.mohs.core.TimePrecision;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
@@ -48,6 +48,7 @@ import io.mohs.rest.ExecutionLocations;
 import io.mohs.rest.RequestIdentifiers;
 import io.mohs.rest.error.ExecutionNotFoundException;
 import io.mohs.rest.error.ExecutionNotRetryableException;
+import io.mohs.rest.error.PayloadValidationException;
 
 /**
  * The "executions" resource area: a global lookup (cursor), the detail, cooperative cancellation
@@ -70,7 +71,7 @@ public class ExecutionsController {
     /**
      * Creates a {@code ExecutionsController} with the supplied values.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs          the scheduling and operations facade
      * @param actorResolver the resolver that attributes HTTP operations to an actor
      */
     public ExecutionsController(Mohs mohs, ActorResolver actorResolver) {
@@ -83,10 +84,10 @@ public class ExecutionsController {
      *
      * @param status the execution state filter, or {@code null} for all states
      * @param jobKey the stable identity of the job
-     * @param from the inclusive lower bound on scheduled time, or {@code null}
-     * @param to the exclusive upper bound on scheduled time, or {@code null}
+     * @param from   the inclusive lower bound on scheduled time, or {@code null}
+     * @param to     the exclusive upper bound on scheduled time, or {@code null}
      * @param cursor the last execution identity of the previous page, or {@code null}
-     * @param size the requested page size
+     * @param size   the requested page size
      * @return the matching summaries and optional continuation cursor
      */
     @GetMapping
@@ -100,11 +101,22 @@ public class ExecutionsController {
         int pageSize = CursorPage.clampSize(size);
         // A blank filter is no filter; only a present, non-blank one is turned into a key
         JobKey key = jobKey == null || jobKey.isBlank() ? null : RequestIdentifiers.jobKey(jobKey);
-        var query = io.mohs.rest.error.PayloadValidationException.validating("cursor",
-                () -> new ExecutionQuery(key, status, from, to, cursor, pageSize + 1));
+        Instant lower = scheduledBound("from", from);
+        Instant upper = scheduledBound("to", to);
+        var query = PayloadValidationException.validating(
+                "cursor",
+                () -> new ExecutionQuery(key, status, lower, upper, cursor, pageSize + 1)
+        );
         List<Execution> fetched = mohs.executions(query);
         List<ExecutionSummaryResponse> responses = fetched.stream().map(ExecutionSummaryResponse::from).toList();
         return CursorPage.of(responses, pageSize, ExecutionSummaryResponse::executionId);
+    }
+
+    private static @Nullable Instant scheduledBound(String field, @Nullable Instant value) {
+        if (value == null) {
+            return null;
+        }
+        return PayloadValidationException.validating(field, () -> TimePrecision.eligible(value));
     }
 
     /**
@@ -121,6 +133,40 @@ public class ExecutionsController {
     }
 
     /**
+     * Global exploration. A changed cohort returns 409 rather than silently mixing pages.
+     *
+     * @param status execution state to include, or null for all states
+     * @param jobKey optional job key filter
+     * @param from   inclusive lower bound on scheduled time, or null for no lower bound
+     * @param to     exclusive upper bound on scheduled time, or null for no upper bound
+     * @param q      text to match after search normalization
+     * @param order  creation order used for paging
+     * @param cursor continuation token from the previous page of the same search, or null for the first page
+     * @param size   maximum page size from 1 through 100
+     * @return summaries, cohort counts and continuation for the filtered search
+     */
+    @GetMapping("/browse")
+    public ExecutionSliceResponse browse(
+            @RequestParam(required = false) @Nullable ExecutionState status,
+            @RequestParam(required = false) @Nullable String jobKey,
+            @RequestParam(required = false) @Nullable Instant from,
+            @RequestParam(required = false) @Nullable Instant to,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "DESC") ExecutionBrowseQuery.Order order,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(defaultValue = "8") int size) {
+        JobKey key = jobKey == null || jobKey.isBlank() ? null : RequestIdentifiers.jobKey(jobKey);
+        var query = PayloadValidationException.validating(
+                "query",
+                () -> new ExecutionBrowseQuery(key, status, from, to, q, order, cursor, size)
+        );
+        return PayloadValidationException.validating(
+                "cursor",
+                () -> ExecutionSliceResponse.from(mohs.browseExecutions(query))
+        );
+    }
+
+    /**
      * Cancellation is cooperative, not immediate — a 202 with the current state, not necessarily a
      * terminal one: a pending execution already comes back {@code CANCELLED}, while a
      * {@code RUNNING} one comes back as it is, with the request recorded.
@@ -129,7 +175,7 @@ public class ExecutionsController {
      * same reason as {@link #retry}: that is where the {@code Location: /executions/{id}} header
      * required by the REST design is attached — {@code @ResponseStatus} would have no effect here.
      *
-     * @param id the identity of the execution
+     * @param id      the identity of the execution
      * @param request the incoming HTTP request
      * @return the cancellation result and its HTTP status
      */
@@ -139,7 +185,12 @@ public class ExecutionsController {
         String actor = actorResolver.resolve(request);
         Execution execution = mohs.cancel(executionId)
                 .orElseThrow(() -> new ExecutionNotFoundException(executionId));
-        log.info("execution {} cancellation requested by '{}' — state after the request: {}", executionId.value(), actor, execution.state());
+        log.info(
+                "execution {} cancellation requested by '{}' — state after the request: {}",
+                executionId.value(),
+                actor,
+                execution.state()
+        );
         URI location = ExecutionLocations.ofAction(request, "/cancel");
         return ResponseEntity.accepted().location(location).body(ExecutionResponse.from(execution));
     }
@@ -153,7 +204,7 @@ public class ExecutionsController {
      * becomes a 409 naming the current state. The 202 comes through {@code ResponseEntity} —
      * {@code @ResponseStatus} has no effect on one.
      *
-     * @param id the identity of the execution
+     * @param id      the identity of the execution
      * @param request the incoming HTTP request
      * @return the accepted retry receipt and its location
      */

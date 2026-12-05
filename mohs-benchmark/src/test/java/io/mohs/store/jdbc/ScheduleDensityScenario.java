@@ -19,11 +19,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.engine.EngineSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,13 +70,19 @@ class ScheduleDensityScenario {
     private static final int DEFAULT_DEFINITIONS = 20_000;
     static final String DEFINITIONS_PROPERTY = "mohs.scenario.definitions";
 
-    /** The release criterion: 1% of the schedule comes due each minute… */
+    /**
+     * The release criterion: 1% of the schedule comes due each minute…
+     */
     private static final int DUE_PERCENT = 1;
-    /** …and materialises within 2s of coming due. */
+    /**
+     * …and materialises within 2s of coming due.
+     */
     private static final Duration LAG_TARGET = Duration.ofSeconds(2);
     private static final Duration OBSERVATION = Duration.ofMinutes(2);
 
-    /** Long enough to outlast the arming loop at the default scale — the run refuses to report a number when it is not. */
+    /**
+     * Long enough to outlast the arming loop at the default scale — the run refuses to report a number when it is not.
+     */
     private static final Duration DUE_INTERVAL = Duration.ofSeconds(30);
 
     private static final int NODES = 3;
@@ -103,12 +107,16 @@ class ScheduleDensityScenario {
             cluster.startAll();
 
             long lastCameDueAt = armAndAwaitLastDue(cluster, due);
-            boolean materialised = ScenarioCluster.awaitUntil(OBSERVATION,
-                    () -> cluster.countMaterialisedJobs("due-") >= due);
+            boolean materialised = ScenarioCluster.awaitUntil(
+                    OBSERVATION,
+                    () -> cluster.countMaterialisedJobs("due-") >= due
+            );
             Duration lag = Duration.ofNanos(System.nanoTime() - lastCameDueAt);
 
-            report(definitions, due, seeding, lag, cluster.oldestQueuedAge(), invocations.get(),
-                    cluster.countTerminal("SUCCEEDED"), cluster.countTerminal("FAILED"));
+            report(
+                    definitions, due, seeding, lag, cluster.oldestQueuedAge(), invocations.get(),
+                    cluster.countTerminal("SUCCEEDED"), cluster.countTerminal("FAILED")
+            );
 
             assertThat(materialised)
                     .as("every one of the %d due triggers must reach the queue inside %s", due, OBSERVATION)
@@ -193,29 +201,44 @@ class ScheduleDensityScenario {
      * being measured.
      */
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25),Duration.ofMillis(200),64,32,1,Duration.ofSeconds(15),null,Duration.ofSeconds(60),Duration.ZERO,Duration.ZERO);
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                64,
+                32,
+                1,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
     private static void report(int definitions, int due, Duration seeding, Duration lag, Duration oldest,
             int invocations, int succeeded, int failed) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === Schedule density (S4) — %d definitions, %d due at once, %d nodes ===
-                seeding took         : %s
-                materialisation lag  : %s (target < %s)
-                oldest queued at end : %s
-                handler invocations  : %d
-                terminal SUCCEEDED   : %d
-                terminal FAILED      : %d
-                %s
-                """, definitions, due, NODES, seeding, lag, LAG_TARGET, oldest, invocations, succeeded, failed,
-                scaleNote(definitions));
+                        === Schedule density (S4) — %d definitions, %d due at once, %d nodes ===
+                        seeding took         : %s
+                        materialisation lag  : %s (target < %s)
+                        oldest queued at end : %s
+                        handler invocations  : %d
+                        terminal SUCCEEDED   : %d
+                        terminal FAILED      : %d
+                        %s
+                        """, definitions, due, NODES, seeding, lag, LAG_TARGET, oldest, invocations, succeeded, failed,
+                scaleNote(definitions)
+        );
     }
 
-    /** A number below the criterion's scale is not a verdict, and the output has to say so. */
+    /**
+     * A number below the criterion's scale is not a verdict, and the output has to say so.
+     */
     private static String scaleNote(int definitions) {
         return definitions >= 10_000_000 ? ""
                 : "NOTE: below the criterion's 10M — run with -D" + DEFINITIONS_PROPERTY
-                        + "=10000000 for its real scale";
+                + "=10000000 for its real scale";
     }
 }

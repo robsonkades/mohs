@@ -21,18 +21,22 @@ import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.Mohs;
+import io.mohs.core.SubmissionOptions;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.execution.Priority;
 import io.mohs.core.job.JobRef;
 
-/** Examples of direct typed submission with immutable priority, actor and deduplication options. */
+/**
+ * Examples of direct typed submission with immutable priority, actor and deduplication options.
+ */
 @Component
 public class SchedulingOptionsExample {
 
-    /** The job every method below schedules. */
+    /**
+     * The job every method below schedules.
+     */
     public static final JobRef<Charge> CHARGE = JobRef.of("example-invoice-charge", Charge.class);
 
     private static final Logger log = LoggerFactory.getLogger(SchedulingOptionsExample.class);
@@ -52,7 +56,7 @@ public class SchedulingOptionsExample {
      * The payment payload used by the scheduling examples.
      *
      * @param invoiceId the invoice identity
-     * @param cents the payment amount in cents
+     * @param cents     the payment amount in cents
      */
     public record Charge(String invoiceId, long cents) {
     }
@@ -73,7 +77,7 @@ public class SchedulingOptionsExample {
      * {@code Clock}, never to a static call buried in a library's example.
      *
      * @param charge the payment request to schedule
-     * @param when the instant at which the execution becomes eligible
+     * @param when   the instant at which the execution becomes eligible
      * @return the enqueue receipt, subject to commit of any enclosing transaction
      */
     public Enqueued chargeAt(Charge charge, Instant when) {
@@ -84,7 +88,7 @@ public class SchedulingOptionsExample {
      * A relative delay — a cool-off, a backoff the domain decides, a "try again in five minutes".
      *
      * @param charge the payment request to schedule
-     * @param delay the delay before the scheduled instant
+     * @param delay  the delay before the scheduled instant
      * @return the enqueue receipt, subject to commit of any enclosing transaction
      */
     public Enqueued chargeAfter(Charge charge, Duration delay) {
@@ -96,14 +100,16 @@ public class SchedulingOptionsExample {
      * jumps the queue, it records who asked, and a retried HTTP request cannot charge the customer
      * twice.
      *
-     * @param charge the payment request to schedule
+     * @param charge      the payment request to schedule
      * @param requestedBy the actor requesting the execution
      * @return the enqueue receipt, subject to commit of any enclosing transaction
      */
     public Enqueued chargeUrgently(Charge charge, String requestedBy) {
-        return mohs.enqueue(CHARGE, charge, io.mohs.core.SubmissionOptions.defaults()
-                .withPriority(Priority.CRITICAL).withActor(requestedBy)
-                .withIdempotencyKey("charge-" + charge.invoiceId()));
+        return mohs.enqueue(
+                CHARGE, charge, SubmissionOptions.defaults()
+                        .withPriority(Priority.CRITICAL).withActor(requestedBy)
+                        .withIdempotencyKey("charge-" + charge.invoiceId())
+        );
     }
 
     /**
@@ -111,7 +117,7 @@ public class SchedulingOptionsExample {
      * controller, an admin screen, a dispatch table. The payload's type is checked at runtime
      * against the definition, so a mismatch is a clear error and not a surprise inside the handler.
      *
-     * @param jobId the stable identity of the job
+     * @param jobId  the stable identity of the job
      * @param charge the payment request to schedule
      * @return the enqueue receipt, subject to commit of any enclosing transaction
      */

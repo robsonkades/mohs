@@ -37,7 +37,9 @@ public final class HeaderActorResolver implements ActorResolver {
 
     private static final String ACTOR_HEADER = "X-Mohs-Actor";
 
-    /** The {@code actor} column's ceiling (VARCHAR(255) in the schema) — validated here so it becomes a 400 that teaches rather than an INSERT failure (a 500). */
+    /**
+     * The {@code actor} column's ceiling (VARCHAR(255) in the schema) — validated here so it becomes a 400 that teaches rather than an INSERT failure (a 500).
+     */
     private static final int MAX_ACTOR_LENGTH = 255;
 
     /**
