@@ -58,7 +58,9 @@ class MohsExecutorsTest {
         assertThat(threadRef.get().getName()).startsWith("mohs-probe-");
     }
 
-    /** "Bound concurrency with a Semaphore, never through pool size" — here it is SimpleAsyncTaskExecutor's internal Semaphore. */
+    /**
+     * "Bound concurrency with a Semaphore, never through pool size" — here it is SimpleAsyncTaskExecutor's internal Semaphore.
+     */
     @Test
     void ioBoundExecutorRejectsTasksBeyondConcurrencyLimit() throws Exception {
         AsyncTaskExecutor executor = MohsExecutors.ioBoundExecutor("mohs-probe", 1);
@@ -82,15 +84,25 @@ class MohsExecutorsTest {
 
     @Test
     void cpuBoundExecutorRejectsInvalidSizes() {
-        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 0, 1, 0, Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 2, 1, 0, Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 1, 1, -1, Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 1, 1, 0, Duration.ofSeconds(-1))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 0, 1, 0, Duration.ZERO)).isInstanceOf(
+                IllegalArgumentException.class);
+        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 2, 1, 0, Duration.ZERO)).isInstanceOf(
+                IllegalArgumentException.class);
+        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 1, 1, -1, Duration.ZERO)).isInstanceOf(
+                IllegalArgumentException.class);
+        assertThatThrownBy(() -> MohsExecutors.cpuBoundExecutor("test", 1, 1, 0, Duration.ofSeconds(-1))).isInstanceOf(
+                IllegalArgumentException.class);
     }
 
     @Test
     void cpuBoundExecutorRunsTaskOnNamedPlatformThread() throws Exception {
-        ThreadPoolTaskExecutor executor = MohsExecutors.cpuBoundExecutor("mohs-cpu-probe", 1, 1, 0, Duration.ofSeconds(10));
+        ThreadPoolTaskExecutor executor = MohsExecutors.cpuBoundExecutor(
+                "mohs-cpu-probe",
+                1,
+                1,
+                0,
+                Duration.ofSeconds(10)
+        );
         AtomicReference<Thread> threadRef = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
 
@@ -109,17 +121,21 @@ class MohsExecutorsTest {
         assertThatThrownBy(() -> MohsExecutors.scheduler("test", 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** The task's body (claim and reaper in Engine) is blocking JDBC — I/O-bound, hence virtual threads. */
+    /**
+     * The task's body (claim and reaper in Engine) is blocking JDBC — I/O-bound, hence virtual threads.
+     */
     @Test
     void schedulerRunsScheduledTaskOnNamedVirtualThread() throws Exception {
         ThreadPoolTaskScheduler scheduler = MohsExecutors.scheduler("mohs-sched-probe", 1);
         AtomicReference<Thread> threadRef = new AtomicReference<>();
         CountDownLatch fired = new CountDownLatch(1);
 
-        scheduler.scheduleWithFixedDelay(() -> {
-            threadRef.set(Thread.currentThread());
-            fired.countDown();
-        }, Duration.ofMillis(10));
+        scheduler.scheduleWithFixedDelay(
+                () -> {
+                    threadRef.set(Thread.currentThread());
+                    fired.countDown();
+                }, Duration.ofMillis(10)
+        );
 
         assertThat(fired.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(threadRef.get().isVirtual()).isTrue();

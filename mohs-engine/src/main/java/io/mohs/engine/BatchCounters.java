@@ -17,31 +17,36 @@ package io.mohs.engine;
 
 import java.util.Objects;
 
+import io.mohs.core.GeneratedId;
+
 /**
  * A batch's aggregate counters — {@link #pending()} is derived, never persisted. An engine-internal
  * type; {@code io.mohs.rest.batch.BatchResponse} is the equivalent wire form, without depending on
  * this one (the wrong direction).
  *
- * @param batchId the identity of the batch
- * @param name the human-readable name
- * @param total the total number of batch members
+ * @param batchId   the identity of the batch
+ * @param name      the human-readable name
+ * @param total     the total number of batch members
  * @param succeeded the number of successful terminal executions
- * @param failed the number of failed terminal executions
+ * @param failed    the number of failed terminal executions
  */
-public record BatchCounters(String batchId, String name, int total, int succeeded, int failed) {
+public record BatchCounters(String batchId, String name, long total, long succeeded, long failed) {
 
     /**
-     * Creates a {@code BatchCounters} with the supplied values.
+     * Requires the combined successful and failed counts to fit within the batch total.
      *
-     * @param batchId the identity of the batch
-     * @param name the human-readable name
-     * @param total the total number of batch members
+     * @param batchId   the identity of the batch
+     * @param name      the human-readable name
+     * @param total     the total number of batch members
      * @param succeeded the number of successful terminal executions
-     * @param failed the number of failed terminal executions
+     * @param failed    the number of failed terminal executions
      */
     public BatchCounters {
-        Objects.requireNonNull(batchId, "batchId");
+        GeneratedId.require(batchId, "batchId");
         Objects.requireNonNull(name, "name");
+        if (succeeded > total || failed > total - succeeded) {
+            throw new IllegalArgumentException("terminal counters exceed total");
+        }
         if (total < 0 || succeeded < 0 || failed < 0) {
             throw new IllegalArgumentException("counters must not be negative");
         }
@@ -52,7 +57,7 @@ public record BatchCounters(String batchId, String name, int total, int succeede
      *
      * @return the total minus successful and failed members
      */
-    public int pending() {
+    public long pending() {
         return total - succeeded - failed;
     }
 }

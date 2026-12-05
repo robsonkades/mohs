@@ -1,0 +1,64 @@
+name: Frontend parity
+
+on:
+  pull_request:
+    paths:
+      - 'mohs-ui/pom.xml'
+      - 'mohs-ui/frontend/**'
+      - '.github/workflows/frontend-parity.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'mohs-ui/pom.xml'
+      - 'mohs-ui/frontend/**'
+      - '.github/workflows/frontend-parity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    # The initial references were captured on Windows, with Playwright's pinned Chromium.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mohs-ui/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Read the repository's Node version
+        id: node
+        shell: pwsh
+        run: |
+          [xml]$uiPom = Get-Content ../pom.xml
+          $nodeVersion = [string]$uiPom.project.properties.'frontend.node.version'
+          if ($nodeVersion -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid frontend Node version' }
+          "version=$nodeVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+          cache-dependency-path: mohs-ui/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm test
+      - run: npm run test:collector
+      # Never regenerate references in CI. Missing/changed snapshots must fail review.
+      - run: npm run test:browser
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-parity
+          path: |
+            mohs-ui/frontend/playwright-report
+            mohs-ui/frontend/test-results
+          retention-days: 14
+          if-no-files-found: warn

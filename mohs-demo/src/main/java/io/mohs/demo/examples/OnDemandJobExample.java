@@ -18,7 +18,6 @@ package io.mohs.demo.examples;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.event.Enqueued;
@@ -58,7 +57,9 @@ import io.mohs.core.job.JobRef;
 @Component
 public class OnDemandJobExample {
 
-    /** The job's public signature: its id and the payload it accepts, checked by the compiler. */
+    /**
+     * The job's public signature: its id and the payload it accepts, checked by the compiler.
+     */
     public static final JobRef<WelcomeEmail> WELCOME_EMAIL =
             JobRef.of("example-welcome-email", WelcomeEmail.class);
 
@@ -79,7 +80,7 @@ public class OnDemandJobExample {
      * A record of plain data — it will be JSON on the way in and on the way out.
      *
      * @param address the destination email address
-     * @param locale the locale used to render the message
+     * @param locale  the locale used to render the message
      */
     public record WelcomeEmail(String address, String locale) {
     }
@@ -90,11 +91,11 @@ public class OnDemandJobExample {
      * is durable.
      *
      * @param address the destination email address
-     * @param locale the locale used to render the message
+     * @param locale  the locale used to render the message
      * @return the enqueue receipt, subject to commit of any enclosing transaction
      */
     public Enqueued sendWelcome(String address, String locale) {
-        return mohs.schedule(WELCOME_EMAIL, new WelcomeEmail(address, locale)).now();
+        return mohs.enqueue(WELCOME_EMAIL, new WelcomeEmail(address, locale));
     }
 
     /**

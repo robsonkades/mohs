@@ -93,7 +93,8 @@ class FiringPlannerTest {
             assertThat(plan.misfired()).isTrue();
             assertThat(plan.occurrences()).containsExactly(
                     NOW.minusSeconds(300), NOW.minusSeconds(240), NOW.minusSeconds(180),
-                    NOW.minusSeconds(120), NOW.minusSeconds(60), NOW);
+                    NOW.minusSeconds(120), NOW.minusSeconds(60), NOW
+            );
             assertThat(plan.nextFireAt()).isEqualTo(NOW.plusSeconds(60));
         }
 
@@ -112,7 +113,9 @@ class FiringPlannerTest {
             assertThat(plan.nextFireAt()).isBefore(NOW);
         }
 
-        /** "The cap applies to every materialisation": FIRE_NOW's compensation reserves its own slot — never cap+1, and never discarded. */
+        /**
+         * "The cap applies to every materialisation": FIRE_NOW's compensation reserves its own slot — never cap+1, and never discarded.
+         */
         @Test
         void fireNowCompensationStaysWithinTheCycleCap() {
             IntervalSpec everyTenMillis = new IntervalSpec(Duration.ofMillis(10), false);
@@ -204,11 +207,14 @@ class FiringPlannerTest {
 
             assertThat(plan.occurrences()).containsExactly(
                     Instant.parse("2026-03-07T07:30:00Z"), // 02:30 EST
-                    Instant.parse("2026-03-09T06:30:00Z")); // 02:30 EDT — March 8 had no 02:30
+                    Instant.parse("2026-03-09T06:30:00Z")
+            ); // 02:30 EDT — March 8 had no 02:30
             assertThat(plan.nextFireAt()).isEqualTo(Instant.parse("2026-03-10T06:30:00Z"));
         }
 
-        /** Fall back, 2026-11-01: 01:30 happens twice; the replay fires it once, and the series continues at the standard-time offset. */
+        /**
+         * Fall back, 2026-11-01: 01:30 happens twice; the replay fires it once, and the series continues at the standard-time offset.
+         */
         @Test
         void fireAllMissedAcrossAFallBackOverlapReplaysTheRepeatedWallClockTimeOnce() {
             CronSpec halfPastOne = new CronSpec("0 30 1 * * *", ZoneId.of("America/New_York"));
@@ -219,7 +225,8 @@ class FiringPlannerTest {
 
             assertThat(plan.occurrences()).containsExactly(
                     Instant.parse("2026-10-31T05:30:00Z"), // 01:30 EDT
-                    Instant.parse("2026-11-01T05:30:00Z")); // 01:30 EDT, the first of the two — its repeat at 06:30Z is the same wall-clock time
+                    Instant.parse("2026-11-01T05:30:00Z")
+            ); // 01:30 EDT, the first of the two — its repeat at 06:30Z is the same wall-clock time
             assertThat(plan.nextFireAt()).isEqualTo(Instant.parse("2026-11-02T06:30:00Z")); // 01:30 EST
         }
     }
@@ -286,25 +293,27 @@ class FiringPlannerTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("misfireThreshold");
     }
+
     /**
-     * The "not due yet" guard's 1ms slack is the COLUMN's resolution, not clock tolerance: DATETIME2
-     * (100ns) and DATETIME(6) (microseconds) round the next_fire_at the calculation produced with
-     * nanoseconds, and the value read back may land marginally ahead of the raw now.
-     *
-     * <p>Without the slack, a non-event becomes a log.error per tick — and the guard throws from inside
-     * fireTrigger, so the job would stop firing with the node healthy.
+     * Timestamp normalization belongs at the boundary; planning never fires early.
      */
     @Test
-    void aTriggerRoundedForwardByTheColumnIsStillDue() {
-        assertThatNoException().isThrownBy(() -> planner.plan(new IntervalSpec(Duration.ofMinutes(5), false),
-                Misfire.FIRE_NOW, NOW.plusMillis(1), NOW));
+    void theExactDueBoundaryIsAccepted() {
+        assertThatNoException().isThrownBy(() -> planner.plan(
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                Misfire.FIRE_NOW, NOW, NOW
+        ));
     }
 
-    /** The other side of the boundary: a genuinely future trigger is a violation of the caller's contract. */
+    /**
+     * The other side of the boundary: a genuinely future trigger is a violation of the caller's contract.
+     */
     @Test
     void aTriggerThatIsGenuinelyInTheFutureIsRejected() {
-        assertThatThrownBy(() -> planner.plan(new IntervalSpec(Duration.ofMinutes(5), false),
-                Misfire.FIRE_NOW, NOW.plusMillis(2), NOW))   // 1ms passes, 2ms does not — THIS is the boundary
+        assertThatThrownBy(() -> planner.plan(
+                new IntervalSpec(Duration.ofMinutes(5), false),
+                Misfire.FIRE_NOW, NOW.plusNanos(1000), NOW
+        ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not due yet");
     }

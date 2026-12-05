@@ -15,11 +15,12 @@
  */
 package io.mohs.store.jdbc;
 
+import java.util.List;
 import javax.sql.DataSource;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
-
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.mysql.MySQLContainer;
@@ -79,19 +80,31 @@ final class MySqlTestSupport {
         return dataSource;
     }
 
-    /** Clears every table — the schema was applied once, when the container started. */
+    /**
+     * Clears every table — the schema was applied once, when the container started.
+     */
     static DataSource freshSchema() {
         DataSource dataSource = dataSource();
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        jdbcTemplate.execute("DELETE FROM mohs_job_definitions");
-        jdbcTemplate.execute("DELETE FROM mohs_batches");
-        jdbcTemplate.execute("DELETE FROM mohs_rate_limits");
-        jdbcTemplate.execute("DELETE FROM mohs_nodes");
-        jdbcTemplate.execute("DELETE FROM mohs_ready");
-        jdbcTemplate.execute("DELETE FROM mohs_lease");
-        jdbcTemplate.execute("DELETE FROM mohs_attempt");
-        jdbcTemplate.execute("DELETE FROM mohs_execution");
-        jdbcTemplate.execute("DELETE FROM mohs_idempotency");
+        // This is the disposable test database. InnoDB RESTRICT also prevents deleting a self-reference.
+        // Disable checks only on this cleanup connection and restore them before returning it.
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET FOREIGN_KEY_CHECKS = 0");
+                try {
+                    for (String table : List.of(
+                            "mohs_work", "mohs_execution", "mohs_idempotency",
+                            "mohs_batches", "mohs_rate_limits", "mohs_nodes", "mohs_job_definitions"
+                    )) {
+                        statement.executeUpdate("DELETE FROM " + table);
+                    }
+                } finally {
+                    statement.execute("SET FOREIGN_KEY_CHECKS = 1");
+                }
+            }
+            return null;
+        });
+        new JdbcTemplate(dataSource).update("UPDATE mohs_catalog SET fingerprint = NULL WHERE singleton = 1");
         return dataSource;
     }
 }

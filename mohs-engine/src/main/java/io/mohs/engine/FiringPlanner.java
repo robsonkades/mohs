@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
-
 import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
@@ -44,7 +43,7 @@ import io.mohs.core.schedule.Schedule;
  *
  * <p>Fixed-delay ({@code afterFinish}) is a chain of single occurrences: once materialised, the next
  * firing is unknown until the execution finishes (the plan's {@code nextFireAt} comes out
- * {@code null} — the completion rearms it, see {@code LeaseStore.CompletionResult#rearmNextFireAt}).
+ * {@code null} — the completion rearms it, using its persisted origin and schedule revision).
  */
 public final class FiringPlanner {
 
@@ -62,7 +61,7 @@ public final class FiringPlanner {
     /**
      * Creates a {@code FiringPlanner} with the supplied values.
      *
-     * @param calculator the schedule calculator
+     * @param calculator       the schedule calculator
      * @param misfireThreshold the lateness beyond which the misfire policy applies
      */
     public FiringPlanner(NextFireCalculator calculator, Duration misfireThreshold) {
@@ -77,34 +76,27 @@ public final class FiringPlanner {
      * Plans due occurrences and the next trigger instant.
      *
      * @param nextFireAt the observed {@code next_fire_at} — due ({@code <= now}) by the caller's
-     *        contract ({@code JobStore#findDueRecurring})
-     * @param schedule the firing schedule to evaluate
-     * @param misfire the policy for missed automatic firings
-     * @param now the current instant from the configured time source
+     *                   contract ({@code JobStore#findDueRecurring})
+     * @param schedule   the firing schedule to evaluate
+     * @param misfire    the policy for missed automatic firings
+     * @param now        the current instant from the configured time source
      * @return the occurrences to enqueue, next trigger instant and misfire indication
      * @throws IllegalArgumentException for an {@link OnDemandSpec} (never due — a caller bug) or an
-     *         unrealisable cron (one that never fires)
+     *                                  unrealisable cron (one that never fires)
      */
     public Plan plan(Schedule schedule, Misfire misfire, Instant nextFireAt, Instant now) {
         Objects.requireNonNull(schedule, "schedule");
         Objects.requireNonNull(misfire, "misfire");
         Objects.requireNonNull(nextFireAt, "nextFireAt");
         Objects.requireNonNull(now, "now");
-        // The 1ms slack is the COLUMN's resolution, not clock tolerance: DATETIME2 (100ns) and
-        // DATETIME(6) (microseconds) round the next_fire_at the calculation produced with nanoseconds,
-        // and the SELECT may return a row whose read value comes back marginally after the raw now.
-        // Without the slack, a non-event becomes a log.error — and a benign ERROR is what erodes trust
-        // in the log at 3 a.m.
-        // (The database-synced clock does NOT reach this guard: fireDueTriggers reads the clock once
-        // and passes the SAME now to findDueRecurring and to plan. The real violation would be a
-        // custom JobStore ignoring the now it was given.)
-        if (nextFireAt.isAfter(now.plusMillis(1))) {
+        if (nextFireAt.isAfter(now)) {
             throw new IllegalArgumentException("trigger is not due yet: next_fire_at=" + nextFireAt + " is after now="
                     + now + " — the caller must only plan triggers already due (" + schedule + ")");
         }
         return switch (schedule) {
             case OnDemandSpec _ -> throw new IllegalArgumentException("on-demand schedules are never due");
-            case IntervalSpec interval when interval.afterFinish() -> planAfterFinish(interval, misfire, nextFireAt, now);
+            case IntervalSpec interval when interval.afterFinish() ->
+                    planAfterFinish(interval, misfire, nextFireAt, now);
             case IntervalSpec _, CronSpec _ -> planSeries(schedule, misfire, nextFireAt, now);
         };
     }
@@ -180,17 +172,17 @@ public final class FiringPlanner {
      * occurrence was missed ({@code misfired} — the trigger for the caller's WARN).
      *
      * @param occurrences the planned firing instants in chronological order
-     * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
-     * @param misfired whether the plan includes a missed firing
+     * @param nextFireAt  the next automatic firing instant, or {@code null} when disarmed
+     * @param misfired    whether the plan includes a missed firing
      */
     public record Plan(List<Instant> occurrences, @Nullable Instant nextFireAt, boolean misfired) {
 
         /**
-         * Creates a {@code Plan} with the supplied values.
+         * Copies the planned occurrences in firing order.
          *
          * @param occurrences the planned firing instants in chronological order
-         * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
-         * @param misfired whether the plan includes a missed firing
+         * @param nextFireAt  the next automatic firing instant, or {@code null} when disarmed
+         * @param misfired    whether the plan includes a missed firing
          */
         public Plan {
             occurrences = List.copyOf(occurrences);

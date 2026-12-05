@@ -43,13 +43,15 @@ public final class MutableClock extends Clock {
      * Creates a {@code MutableClock} with the supplied values.
      *
      * @param initial the initial clock instant
-     * @param zone the time zone used to evaluate the schedule
+     * @param zone    the time zone used to evaluate the schedule
      */
     public MutableClock(Instant initial, ZoneId zone) {
         this(new AtomicReference<>(Objects.requireNonNull(initial, "initial")), zone);
     }
 
-    /** The time source is passed by reference so that {@link #withZone} yields a view, not a copy. */
+    /**
+     * The time source is passed by reference so that {@link #withZone} yields a view, not a copy.
+     */
     private MutableClock(AtomicReference<Instant> now, ZoneId zone) {
         this.now = now;
         this.zone = Objects.requireNonNull(zone, "zone");

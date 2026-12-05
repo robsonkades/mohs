@@ -18,7 +18,6 @@ package io.mohs.autoconfigure;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.health.contributor.Status;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.MohsLifecycle;
 
@@ -42,6 +41,7 @@ class MohsHealthIndicatorTest {
             "DRAINING, OUT_OF_SERVICE",
             "CREATED,  DOWN",
             "STOPPED,  DOWN",
+            "FAILED,   DOWN",
     })
     void mapsTheEngineStateToAStatusAndReportsItAsADetail(EngineState state, String expectedStatus) {
         MohsLifecycle lifecycle = mock(MohsLifecycle.class);

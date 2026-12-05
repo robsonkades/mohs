@@ -22,7 +22,7 @@ export type TimeWindow = keyof typeof TIME_WINDOWS;
 export const TIME_WINDOW_KEYS = Object.keys(TIME_WINDOWS) as TimeWindow[];
 
 export function isTimeWindow(value: unknown): value is TimeWindow {
-  return typeof value === "string" && value in TIME_WINDOWS;
+  return typeof value === "string" && Object.hasOwn(TIME_WINDOWS, value);
 }
 
 /** The label the toggle shows — "all" reads better spelled out than as a unit that is not one. */
@@ -30,7 +30,7 @@ export const TIME_WINDOW_LABEL: Record<TimeWindow, string> = {
   "1h": "1h",
   "6h": "6h",
   "24h": "24h",
-  "7d": "7d",
-  "30d": "30d",
-  all: "All",
+  "7d": "7 dias",
+  "30d": "30 dias",
+  all: "Todo o histórico",
 };

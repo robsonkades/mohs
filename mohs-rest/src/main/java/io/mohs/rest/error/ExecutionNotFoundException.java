@@ -20,7 +20,9 @@ import java.util.Objects;
 
 import io.mohs.core.execution.ExecutionId;
 
-/** A nonexistent execution on a route that expects a valid {@code executionId}/{@code id}. */
+/**
+ * A nonexistent execution on a route that expects a valid {@code executionId}/{@code id}.
+ */
 public final class ExecutionNotFoundException extends RuntimeException {
 
     @Serial

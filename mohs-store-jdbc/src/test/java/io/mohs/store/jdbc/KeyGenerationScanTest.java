@@ -53,14 +53,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class KeyGenerationScanTest {
 
-    /** {@code SERIALIZABLE} in a comment must not trip {@code SERIAL}, hence the word boundaries; case-insensitive because DDL has no canonical case. */
+    /**
+     * {@code SERIALIZABLE} in a comment must not trip {@code SERIAL}, hence the word boundaries; case-insensitive because DDL has no canonical case.
+     */
     private static final Pattern SEQUENTIAL_SURROGATE = Pattern.compile(
             "(?i)\\b(IDENTITY|BIGSERIAL|SMALLSERIAL|SERIAL[248]?|AUTO_INCREMENT|SEQUENCE)\\b");
 
     @Test
     void no_v4_uuid_is_generated_in_main_sources() throws IOException {
-        List<String> violations = scan("src/main/java", ".java",
-                line -> line.replace("UUIDv7.randomUUID", "").contains("randomUUID"));
+        List<String> violations = scan(
+                "src/main/java", ".java",
+                line -> line.replace("UUIDv7.randomUUID", "").contains("randomUUID")
+        );
 
         assertThat(violations)
                 .as("v4 UUID generation in main sources — random ids shatter insert locality on the "
@@ -70,8 +74,10 @@ class KeyGenerationScanTest {
 
     @Test
     void no_schema_declares_a_database_sequential_surrogate() throws IOException {
-        List<String> violations = scan("src/main/resources", ".sql",
-                line -> SEQUENTIAL_SURROGATE.matcher(line).find());
+        List<String> violations = scan(
+                "src/main/resources", ".sql",
+                line -> SEQUENTIAL_SURROGATE.matcher(line).find()
+        );
 
         assertThat(violations)
                 .as("database-sequential surrogate in a schema or migration — a sequential key costs "

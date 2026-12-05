@@ -22,7 +22,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
-
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,14 +35,13 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.ObjectMapper;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.JobSnapshot;
 import io.mohs.core.ExecutionQuery;
-import io.mohs.core.ScheduleCommand;
+import io.mohs.core.SubmissionOptions;
+import io.mohs.core.job.JobRef;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.job.JobKey;
@@ -71,7 +69,9 @@ public class JobsController {
 
     private static final Logger log = LoggerFactory.getLogger(JobsController.class);
 
-    /** The maximum edit distance for suggesting a neighbouring {@code jobKey} in a 404. */
+    /**
+     * The maximum edit distance for suggesting a neighbouring {@code jobKey} in a 404.
+     */
     private static final int NEARBY_THRESHOLD = 2;
 
     private final Mohs mohs;
@@ -82,10 +82,10 @@ public class JobsController {
     /**
      * Creates a {@code JobsController} with the supplied values.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs          the scheduling and operations facade
      * @param actorResolver the resolver that attributes HTTP operations to an actor
-     * @param objectMapper the JSON mapper used for payload conversion
-     * @param basePath the configured REST route prefix
+     * @param objectMapper  the JSON mapper used for payload conversion
+     * @param basePath      the configured REST route prefix
      */
     public JobsController(Mohs mohs, ActorResolver actorResolver, ObjectMapper objectMapper, String basePath) {
         this.mohs = Objects.requireNonNull(mohs, "mohs");
@@ -118,62 +118,81 @@ public class JobsController {
     /**
      * The 202 comes from {@link ResponseEntity#getStatusCode()} in the method body — {@code @ResponseStatus} has no effect on a {@code ResponseEntity}.
      *
-     * @param jobKey the stable identity of the job
-     * @param body the request body
+     * @param jobKey         the stable identity of the job
+     * @param body           the request body
      * @param idempotencyKey the optional key used to deduplicate scheduling requests
-     * @param request the incoming HTTP request
+     * @param request        the incoming HTTP request
      * @return the accepted enqueue receipt and execution location
      */
     @PostMapping("/{jobKey}/schedule")
-    public ResponseEntity<AcceptedExecutionResponse> schedule(@PathVariable String jobKey, @RequestBody ScheduleJobRequest body,
-            @RequestHeader(value = "Idempotency-Key", required = false) @Nullable String idempotencyKey, HttpServletRequest request) {
-        JobKey key = requireJobKey(jobKey);
-        Object payload = convertPayload(key, body.payload());
-
-        var command = mohs.schedule(key.value(), payload).as(actorResolver.resolve(request));
+    public ResponseEntity<AcceptedExecutionResponse> schedule(@PathVariable String jobKey,
+            @RequestBody ScheduleJobRequest body,
+            @RequestHeader(value = "Idempotency-Key", required = false) @Nullable String idempotencyKey,
+            HttpServletRequest request) {
+        JobRef<?> reference = mohs.jobRef(RequestIdentifiers.jobKey(jobKey)).orElseThrow(() -> {
+            // An empty reference can mean either a missing definition or an unavailable local executable.
+            requireJob(jobKey);
+            return new PayloadValidationException("payload", "job executable is unavailable on this worker");
+        });
+        SubmissionOptions options = SubmissionOptions.defaults().withActor(actorResolver.resolve(request));
         if (body.priority() != null) {
-            command = command.priority(body.priority());
+            options = options.withPriority(body.priority());
         }
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            command = withIdempotencyKeyOrReject(command, idempotencyKey);
+        if (idempotencyKey != null) {
+            SubmissionOptions current = options;
+            options = PayloadValidationException.validating(
+                    "Idempotency-Key",
+                    () -> current.withIdempotencyKey(idempotencyKey)
+            );
         }
-        AcceptedExecutionResponse accepted = AcceptedExecutionResponse.from(enqueue(command, body));
+        AcceptedExecutionResponse accepted = AcceptedExecutionResponse.from(enqueue(reference, body, options));
         URI location = ExecutionLocations.ofExecution(request, basePath, accepted.executionId());
         return ResponseEntity.accepted().location(location).body(accepted);
     }
 
-    /** {@code ScheduleCommand}'s three terminals — {@code at} and {@code delay} were already validated as exclusive by the request record. */
-    private static Enqueued enqueue(ScheduleCommand command, ScheduleJobRequest body) {
+    /**
+     * Captures the local reference type once, then calls the public typed submission operation.
+     */
+    private <T> Enqueued enqueue(JobRef<T> reference, ScheduleJobRequest body, SubmissionOptions options) {
+        T input = convertTo(reference.payloadType(), body.payload());
         if (body.at() != null) {
-            return command.at(body.at());
+            return mohs.scheduleAt(reference, input, body.at(), options);
         }
         if (body.delay() != null) {
-            return command.after(body.delay());
+            return mohs.scheduleAfter(reference, input, body.delay(), options);
         }
-        return command.now();
+        return mohs.enqueue(reference, input, options);
     }
 
     /**
      * Answers with the snapshot re-read AFTER the write: {@code paused} is state the definition does not carry, and the pre-write snapshot would say the opposite of what just happened.
      *
-     * @param jobKey the stable identity of the job
+     * @param jobKey  the stable identity of the job
+     * @param request the request supplying the audit actor
      * @return the paused job snapshot
      */
     @PostMapping("/{jobKey}/pause")
-    public JobResponse pause(@PathVariable String jobKey) {
-        mohs.pause(requireJobKey(jobKey));
+    public JobResponse pause(@PathVariable String jobKey, HttpServletRequest request) {
+        JobKey key = requireJobKey(jobKey);
+        String actor = actorResolver.resolve(request);
+        mohs.pause(key);
+        log.info("job paused: job={}, actor={}", key.value(), actor);
         return JobResponse.from(requireJob(jobKey));
     }
 
     /**
      * See {@link #pause} — the same post-write re-read.
      *
-     * @param jobKey the stable identity of the job
+     * @param jobKey  the stable identity of the job
+     * @param request the request supplying the audit actor
      * @return the resumed job snapshot
      */
     @PostMapping("/{jobKey}/resume")
-    public JobResponse resume(@PathVariable String jobKey) {
-        mohs.resume(requireJobKey(jobKey));
+    public JobResponse resume(@PathVariable String jobKey, HttpServletRequest request) {
+        JobKey key = requireJobKey(jobKey);
+        String actor = actorResolver.resolve(request);
+        mohs.resume(key);
+        log.info("job resumed: job={}, actor={}", key.value(), actor);
         return JobResponse.from(requireJob(jobKey));
     }
 
@@ -185,8 +204,8 @@ public class JobsController {
      * <p>The body is a {@link ScheduleView} ({@code CRON}/{@code INTERVAL}/{@code ON_DEMAND}); an
      * unrealisable schedule (a cron that never fires) becomes a 422 that teaches, never a 500.
      *
-     * @param jobKey the stable identity of the job
-     * @param body the request body
+     * @param jobKey  the stable identity of the job
+     * @param body    the request body
      * @param request the incoming HTTP request
      * @return the updated job with its runtime-change notice
      */
@@ -202,18 +221,13 @@ public class JobsController {
                 .orElseThrow(() -> new JobNotFoundException(key, nearbyJobKeys(key)));
         // Logs what THIS actor asked for (the body), not the post-write snapshot — an audit trail
         // records intent, and two concurrent PATCHes never swap authorship
-        log.info("job '{}' rescheduled at runtime by '{}' to {} — an emergency change, reverting on the next boot under on-conflict=override",
-                key.value(), actor, body);
+        log.info(
+                "job '{}' rescheduled at runtime by '{}' to {} — an emergency change, reverting on the next boot under on-conflict=override",
+                key.value(),
+                actor,
+                body
+        );
         return RuntimePatchResponse.of(JobResponse.from(snapshot));
-    }
-
-    /**
-     * The command owns the key's ceiling (the column's width); here its refusal is only translated
-     * into the 422 the validation error model promises, as {@link RequestIdentifiers} does for the
-     * path ids.
-     */
-    private static ScheduleCommand withIdempotencyKeyOrReject(ScheduleCommand command, String idempotencyKey) {
-        return PayloadValidationException.validating("Idempotency-Key", () -> command.idempotencyKey(idempotencyKey));
     }
 
     /**
@@ -232,20 +246,28 @@ public class JobsController {
      *
      * @param jobKey the stable identity of the job
      * @param cursor the last execution identity of the previous page, or {@code null}
-     * @param size the requested page size
+     * @param size   the requested page size
      * @return the job's execution summaries and optional continuation cursor
      */
     @GetMapping("/{jobKey}/executions")
     public CursorPage<ExecutionSummaryResponse> executions(
-            @PathVariable String jobKey, @RequestParam(required = false) @Nullable String cursor, @RequestParam(required = false) @Nullable Integer size) {
+            @PathVariable String jobKey,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(required = false) @Nullable Integer size) {
         JobKey key = requireJobKey(jobKey);
         int pageSize = CursorPage.clampSize(size);
-        List<Execution> fetched = mohs.executions(new ExecutionQuery(key, null, null, null, cursor, pageSize + 1));
+        var query = PayloadValidationException.validating(
+                "cursor",
+                () -> new ExecutionQuery(key, null, null, null, cursor, pageSize + 1)
+        );
+        List<Execution> fetched = mohs.executions(query);
         List<ExecutionSummaryResponse> responses = fetched.stream().map(ExecutionSummaryResponse::from).toList();
         return CursorPage.of(responses, pageSize, ExecutionSummaryResponse::executionId);
     }
 
-    /** Every route under {@code /{jobKey}} starts here: the registered job, or the 404 with neighbouring suggestions. */
+    /**
+     * Returns the registered job or raises a 404 with neighbouring suggestions.
+     */
     private JobSnapshot requireJob(String jobKeyValue) {
         JobKey key = RequestIdentifiers.jobKey(jobKeyValue);
         return mohs.findJob(key).orElseThrow(() -> new JobNotFoundException(key, nearbyJobKeys(key)));
@@ -263,31 +285,16 @@ public class JobsController {
                 .toList();
     }
 
-    /** Explicit rather than {@code Optional.map}: a mapper that answered {@code null} must stay a null payload, not fall through to the "no payload" refusal. */
-    private Object convertPayload(JobKey key, Map<String, Object> rawPayload) {
-        Optional<Class<?>> payloadType = mohs.payloadType(key);
-        if (payloadType.isEmpty()) {
-            return requireNoPayload(key, rawPayload);
-        }
-        return convertTo(payloadType.get(), rawPayload);
-    }
-
-    /** A job that declares no payload type accepts no payload — an empty body is the only one that passes. */
-    private static Map<String, Object> requireNoPayload(JobKey key, Map<String, Object> rawPayload) {
-        if (!rawPayload.isEmpty()) {
-            throw new PayloadValidationException("payload", "job '" + key.value() + "' does not accept a payload");
-        }
-        return rawPayload;
-    }
-
-    private Object convertTo(Class<?> payloadType, Map<String, Object> rawPayload) {
+    private <T> T convertTo(Class<T> payloadType, Map<String, Object> rawPayload) {
         try {
             return objectMapper.convertValue(rawPayload, payloadType);
         } catch (DatabindException e) {
             // Jackson 3: a databind failure propagates DatabindException directly — it is no longer
             // wrapped in IllegalArgumentException as it was in Jackson 2.
-            throw new PayloadValidationException("payload",
-                    "payload does not match the job's declared input schema");
+            throw new PayloadValidationException(
+                    "payload",
+                    "payload does not match the job's declared input schema"
+            );
         }
     }
 

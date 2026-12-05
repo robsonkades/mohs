@@ -49,7 +49,7 @@ Returns **202** with the current state. Cancellation is **cooperative**:
 | Current state | What happens |
 | --- | --- |
 | `ENQUEUED` / `RETRY_WAITING` | `CANCELLED` immediately |
-| `RUNNING` | The request is recorded; the owning node observes it within at most one loop interval, and **the handler decides when to stop** |
+| `RUNNING` | The request is recorded. A busy node may need several maintenance rounds to signal the handler. **The handler decides when to stop.** |
 | Terminal | Nothing changes |
 
 A handler that never checks `ctx.cancellationRequested()` and never blocks is uncancellable. Only the
@@ -91,7 +91,7 @@ curl -X PATCH -H "Content-Type: application/json" -H "X-Mohs-Actor: alice@acme.c
 | The limit must already exist | A `PATCH` never creates one — a 404 names the property to declare |
 | The bucket survives | Its balance is clamped to the new ceiling. Lowering does not give back what was consumed |
 | Reverts on boot | Same as a schedule `PATCH` |
-| A 503 | The bucket row is contended and **nothing changed**; retry in a few seconds |
+| A 503 | Follow the [rate-limit recovery procedure](#contention-alerts-503-on-a-patch) to check the current settings before retrying. |
 
 ### Drain a node for maintenance
 
@@ -126,26 +126,26 @@ holds no shard slice and its peers pick up the work.
 To confirm:
 
 ```sql
-SELECT node_id, state, last_heartbeat_at, expires_at, expires_at > now() AS alive
+SELECT node_id, state, last_heartbeat_at, expires_at, NOT revoked AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC') AS alive
   FROM mohs_nodes ORDER BY last_heartbeat_at DESC;
 ```
 
 And `increase(mohs_lease_reclaimed_total[10m])` should be non-zero with `reason="retry"`.
 
 **If `reason="attempts_exhausted"` dominates**, jobs are declaring `retries = 0` and losing work under
-node failure. That is an opt-in to at-most-once, and it may not be what the job's author intended.
+node failure. It suppresses automatic recovery attempts; check whether that is the intended loss policy.
 
 ### A job is failing repeatedly
 
 ```sql
--- which exception class, in the last hour
-SELECT error_type, COUNT(*)
-  FROM mohs_attempt
- WHERE outcome = 'FAILED' AND finished_at > now() - interval '1 hour'
- GROUP BY error_type ORDER BY 2 DESC;
+-- latest-attempt exception classes in the last hour; not the count of every failure
+SELECT last_attempt_error_type, COUNT(*)
+  FROM mohs_execution
+ WHERE last_attempt_outcome = 'FAILED' AND last_attempt_finished_at > now() - interval '1 hour'
+ GROUP BY last_attempt_error_type ORDER BY 2 DESC;
 ```
 
-Then read the detail of one: `GET /executions/{id}` returns every attempt with its message. The
+Then read the detail of one: `GET /executions/{id}` returns the latest completed attempt with its message. The
 **full stack trace** is in the server log's WARN at the moment of failure — that is the only place it
 appears by default.
 
@@ -188,7 +188,7 @@ Check, in this order:
 4. **Watchdog bound too low.** `grep "exceeded mohs.engine.watchdog-timeout"` — it releases ownership
    of a still-healthy long-running job.
 
-Note that duplicates are **within contract** (at-least-once). The question is whether the *rate* is
+Note that duplicate effects are possible after uncertain completion. The question is whether the *rate* is
 explained by one of the above.
 
 ### A node is alive but claims nothing
@@ -211,9 +211,14 @@ explained by one of the above.
 
 ### Contention alerts (503 on a `PATCH`)
 
-The only row the API contends for with the hot path is the rate-limit bucket. A 503 means **nothing
-changed**. Retry after a few seconds. Persistent 503s mean the bucket is saturated by claim traffic —
-consider whether the limit is set far below demand, which maximises contention on that row.
+The write and the read that builds the response can fail separately. A 503 can arrive after the
+new settings have committed.
+
+1. Read `GET /rate-limits` and locate the entry by name. If the read also returns 503, back off and retry the read.
+2. Compare `max` and `window` with the requested values. If both match, the desired settings are in effect.
+   The `available` balance can change as the engine consumes tokens.
+3. If the values differ, check for intervening operator changes. Send another patch only if the
+   requested settings are still appropriate. For recurring 503s, inspect database timeouts and bucket contention.
 
 ## Periodic maintenance
 
@@ -235,8 +240,8 @@ grep -E "timeout .* >= mohs.engine.watchdog-timeout|dialect=h2|NO authentication
 ### Verifying the cluster's view of itself
 
 ```sql
-SELECT node_id, state, last_heartbeat_at, epoch, expires_at,
-       expires_at > now() AS alive
+SELECT node_id, state, last_heartbeat_at, revoked, expires_at,
+       NOT revoked AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC') AS alive
   FROM mohs_nodes ORDER BY last_heartbeat_at DESC;
 ```
 
@@ -269,5 +274,5 @@ the built-in `io` runner. Re-measure database, pool and downstream latency after
 | Lowered a rate limit too far | `PATCH` it back. The bucket refills from the moment of the change; it does not retroactively restore |
 | Cancelled the wrong execution | `POST .../retry` **if** it is `FAILED`. A `CANCELLED` execution **cannot** be retried — cancelling was an explicit decision. Schedule the job again |
 | Deleted a `@MohsJob` annotation by accident | Restore it and deploy. The upsert clears `ORPHANED` — the source reappearing is proof of life |
-| Called `Mohs.remove` by mistake | `mohs.define(...)` the same key. Retirement is soft; an upsert resurrects it |
-| Edited `mohs_ready`/`mohs_lease` by hand and set `attempt` (or `attempt_number`) to `0` | Every tick ends in `engine tick failed — will retry next tick` at ERROR, with `IllegalArgumentException: attemptNumber must be >= 1` underneath, and **nothing in that claim batch dispatches** until the row is fixed: an attempt below 1 is not fenceable by any path (claim, requeue, reap), so no grant can carry it and the whole batch unwinds. Set it back to `1`, or delete the row. The engine does not guard against it by decision — the column is written by the engine only, and a guard would be a flag for a hypothetical |
+| Called `Mohs.remove` by mistake | Call `mohs.reactivate(key)` explicitly with the installed catalog. Startup preserves retirement; cancelled old work stays cancelled |
+| Work rows edited manually | Complete-operation invariants and schema checks can reject malformed rows. Diagnose the source of the write; use the supported API instead of changing attempt/ownership fields manually. |

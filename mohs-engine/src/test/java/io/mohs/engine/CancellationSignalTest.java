@@ -26,7 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class CancellationSignalTest {
 
-    /** The first reason wins — a TIMEOUT arriving after a MANUAL does not reclassify the outcome. */
+    /**
+     * The first reason wins — a TIMEOUT arriving after a MANUAL does not reclassify the outcome.
+     */
     @Test
     void firstReasonWins() {
         CancellationSignal signal = new CancellationSignal();
@@ -38,7 +40,9 @@ class CancellationSignalTest {
         assertThat(signal.reason()).isEqualTo(CancellationSignal.Reason.MANUAL);
     }
 
-    /** The interrupt reaches the registered thread even while it blocks on I/O or a wait — the real timeout case. */
+    /**
+     * The interrupt reaches the registered thread even while it blocks on I/O or a wait — the real timeout case.
+     */
     @Test
     void interruptIsDeliveredToTheRegisteredThread() throws Exception {
         CancellationSignal signal = new CancellationSignal();
@@ -89,7 +93,9 @@ class CancellationSignalTest {
         assertThat(Thread.currentThread().isInterrupted()).isFalse();
     }
 
-    /** A signal raised before the handler starts (the task still queued in the executor) is only a flag — there is no thread to interrupt. */
+    /**
+     * A signal raised before the handler starts (the task still queued in the executor) is only a flag — there is no thread to interrupt.
+     */
     @Test
     void cancellationBeforeTheHandlerStartsIsFlagOnly() {
         CancellationSignal signal = new CancellationSignal();
@@ -100,7 +106,9 @@ class CancellationSignalTest {
         assertThat(Thread.currentThread().isInterrupted()).isFalse();
     }
 
-    /** The timeout clock only runs between registration and deregistration — a runner's queue does not count, and a finished handler does not fire. */
+    /**
+     * The timeout clock only runs between registration and deregistration — a runner's queue does not count, and a finished handler does not fire.
+     */
     @Test
     void handlerRunningLongerThanTracksOnlyTheRegisteredWindow() throws Exception {
         CancellationSignal signal = new CancellationSignal();
@@ -110,6 +118,8 @@ class CancellationSignalTest {
         Thread.sleep(Duration.ofMillis(20));
         assertThat(signal.handlerRunningLongerThan(Duration.ofMillis(5))).isTrue();
         assertThat(signal.handlerRunningLongerThan(Duration.ofMinutes(5))).isFalse();
+        assertThat(signal.handlerRunningLongerThan(Duration.ofDays(200_000)))
+                .as("a valid long timeout must not overflow while checking a running handler").isFalse();
 
         signal.unregisterHandlerThreadAndClearInterrupt();
         assertThat(signal.handlerRunningLongerThan(Duration.ofMillis(5))).isFalse();

@@ -22,7 +22,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.execution.Attempt;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
@@ -92,7 +91,10 @@ class EngineMetricsTest {
         metrics.leaseReclaimed(ExecutionState.CANCELLED, false);
 
         assertThat(registry.get("mohs.lease.reclaimed").tag("reason", "retry").counter().count()).isEqualTo(1.0);
-        assertThat(registry.get("mohs.lease.reclaimed").tag("reason", "attempts_exhausted").counter().count()).isEqualTo(1.0);
+        assertThat(registry.get("mohs.lease.reclaimed").tag(
+                "reason",
+                "attempts_exhausted"
+        ).counter().count()).isEqualTo(1.0);
         assertThat(registry.get("mohs.lease.reclaimed").tag("reason", "job_retired").counter().count()).isEqualTo(1.0);
         assertThat(registry.get("mohs.lease.reclaimed").tag("reason", "cancelled").counter().count()).isEqualTo(1.0);
     }

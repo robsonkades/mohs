@@ -22,7 +22,6 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.SmartLifecycle;
-
 import io.mohs.core.Mohs;
 import io.mohs.rest.overview.OverviewStreamBroadcaster;
 
@@ -63,7 +62,9 @@ class MohsOverviewStreamLifecycleTest {
                 .isLessThan(SmartLifecycle.DEFAULT_PHASE);
     }
 
-    /** The adapter does nothing beyond closing the broadcaster at the right moment — and no longer declaring itself running. */
+    /**
+     * The adapter does nothing beyond closing the broadcaster at the right moment — and no longer declaring itself running.
+     */
     @Test
     void stopClosesTheBroadcaster() {
         lifecycle.stop();

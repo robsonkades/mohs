@@ -57,7 +57,9 @@ class ExecutionWindowTest {
         assertThat(window.excludes(noon)).isFalse();
     }
 
-    /** TEST-9: from > to cruza a meia-noite em vez de virar um no-op silencioso. */
+    /**
+     * TEST-9: from > to cruza a meia-noite em vez de virar um no-op silencioso.
+     */
     @Test
     void excludeDailyWrapsAroundMidnightWhenFromIsAfterTo() {
         ExecutionWindow window = ExecutionWindow.named("overnight-maintenance")

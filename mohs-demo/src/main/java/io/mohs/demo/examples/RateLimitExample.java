@@ -23,7 +23,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 import io.mohs.core.Mohs;
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.definition.OnDemandJob;
@@ -56,8 +55,8 @@ import io.mohs.core.resource.RateLimit;
  *
  * <p>A bean (below) defines the structure; a property adjusts the numbers, and wins when both are
  * present, because a property can be changed without recompiling:
- *
- * {@snippet lang="yaml" :
+ * <p>
+ * {@snippet lang = "yaml":
  * mohs:
  *   rate-limits:
  *     example-smtp:
@@ -85,7 +84,9 @@ public class RateLimitExample {
         this.mohs = mohs;
     }
 
-    /** 100 starts per minute, cluster-wide — one token issued every 600 ms. */
+    /**
+     * 100 starts per minute, cluster-wide — one token issued every 600 ms.
+     */
     @Bean
     RateLimit exampleSmtpRateLimit() {
         return new RateLimit("example-smtp", 100, Duration.ofMinutes(1));
@@ -100,7 +101,7 @@ public class RateLimitExample {
      * default {@code on-conflict=override}. Declaring a NEW limit is an act of boot, so an unknown
      * name returns empty rather than creating one.
      *
-     * @param max the maximum permitted count
+     * @param max    the maximum permitted count
      * @param window the positive window over which the rate is limited
      * @return the updated SMTP rate limit, or empty when absent
      */

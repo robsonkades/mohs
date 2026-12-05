@@ -45,8 +45,8 @@ public final class ExecutionLocations {
      * scheduling receipt). The application prefix comes from {@code getContextPath()}, which is what
      * the base path does not know about.
      *
-     * @param request the incoming HTTP request
-     * @param basePath the configured REST route prefix
+     * @param request     the incoming HTTP request
+     * @param basePath    the configured REST route prefix
      * @param executionId the identity of the execution
      * @return the execution detail URI under the configured route prefix
      */
@@ -59,7 +59,7 @@ public final class ExecutionLocations {
      * suffix ({@code /cancel}, {@code /retry}). {@code getRequestURI()} already includes the context
      * path.
      *
-     * @param request the incoming HTTP request
+     * @param request      the incoming HTTP request
      * @param actionSuffix the action path segment appended to the execution URI
      * @return the execution action URI under the configured route prefix
      */
