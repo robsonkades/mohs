@@ -10,8 +10,8 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`pom
 | Root | `io.github.robsonkades:mohs-parent:0.0.1-SNAPSHOT`, packaging `pom` |
 | Modules | 11 |
 | Java release | **25** |
-| Spring Boot | 4.1.2, **imported as a BOM**, not inherited as a parent |
-| Jackson | 3.1.8 BOM imported before Boot's BOM to include the CVE-2026-110879 fix |
+| Spring Boot | 4.2.0, **imported as a BOM**, not inherited as a parent |
+| Jackson | 3.3.0 BOM imported before the Spring Boot BOM |
 | Encoding | UTF-8 |
 | License | Apache 2.0, declared in the POM |
 
@@ -39,7 +39,7 @@ Two consequences that had to be handled explicitly:
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-dependencies</artifactId>
-      <version>4.1.2</version>
+      <version>4.2.0</version>
       <type>pom</type><scope>import</scope>
     </dependency>
     <!-- every io.mohs module at ${project.version} -->
@@ -100,7 +100,7 @@ notices. `NOTICE` names the adaptation and its one functional divergence from up
 | `maven-compiler-plugin` | 3.15.0 | Managed | Release 25, `-parameters` |
 | `maven-surefire-plugin` | 3.6.0 | Managed | Tests. Its default include pattern is what keeps `*Scenario` classes out of the normal run |
 | `maven-jar-plugin` | 3.5.1 | Managed; used by four modules | Stamps `Automatic-Module-Name` |
-| `spring-boot-maven-plugin` | 4.1.2 | Managed; used by `mohs-demo` | Repackage |
+| `spring-boot-maven-plugin` | 4.2.0 | Managed; used by `mohs-demo` | Repackage |
 | `frontend-maven-plugin` | 2.0.2 | `mohs-ui` | Installs Node v22.23.5, runs `npm ci`, `npm test` and `npm run build` |
 | `maven-resources-plugin` | 3.5.0 | `mohs-ui` | Copies `frontend/dist` to `target/classes/mohs-ui-webapp` |
 | `spring-boot-configuration-processor` | Managed | `mohs-spring-boot-starter` | IDE metadata for `mohs.*` |

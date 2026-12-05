@@ -26,10 +26,10 @@ the tree is written in its shape with the stable API.
 
 | Technology | Version | Purpose | Where used |
 | --- | --- | --- | --- |
-| Spring Boot | **4.1.2** | Auto-configuration, lifecycle, the test slice | Imported as a BOM, not inherited as a parent |
+| Spring Boot | **4.2.0** | Auto-configuration, lifecycle, the test slice | Imported as a BOM, not inherited as a parent |
 | Spring Framework | BOM-managed | `spring-core` (annotations), `spring-context`, `spring-tx`, `spring-jdbc` | Across the reactor |
 | Spring Web MVC | BOM-managed, **`<optional>`** | The REST API and the dashboard's static handler | `mohs-rest`, the starter |
-| Jackson | Explicit Jackson BOM 3.1.8 (`tools.jackson.databind`) | Payload serialisation, REST bodies | `mohs-store-jdbc`, `mohs-rest` |
+| Jackson | Explicit Jackson BOM 3.3.0 (`tools.jackson.databind`) | Payload serialisation, REST bodies | `mohs-store-jdbc`, `mohs-rest` |
 | Micrometer | BOM-managed (`micrometer-core`) | The `mohs.*` metrics | `mohs-engine` |
 | SLF4J | BOM-managed | Logging façade | Everywhere |
 | JSpecify | BOM-managed | Nullness annotations | Every module |
@@ -91,7 +91,7 @@ runner), `preview`. No separate lint script.
 | `maven-compiler-plugin` | 3.15.0 | Release 25, `-parameters` |
 | `maven-surefire-plugin` | 3.6.0 | Tests; its default include pattern keeps `*Scenario` out |
 | `maven-jar-plugin` | **3.5.1** | `Automatic-Module-Name`. Pinned so a published jar does not vary by build machine |
-| `spring-boot-maven-plugin` | 4.1.2 | Repackage, `mohs-demo` only |
+| `spring-boot-maven-plugin` | 4.2.0 | Repackage, `mohs-demo` only |
 | `frontend-maven-plugin` | 2.0.2 | Node, `npm ci`, `npm run build` |
 | `maven-resources-plugin` | 3.5.0 | Copies the bundle onto the classpath |
 | `spring-boot-configuration-processor` | BOM-managed | IDE metadata for `mohs.*` |

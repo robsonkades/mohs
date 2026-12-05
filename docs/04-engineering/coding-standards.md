@@ -10,7 +10,7 @@ practice** (what a contributor should do going forward). Where they coincide, th
 | Item | Value |
 | --- | --- |
 | Java release | **25** (`maven.compiler.release=25`) |
-| Spring Boot | 4.1.2, imported as a BOM — **not** inherited via `spring-boot-starter-parent` |
+| Spring Boot | 4.2.0, imported as a BOM — **not** inherited via `spring-boot-starter-parent` |
 | Preview features | **None.** `--enable-preview` would lock the host application to one exact JDK |
 | Compiler flags | `-parameters` (Spring MVC resolves `@RequestParam`/`@PathVariable` names reflectively) |
 | Formatter / linter | IntelliJ IDEA uses the shared EditorConfig. Maven checks Java type references with Error Prone during compilation. |
