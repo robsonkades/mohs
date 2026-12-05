@@ -114,9 +114,7 @@ final class MohsEngineLifecycle implements SmartLifecycle {
     }
 
     /**
-     * An ORPHANED definition is excluded on purpose: its annotation is gone from the code, so the
-     * bean that served it is legitimately gone too — failing the boot over a job that can no longer
-     * run would make removing a job a breaking change.
+     * Collects missing policy names so startup can identify all affected jobs together.
      */
     private void collectMissingRetryPolicy(StoredJob stored, List<String> missing) {
         String policy = stored.definition().retryPolicy();

@@ -78,8 +78,7 @@ public class IntervalJobExample {
      * period is {@code duration + PT15M} rather than {@code PT15M}.
      *
      * <p>The exact same schedule, expressed programmatically, is
-     * {@code new IntervalSpec(Duration.ofMinutes(15), true)} — the {@code afterFinish} flag is this
-     * distinction (see {@link ProgrammaticDefinitionExample}).
+     * {@code IntervalSpec.fixedDelay(Duration.ofMinutes(15))} (see {@link ProgrammaticDefinitionExample}).
      */
     @RecurringJob(id = "example-partner-poll", everyAfterFinish = "PT15M", retries = 2)
     void partnerPoll() {

@@ -26,6 +26,7 @@ import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
+import io.mohs.rest.error.RestExceptionHandler;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -34,6 +35,7 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpSession;
@@ -42,6 +44,9 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,13 +71,29 @@ class MohsHostSecurityIntegrationTest {
     private static final String CONTEXT = "/host";
     private static final ExecutionId EXECUTION_ID = ExecutionId.of("01991337-0000-7000-8000-00000000001c");
 
-    private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
+    private final WebApplicationContextRunner host = new WebApplicationContextRunner()
             .withUserConfiguration(HostConfiguration.class)
             .withConfiguration(AutoConfigurations.of(
                     WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class,
                     MohsRestAutoConfiguration.class, MohsUiAutoConfiguration.class
-            ))
-            .withPropertyValues("mohs.api.enabled=true");
+            ));
+    private final WebApplicationContextRunner runner = host.withPropertyValues("mohs.api.enabled=true");
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "mohs.api.enabled=false", "mohs.enabled=false"})
+    void componentScanningRespectsBothApiGates(String property) {
+        var contextRunner = switch (property) {
+            case "" -> host;
+            case "mohs.enabled=false" -> runner.withPropertyValues(property);
+            default -> host.withPropertyValues(property);
+        };
+        contextRunner.run(context -> {
+            assertThat(context).hasNotFailed().doesNotHaveBean(RestExceptionHandler.class);
+            var mapping = context.getBean(RequestMappingHandlerMapping.class);
+            assertThat(mapping.getHandlerMethods().values())
+                    .noneMatch(handler -> handler.getBeanType().getPackageName().startsWith("io.mohs.rest."));
+        });
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/mohs/v1", "/operations/jobs"})
@@ -177,6 +198,8 @@ class MohsHostSecurityIntegrationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @ComponentScan(basePackages = "io.mohs.rest", useDefaultFilters = false,
+            includeFilters = @ComponentScan.Filter({RestController.class, RestControllerAdvice.class}))
     @EnableWebSecurity
     @EnableConfigurationProperties(MohsProperties.class)
     static class HostConfiguration {

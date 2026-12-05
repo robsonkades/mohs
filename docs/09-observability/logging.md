@@ -1,6 +1,6 @@
 # Logging
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## The framework
 
@@ -58,7 +58,6 @@ shutdown's duration and record definitional drift.
 | `could not record the completion of execution {} — its lease stands until a reaper reclaims it` | |
 | `firing job '{}' failed — will retry next tick` | Per-job; the sweep continues |
 | `engine tick failed — will retry next tick` | The whole tick threw |
-| `onCompletion callback for batch {} threw` | The batch is complete regardless |
 
 ### WARN — recovery is automatic; you should know
 

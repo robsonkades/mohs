@@ -38,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -99,12 +100,28 @@ class OverviewStreamBroadcasterTest {
     void subscribeSendsTheInitialSnapshotImmediately() {
         stubSnapshotReads();
 
-        assertThat(broadcaster.subscribe()).isNotNull();
+        assertThat(broadcaster.subscribe().getTimeout()).isEqualTo(Duration.ofMinutes(5).toMillis());
 
         verify(mohs).overview(OverviewController.DEFAULT_THROUGHPUT_WINDOW);
         verify(mohs).jobs();
         verify(mohs).nodes();
         verify(mohs).executions(any());
+    }
+
+    @Test
+    void timeoutCompletesTheStreamAndStopsReadsForTheExpiredSubscriber() {
+        stubSnapshotReads();
+        SseEmitter emitter = mock(SseEmitter.class);
+        try (var stream = new OverviewStreamBroadcaster(mohs, Clock.fixed(NOW, ZoneOffset.UTC), () -> emitter)) {
+            stream.subscribe(false);
+            var callback = ArgumentCaptor.forClass(Runnable.class);
+            verify(emitter).onTimeout(callback.capture());
+            callback.getValue().run();
+            verify(emitter).complete();
+            clearInvocations(mohs);
+            stream.tick();
+            verifyNoInteractions(mohs);
+        }
     }
 
     @Test

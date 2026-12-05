@@ -18,10 +18,12 @@ package io.mohs.rest.node;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import io.mohs.core.Mohs;
+import io.mohs.rest.ExplicitRestRegistration;
 import io.mohs.rest.ApiPaths;
 
 /**
@@ -32,6 +34,7 @@ import io.mohs.rest.ApiPaths;
  * suspect from the age of {@code lastHeartbeatAt}, and {@code STOPPED} is the only self-reported
  * outcome (a clean shutdown); the purge keeps the list to recent nodes.
  */
+@Conditional(ExplicitRestRegistration.class)
 @RestController
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/nodes")
 public class NodesController {

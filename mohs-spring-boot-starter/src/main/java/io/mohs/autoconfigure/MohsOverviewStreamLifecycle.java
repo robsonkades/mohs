@@ -26,7 +26,7 @@ import io.mohs.rest.overview.OverviewStreamBroadcaster;
  *
  * <p>Without it, the broadcaster's only shutdown is the bean's destroy method, which runs in
  * {@code destroyBeans()} — after ALL of {@code stopBeans()} — and the arithmetic does not work out:
- * emitters are created with timeout {@code 0L} (they live until the client disconnects), the
+ * emitters can live longer than the shutdown phase, the
  * container's graceful shutdown waits while any async request is active (on Tomcat,
  * {@code StandardContext#getInProgressAsyncCount() > 0}), and one open dashboard held the entire
  * phase until {@code spring.lifecycle.timeout-per-shutdown-phase} (30s by Boot's default) expired —

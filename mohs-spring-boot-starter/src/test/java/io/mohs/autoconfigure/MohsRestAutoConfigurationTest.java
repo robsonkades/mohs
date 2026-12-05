@@ -15,6 +15,9 @@
  */
 package io.mohs.autoconfigure;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 
@@ -28,14 +31,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.type.classreading.SimpleMetadataReaderFactory;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.RestController;
@@ -189,13 +191,16 @@ class MohsRestAutoConfigurationTest {
      * wired does not exist.
      */
     @Test
-    void everyRestControllerInThePackageIsRegisteredWhenTheApiIsOn() {
-        var scanner = new ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
-        var declared = scanner.findCandidateComponents("io.mohs.rest").stream()
-                .map(BeanDefinition::getBeanClassName)
-                .map(name -> ClassUtils.resolveClassName(name, getClass().getClassLoader()))
-                .toList();
+    void everyRestControllerInThePackageIsRegisteredWhenTheApiIsOn() throws IOException {
+        var resolver = new PathMatchingResourcePatternResolver();
+        var reader = new SimpleMetadataReaderFactory(resolver);
+        List<Class<?>> declared = new ArrayList<>();
+        for (var resource : resolver.getResources("classpath*:io/mohs/rest/**/*.class")) {
+            var metadata = reader.getMetadataReader(resource).getAnnotationMetadata();
+            if (metadata.isAnnotated(RestController.class.getName())) {
+                declared.add(ClassUtils.resolveClassName(metadata.getClassName(), getClass().getClassLoader()));
+            }
+        }
 
         assertThat(declared).isNotEmpty();
         runnerWith(freshH2DataSource(), "mohs.api.enabled=true").run(context ->

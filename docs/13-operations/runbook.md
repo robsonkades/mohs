@@ -1,6 +1,6 @@
 # Operational runbook
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Task-oriented procedures. For diagnosing an unknown problem, start with
 [troubleshooting](troubleshooting.md).
@@ -19,7 +19,7 @@ Or `mohs.pause(JobKey.of("nightly-invoices"))`.
 | Effect | Detail |
 | --- | --- |
 | Automatic firing | **Stops**, cluster-wide, immediately |
-| Manual scheduling | **Still works** — `POST .../schedule` and `Mohs.schedule` are unaffected |
+| Manual scheduling | Operators can still call `POST .../schedule`. Java callers can use `JobRequestScheduler.enqueue` or `Mohs.enqueue`. |
 | In-flight executions | Unaffected — a pause is not a cancel |
 | Already-queued occurrences | Still claimed and run |
 | Duration | Until an explicit resume. **A redeploy does not resume it** |
@@ -106,12 +106,9 @@ holds no shard slice and its peers pick up the work.
 
 ### Retire a job
 
-| Source | How |
-| --- | --- |
-| `@MohsJob` | **Delete the annotation and deploy.** The next boot marks it `ORPHANED`; history is kept, and restoring the annotation clears the flag |
-| Programmatic | `mohs.remove(JobKey.of("..."))` — a soft retire that drains the queue and preserves history |
+Retire each active named recurrence first, then call `mohs.remove(jobKey)` for the executable. This applies to annotated and programmatic jobs. Queued work is cancelled, acquired work may finish, and history is retained. Restarting preserves retirement. Use `mohs.reactivate(jobKey)` to restore the executable before reactivating its recurrences.
 
-`Mohs.remove` on an annotated job throws, naming the correct procedure.
+Keep the handler available while pending executions still require it. Before deploying a changed executable catalog, stop the previous workers and wait for their sessions to close or expire. See [executable catalog](../04-engineering/executable-catalog.md).
 
 ## Incident procedures
 
@@ -206,7 +203,6 @@ explained by one of the above.
 | Check | Fix |
 | --- | --- |
 | `grep "mohs-ui is on the classpath but mohs.api.enabled=false"` | Set `mohs.api.enabled=true` |
-| `grep "mohs-ui is pinned to /api/mohs/v1 but mohs.api.base-path="` | The dashboard pins the default prefix in compiled JavaScript. Serve the API at the default, or proxy to it |
 | Browser 401/403 | The host's `SecurityFilterChain` is blocking it |
 
 ### Contention alerts (503 on a `PATCH`)
@@ -273,6 +269,6 @@ the built-in `io` runner. Re-measure database, pool and downstream latency after
 | `PATCH`ed a schedule and want it back | Restart the node — `on-conflict=override` restores the code's version, with a diff logged |
 | Lowered a rate limit too far | `PATCH` it back. The bucket refills from the moment of the change; it does not retroactively restore |
 | Cancelled the wrong execution | `POST .../retry` **if** it is `FAILED`. A `CANCELLED` execution **cannot** be retried — cancelling was an explicit decision. Schedule the job again |
-| Deleted a `@MohsJob` annotation by accident | Restore it and deploy. The upsert clears `ORPHANED` — the source reappearing is proof of life |
+| Removed a required handler by accident | Restore the handler with its original job key and input contract, then restart the worker. If the definition was also explicitly retired, reactivate it after registration. |
 | Called `Mohs.remove` by mistake | Call `mohs.reactivate(key)` explicitly with the installed catalog. Startup preserves retirement; cancelled old work stays cancelled |
 | Work rows edited manually | Complete-operation invariants and schema checks can reject malformed rows. Diagnose the source of the write; use the supported API instead of changing attempt/ownership fields manually. |

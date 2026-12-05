@@ -15,6 +15,7 @@
  */
 package io.mohs.engine;
 
+import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ import java.util.function.Consumer;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.job.JobRef;
+import io.mohs.core.job.JobRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.ClassUtils;
 
@@ -35,6 +37,7 @@ public final class HandlerRegistry {
     private final Map<JobKey, Registration> invocations = new ConcurrentHashMap<>();
     private final Consumer<JobDefinition> policyValidator;
     private @Nullable ExecutableCatalog frozen;
+    private volatile @Nullable Map<Class<?>, JobRef<?>> requestJobs;
 
     /**
      * Creates a registry with no additional policy checks.
@@ -134,10 +137,49 @@ public final class HandlerRegistry {
     public synchronized ExecutableCatalog freeze() {
         if (frozen == null) {
             var contracts = new HashMap<JobKey, String>();
-            invocations.forEach((key, value) -> contracts.put(key, value.reference().inputContract()));
+            var requests = new HashMap<Class<?>, JobRef<?>>();
+            for (Registration registration : invocations.values()) {
+                JobRef<?> job = registration.reference();
+                contracts.put(job.key(), job.inputContract());
+                Class<?> type = job.payloadType();
+                if (JobRequest.class.isAssignableFrom(type)) {
+                    if (Modifier.isAbstract(type.getModifiers())) {
+                        throw new IllegalStateException("job '" + job.key().value()
+                                + "' must declare a concrete request class, got " + type.getName());
+                    }
+                    JobRef<?> previous = requests.putIfAbsent(type, job);
+                    if (previous != null) {
+                        throw new IllegalStateException("request type " + type.getName() + " is registered for both '"
+                                + previous.key().value() + "' and '" + job.key().value() + "'");
+                    }
+                }
+            }
             frozen = new ExecutableCatalog(contracts);
+            requestJobs = Map.copyOf(requests);
         }
         return frozen;
+    }
+
+    /**
+     * Resolves a request against the complete local catalog before its input is persisted.
+     *
+     * @param request the application request to route
+     * @return the executable reference including its persisted input contract
+     * @throws IllegalStateException if the catalog is still being initialized
+     * @throws IllegalArgumentException if no executable accepts the concrete request type
+     */
+    public JobRef<?> requestReference(JobRequest request) {
+        Objects.requireNonNull(request, "request");
+        var jobs = requestJobs;
+        if (jobs == null) {
+            throw new IllegalStateException("submit job requests after the executable catalog has been initialized");
+        }
+        Class<?> type = request.getClass();
+        JobRef<?> job = jobs.get(type);
+        if (job == null) {
+            throw new IllegalArgumentException("no executable registered for request type " + type.getName());
+        }
+        return job;
     }
 
     /**

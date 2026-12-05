@@ -86,6 +86,9 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      */
     static final Duration STREAM_INTERVAL = Duration.ofSeconds(2);
 
+    /** A fresh HTTP request lets the host recheck access for each connected dashboard. */
+    private static final Duration MAX_CONNECTION_AGE = Duration.ofMinutes(5);
+
     /**
      * The ceiling on simultaneous subscribers. It is not capacity sizing: it is a guard against
      * amplification, because new connections may need a snapshot before joining
@@ -109,7 +112,7 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
     private final Mohs mohs;
     private final Clock clock;
     /**
-     * One emitter per subscriber — in production with no timeout ({@code 0L}), so the stream lives until the client disconnects.
+     * One emitter per subscriber, with an absolute servlet async timeout in production.
      */
     private final Supplier<SseEmitter> newEmitter;
     private final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
@@ -139,7 +142,7 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * Package-visible for the tests: it builds WITHOUT a timer, so {@code tick()} can be called directly for full determinism (no sleeping, the house rule).
      */
     OverviewStreamBroadcaster(Mohs mohs, Clock clock) {
-        this(mohs, clock, () -> new SseEmitter(0L));
+        this(mohs, clock, () -> new SseEmitter(MAX_CONNECTION_AGE.toMillis()));
     }
 
     /**
@@ -179,8 +182,7 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * Registers the client and sends the initial snapshot immediately, so the dashboard paints
      * without waiting for the first tick. The initial send is synchronous on purpose: before Spring
      * initialises the emitter, {@code send} only buffers in memory — there is no network write to
-     * block on. Without a timeout ({@code 0L}) the stream lives until the client disconnects, and
-     * the callbacks remove the subscriber on both possible outcomes.
+     * block on. Timeout, completion and error callbacks release the subscriber's seat.
      *
      * <p>After {@link #close} it returns an ALREADY completed emitter without touching the database:
      * the client sees the end of the stream and the async request closes immediately. That is not
@@ -223,6 +225,10 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
         Subscriber subscriber = new Subscriber(emitter, executionSnapshots);
         emitter.onCompletion(() -> release(subscriber));
         emitter.onError(_ -> release(subscriber));
+        emitter.onTimeout(() -> {
+            release(subscriber);
+            completeQuietly(emitter);
+        });
         try {
             // The snapshot BEFORE registering: if the read fails (a degraded database), the exception
             // becomes the subscribe's 500 without leaving an orphan subscriber in the list — an
@@ -327,9 +333,8 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
                     STREAM_INTERVAL, e
             );
         } catch (Error e) {
-            // scheduleWithFixedDelay CANCELS a throwing task, permanently. With timeout-0L emitters,
-            // every connected dashboard would freeze on stale data with no end of stream and not one
-            // line of log. buildFrames rethrows an Error coming out of ExecutionException, so there
+            // scheduleWithFixedDelay cancels a throwing task permanently, leaving dashboards on stale data.
+            // buildFrames rethrows an Error coming out of ExecutionException, so there
             // is a real path down to here
             log.error(
                     "overview stream tick died with an Error — closing streams so clients can fall back to polling",
@@ -602,8 +607,8 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * itself, never the shutdown.
      *
      * <p>What calls this at the right moment is the auto-configuration's {@code SmartLifecycle}, one
-     * phase ABOVE the web server's graceful shutdown: with timeout {@code 0L} the stream's async
-     * requests do not end by themselves, and a container waiting on active requests would spend the
+     * phase ABOVE the web server's graceful shutdown. An active stream can outlast the shutdown
+     * phase, and a container waiting on active requests would spend the
      * whole {@code spring.lifecycle.timeout-per-shutdown-phase} before giving up. The bean's destroy
      * method calls it again at the end of the context — which is why the flag also makes closing
      * idempotent, as {@link AutoCloseable#close()}'s contract recommends.

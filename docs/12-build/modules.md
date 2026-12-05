@@ -1,6 +1,6 @@
 # Modules and publishing
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## What is published, and what is not
 
@@ -199,16 +199,15 @@ advisory scanning and release approval remain necessary.
 
 ## Versioning policy
 
-Not documented in the repository. What **is** documented is the **compatibility contract**, which is
-the part a consumer needs:
+Mohs follows Semantic Versioning. While the major version is zero, the public Java API may change between minor versions. The following compatibility commitments apply from 1.0.
 
 | Element | Contract |
 | --- | --- |
-| `Mohs`, `MohsLifecycle`, `Batch`, `BatchBuilder`, `JobContext` | **May gain methods in minor releases.** Do not implement them |
+| `Mohs`, `JobRequestScheduler`, `MohsLifecycle`, `BatchBuilder`, `JobContext` | **May gain methods in minor releases.** Do not implement them |
 | `ExecutionListener`, `ExecutionInterceptor`, `ActorResolver` | Stable extension points |
-| Sealed types | May grow freely — nothing outside can implement them, so a new method is always binary-compatible |
+| Sealed types | Additional permitted variants can require changes to exhaustive switches in consumer code |
 | The REST API | Versioned in the path (`/v1`) |
-| The database schema | Forward-only, applied by you. `V2` explicitly preserved a column to support rollback to the previous jar |
+| The database schema | The operator applies the [canonical installer or a documented expansion](../06-data/migrations.md) before starting workers. |
 | The shard hash | **Contract, pinned by literal values in a test.** Changing it requires a data migration |
 | Metric names **and label values** | Contract — the first saved dashboard freezes that vocabulary |
 

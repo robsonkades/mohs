@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>It starts the whole application (embedded Tomcat, {@code server.shutdown=graceful}, the
  * operational API on), opens N real SSE connections to {@code /overview/stream} and times
- * {@code context.close()}. The emitters are created with timeout {@code 0L} and Boot's
+ * {@code context.close()}. The emitter timeout exceeds the shutdown phase and Boot's
  * {@code GracefulShutdown} waits while {@code getInProgressAsyncCount() > 0}: without
  * {@link MohsOverviewStreamLifecycle} closing the streams one phase earlier, the whole phase only
  * ends when {@code spring.lifecycle.timeout-per-shutdown-phase} expires.
@@ -90,44 +90,48 @@ class ShutdownWithOpenStreamsHarness {
 
     @Test
     void openDashboardsDoNotHoldTheShutdown() throws Exception {
-        ConfigurableApplicationContext context = new SpringApplicationBuilderCompat().run();
-        int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilderCompat().run();
+             HttpClient client = HttpClient.newHttpClient()) {
+            int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+            URI streamUri = URI.create("http://localhost:" + port + "/api/mohs/v1/overview/stream");
+            HttpRequest request = HttpRequest.newBuilder(streamUri).header("Accept", "text/event-stream").build();
 
-        // The JDK's HttpClient: the response arrives as an InputStream and the connection stays
-        // OPEN while nobody reads it to the end — which is exactly what the container counts as an
-        // active async request
-        try (HttpClient client = HttpClient.newHttpClient()) {
+            // The JDK's HttpClient: the response arrives as an InputStream and the connection stays
+            // OPEN while nobody reads it to the end — which is exactly what the container counts as an
+            // active async request
             List<HttpResponse<InputStream>> streams = new ArrayList<>();
-            for (int i = 0; i < OPEN_DASHBOARDS; i++) {
-                streams.add(client.send(
-                        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/mohs/v1/overview/stream"))
-                                .header("Accept", "text/event-stream")
-                                .build(),
-                        HttpResponse.BodyHandlers.ofInputStream()
-                ));
+            try {
+                for (int i = 0; i < OPEN_DASHBOARDS; i++) {
+                    var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                    streams.add(response);
+                }
+                assertThat(streams).allSatisfy(response -> assertThat(response.statusCode()).isEqualTo(200));
+
+                long signalAt = System.nanoTime();
+                context.close();
+                Duration shutdownTook = Duration.ofNanos(System.nanoTime() - signalAt);
+
+                System.out.printf(
+                        """
+
+                                === Shutdown with open dashboards ===
+                                open SSE streams        : %d
+                                phase timeout configured: %s   <- the ceiling when nobody closes the streams
+                                context.close() took    : %.2fs
+                                """, OPEN_DASHBOARDS, PHASE_TIMEOUT, shutdownTook.toNanos() / 1e9
+                );
+
+                assertThat(shutdownTook)
+                        .as(
+                                "an open dashboard must not hold the shutdown — %s means the graceful phase waited for a "
+                                        + "stream that never ends on its own", shutdownTook
+                        )
+                        .isLessThan(PHASE_TIMEOUT.dividedBy(2));
+            } finally {
+                for (var response : streams) {
+                    response.body().close();
+                }
             }
-            assertThat(streams).allSatisfy(response -> assertThat(response.statusCode()).isEqualTo(200));
-
-            long signalAt = System.nanoTime();
-            context.close();
-            Duration shutdownTook = Duration.ofNanos(System.nanoTime() - signalAt);
-
-            System.out.printf(
-                    """
-
-                            === Shutdown with open dashboards ===
-                            open SSE streams        : %d
-                            phase timeout configured: %s   <- the ceiling when nobody closes the streams
-                            context.close() took    : %.2fs
-                            """, OPEN_DASHBOARDS, PHASE_TIMEOUT, shutdownTook.toNanos() / 1e9
-            );
-
-            assertThat(shutdownTook)
-                    .as(
-                            "an open dashboard must not hold the shutdown — %s means the graceful phase waited for a "
-                                    + "stream that never ends on its own", shutdownTook
-                    )
-                    .isLessThan(PHASE_TIMEOUT.dividedBy(2));
         }
     }
 

@@ -1,6 +1,6 @@
 # Security overview
 
-Status: Active · Last Reviewed: 2026-11-15 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 > **The single most important fact: the Mohs REST API and dashboard perform no authentication and no
 > authorization.** The host application's security configuration is the only protection. This is a
@@ -66,7 +66,7 @@ If `/api/mohs/v1/**` is reachable, the caller can:
 | `GET /executions/{id}` | Read execution metadata, actors, latest-attempt error messages |
 | `GET /jobs` | Enumerate every job, its handler class name and its schedule |
 | `GET /nodes` | Enumerate the cluster |
-| `GET /overview/stream` | Hold an SSE connection (capped at 64 concurrent) |
+| `GET /overview/stream` | Receive live updates over SSE. Each connection expires after five minutes. Reconnection passes through the host's security filters. Up to 64 streams can be open at once. |
 
 The boot WARN states this in the operator's own words:
 
@@ -75,7 +75,7 @@ The boot WARN states this in the operator's own words:
 > resume and reschedule jobs, and change rate limits. Restrict it to an internal network, or put a
 > gateway/mTLS in front of /api/mohs/v1 and /mohs-ui before exposing this instance.`
 
-Note also that `GET /jobs` returns `handlerType`, a fully qualified class name. Payload conversion
+`GET /jobs` exposes registered job and executable keys, descriptions and owners. Payload conversion
 failures use a controlled 422 response and do not expose Jackson diagnostics, Java class names or
 rejected values.
 
@@ -174,6 +174,10 @@ convention in the host's resolver; it is not an authentication or authorization 
 | Monitoring | Alert on `PATCH` calls — they are emergency levers and should be rare |
 
 ## The dashboard
+
+Named search views live in the current dashboard document. Reloading or leaving the dashboard
+discards them. On startup, the dashboard removes saved searches left in local storage by older
+versions for the same API mount.
 
 `/mohs-ui` is served by `MohsUiAutoConfiguration` **on the host application's own server, and that is
 deliberately the only mode**:
@@ -309,5 +313,5 @@ one.
 | **High** | Set `mohs.engine.history-retention`: payloads persist forever by default, which may be a data-protection obligation |
 | Medium | Keep the resolved-dependency OSV gate enabled and investigate advisory findings; a clean scan covers known advisories at scan time, not all security defects |
 | Medium | Alert on `PATCH` calls — they are emergency levers |
-| Medium | Consider whether `handlerType` should be exposed in `GET /jobs` in your environment |
+| Medium | Limit access to job metadata, including operational descriptions and owners |
 | Low | Consider payload encryption at the application level if payloads carry sensitive data |

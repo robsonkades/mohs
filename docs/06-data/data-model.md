@@ -1,8 +1,8 @@
 # Data model
 
-Status: Active · Last reviewed: 2026-09-10 · Source of truth: the four canonical JDBC installers.
+Status: Active · Last reviewed: 2026-12-05 · Source of truth: the four canonical JDBC installers.
 
-Mohs uses **eight tables**, all prefixed `mohs_` because the library shares its application's database. The [installers](schema.md) define the current layout; work and retained execution snapshots have separate tables and indexes.
+Mohs uses **nine tables**, all prefixed `mohs_` because the library shares its application's database. The [installers](schema.md) define the current layout; work and retained execution snapshots have separate tables and indexes.
 
 ```mermaid
 erDiagram
@@ -12,6 +12,10 @@ erDiagram
     mohs_nodes ||--o{ mohs_work : node_id
     mohs_batches ||--o{ mohs_execution : batch_id
     mohs_job_definitions ||--o{ mohs_idempotency : job_key
+    mohs_history_coverage {
+        short singleton_id PK
+        timestamp covered_since
+    }
     mohs_catalog {
         short singleton PK
         string fingerprint
@@ -30,6 +34,7 @@ The executable self-reference is a declared foreign key. The execution, work, se
 
 | Table | Identity and cardinality | Authority and write profile | Lifetime |
 |---|---|---|---|
+| `mohs_history_coverage` | One row, `singleton_id = 1` | Records the UTC boundary from which activity history can have complete coverage; history sweeps advance it | Installation |
 | `mohs_catalog` | Exactly one row, `singleton = 1` | Serializes catalog publication and session entry, including an empty installation | Installation |
 | `mohs_job_definitions` | `job_key` PK; one executable or named recurrence per key | Policy, binding, current recurring input, pause/retirement, trigger and schedule revision | Retained after retirement |
 | `mohs_work` | `execution_id` PK; exactly one per active execution | READY or LEASED; claim, requeue and retry update the same row; terminal completion deletes it | Active work only |

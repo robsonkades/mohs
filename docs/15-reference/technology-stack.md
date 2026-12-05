@@ -1,6 +1,6 @@
 # Technology stack
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`pom.xml`, `package.json`)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`pom.xml`, `package.json`)
 
 Versions are taken from the build files. Where a version is managed by the Spring Boot BOM rather than
 pinned explicitly, that is stated instead of guessing a number.
@@ -33,7 +33,7 @@ the tree is written in its shape with the stable API.
 | Micrometer | BOM-managed (`micrometer-core`) | The `mohs.*` metrics | `mohs-engine` |
 | SLF4J | BOM-managed | Logging façade | Everywhere |
 | JSpecify | BOM-managed | Nullness annotations | Every module |
-| `io.github.robsonkades:uuidv7` | **1.2.0** | UUIDv7 generation | `mohs-engine`, `mohs-store-jdbc` |
+| `io.github.robsonkades:uuidv7` | **1.3.0** | UUIDv7 generation | `mohs-engine`, `mohs-store-jdbc` |
 | HikariCP | BOM-managed, supplied by the host | Connection pooling | The host's `DataSource` |
 
 **Not present anywhere**: any message-broker client, HTTP client, cloud SDK, cache client, ORM, or
@@ -43,10 +43,10 @@ reactive library. Verified against every module POM.
 
 | Database | Tier | Driver | Notes |
 | --- | --- | --- | --- |
-| PostgreSQL | 1 — production | `org.postgresql:postgresql` (BOM-managed) | Single-statement claim; `TIMESTAMPTZ` split tables; the only dialect with `V5` |
+| PostgreSQL | 1 — production | `org.postgresql:postgresql` (BOM-managed) | Locking CTE with `UPDATE RETURNING`, UTC `TIMESTAMP(6)` columns and partial work indexes |
 | MySQL | 2 — production, 8.0+ | `com.mysql:mysql-connector-j` (BOM-managed) | Native `SKIP LOCKED`; `DATETIME(6)`; explicit `READ COMMITTED` matters most here |
-| SQL Server | 2 — production | `com.microsoft.sqlserver:mssql-jdbc` (BOM-managed) | `TOP` + table hints instead of `SKIP LOCKED`; `NVARCHAR`; `V8` |
-| H2 | **3 — test/dev only** | `com.h2database:h2` (BOM-managed) | WARNs at boot; ~33% double-lock race in `SKIP LOCKED` |
+| SQL Server | 2 — production | `com.microsoft.sqlserver:mssql-jdbc` (BOM-managed) | `TOP` and locking hints for claims, `NVARCHAR` keys and `DATETIME2(6)` timestamps |
+| H2 | **3 — test/dev only** | `com.h2database:h2` (BOM-managed) | WARNs at boot; dedicated dialect for local development and integration tests |
 
 Mohs declares the drivers at **test/runtime scope only** — the host supplies its own.
 
@@ -54,13 +54,13 @@ Mohs declares the drivers at **test/runtime scope only** — the host supplies i
 
 | Technology | Version | Purpose |
 | --- | --- | --- |
-| JUnit 5 | BOM-managed | The whole suite |
+| JUnit Jupiter | BOM-managed | The whole suite |
 | AssertJ | BOM-managed | Assertions |
 | Mockito | BOM-managed | The REST contract tests |
 | Testcontainers | BOM-managed (`junit-jupiter`, `postgresql`, `mssqlserver`, `mysql`) | Real databases |
 | Spring Boot Test | BOM-managed | Context slices |
 
-**Not present**: JMH, mutation testing, any frontend test framework. JaCoCo (0.8.16) produces a
+Frontend tests use Node's built-in runner and Playwright. JaCoCo (0.8.16) produces a
 per-module report under `target/site/jacoco`; there is no aggregation across modules and no
 threshold, so no single coverage figure is asserted.
 
@@ -68,27 +68,26 @@ threshold, so no single coverage figure is asserted.
 
 | Technology | Version | Purpose |
 | --- | --- | --- |
-| React | ^19.2.8 | The dashboard |
+| React | ^19.3.0 | The dashboard |
 | TanStack Router | ^1.170.21 | Routing, with per-route code splitting |
 | TanStack Query | ^5.62.0 | Server state |
 | TanStack Table | ^9.1.2 | Tables |
 | Recharts | ^3.10.1 | Charts |
 | Tailwind CSS | ^4.3.3 | Styling, via the Vite plugin |
 | Radix UI + shadcn components | ^1.6.7 / local source and MIT-licensed CSS | Component primitives; no shadcn CLI dependency |
-| lucide-react | ^1.31.0 | Icons |
+| lucide-react | ^1.85.0 | Icons |
 | cmdk | ^1.1.1 | The command palette |
 | react-day-picker | ^10.0.1 | Date filtering |
-| Vite | ^8.3.8 | Build and dev server |
+| Vite | ^8.4.0 | Build and dev server |
 | Fontsource Geist / JetBrains Mono | ^5.3.0 | Fonts, self-hosted |
 
-**Scripts defined**: `dev`, `build` (`tsc -b && vite build`), `typecheck`, `test` (Node's built-in test
-runner), `preview`. No separate lint script.
+Run `npm test` for frontend contracts, `npm run test:collector` for performance-collector tests and `npm run test:browser` for Playwright. The [package manifest](../../mohs-ui/frontend/package.json) lists the development, build and visual-test commands.
 
 ## Build plugins
 
 | Plugin | Version | Purpose |
 | --- | --- | --- |
-| `maven-compiler-plugin` | 3.15.0 | Release 25, `-parameters` |
+| `maven-compiler-plugin` | 3.16.0 | Release 25, `-parameters` |
 | `maven-surefire-plugin` | 3.6.0 | Tests; its default include pattern keeps `*Scenario` out |
 | `maven-jar-plugin` | **3.5.1** | `Automatic-Module-Name`. Pinned so a published jar does not vary by build machine |
 | `spring-boot-maven-plugin` | 4.2.0 | Repackage, `mohs-demo` only |
@@ -119,13 +118,11 @@ runner), `preview`. No separate lint script.
 
 ## Tooling and limits
 
-Listed so nobody looks for it:
-
-| Absent | Consequence |
+| Tooling | Repository configuration |
 | --- | --- |
 | CI | GitHub Actions runs Maven verification on pushes to `main` and pull requests targeting `main` |
 | Coverage threshold | JaCoCo reports exist per module; no threshold or aggregate report |
-| Static analysis (Checkstyle, Spotless, PMD, SpotBugs, ErrorProne) | Formatting and style are consistent by convention |
+| Static analysis | Maven runs Error Prone's import rule. The [CodeQL workflow](../../.github/workflows/codeql.yml) defines the security analysis. |
 | Dependency updates | Dependabot checks Maven, npm and GitHub Actions; CodeQL analyzes configured source languages |
 | `maven-enforcer-plugin` | No dependency-convergence check |
 | OpenAPI generation | The REST contract is documented in prose, here |

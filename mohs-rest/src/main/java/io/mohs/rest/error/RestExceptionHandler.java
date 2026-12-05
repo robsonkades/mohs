@@ -18,6 +18,7 @@ package io.mohs.rest.error;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -36,6 +37,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import tools.jackson.databind.exc.ValueInstantiationException;
 import io.mohs.core.ExecutionBrowseChangedException;
 import io.mohs.core.job.JobKey;
+import io.mohs.rest.ExplicitRestRegistration;
 
 /**
  * Translates the REST domain exceptions into {@link ProblemDetail} (RFC 7807,
@@ -61,6 +63,7 @@ import io.mohs.core.job.JobKey;
  * LOWEST_PRECEDENCE falls to bean registration order. The same care MohsUiAutoConfiguration already
  * takes with static resources, applied to the exception axis.
  */
+@Conditional(ExplicitRestRegistration.class)
 @RestControllerAdvice(basePackages = "io.mohs.rest")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RestExceptionHandler extends ResponseEntityExceptionHandler {

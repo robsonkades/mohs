@@ -1,6 +1,6 @@
 # System context
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## The shape of a Mohs deployment
 
@@ -96,9 +96,7 @@ release the library; they do not deploy a running scheduler service. Mohs is pac
 
 What the code *does* assume about the runtime environment:
 
-- **Rolling updates are expected.** `MohsEngineLifecycle` is a `SmartLifecycle` that starts last and
-  stops first; `Engine#stop(grace)` drains in-flight work; `RollingUpdateScenario` in
-  `mohs-benchmark` exercises a deploy where part of the cluster lacks a handler.
+- Workers can overlap during a rollout when their executable catalogs are compatible. A release that changes the executable keys or input contracts must stop the previous sessions before publishing the new catalog. See [executable catalog](../04-engineering/executable-catalog.md).
 - **Parallel replica start is expected, and no longer races over the schema.** Replicas apply
   nothing: the schema is in place before any of them starts. The ordering that used to need a
   migration lock is now a step of your deploy — see

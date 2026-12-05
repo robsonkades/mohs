@@ -1,13 +1,99 @@
 # Programmatic jobs
 
-Status: Active · Last Reviewed: 2026-09-10 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
-Register executable code once per application context, then submit data through `Mohs`.
+Register executable code once per application context, then submit data through
+`JobRequestScheduler` or through an explicit job reference on `Mohs`.
 The same executable serves any number of customers, requests and recurring schedules.
 This API requires the existing Java 25 / Spring Boot 4 starter and an installed schema;
 follow [Getting started](../01-overview/getting-started.md) for the dependency, DataSource and dialect.
 
-## One-time application setup
+## Submit a request to an annotated handler
+
+Define the request as a record implementing `io.mohs.core.job.JobRequest`. Declare its handler on a
+Spring bean, using the job ID you want to retain in storage. In this example, `InvoiceMailer` is an
+application service.
+
+```java
+import io.mohs.core.job.JobRequest;
+
+public record SendInvoice(long invoiceId) implements JobRequest {
+}
+```
+
+```java
+import io.mohs.core.definition.OnDemandJob;
+import org.springframework.stereotype.Component;
+
+@Component
+class InvoiceJobs {
+    private final InvoiceMailer mailer;
+
+    InvoiceJobs(InvoiceMailer mailer) {
+        this.mailer = mailer;
+    }
+
+    @OnDemandJob("send-invoice")
+    void send(SendInvoice request) {
+        mailer.send(request.invoiceId());
+    }
+}
+```
+
+Inject `io.mohs.core.JobRequestScheduler` into the caller. It uses the same submission options,
+receipts, clock and transactions as `Mohs`.
+
+```java
+jobs.enqueue(new SendInvoice(4711));
+jobs.scheduleAfter(new SendInvoice(4712), Duration.ofMinutes(10));
+jobs.scheduleAt(new SendInvoice(4713), dueAt);
+jobs.scheduleRecurring("monthly-invoice-4714", new SendInvoice(4714), monthlySchedule);
+```
+
+Register exactly one executable for each concrete request class on every worker. Both annotated
+methods and `JobRegistration` beans participate. An unknown request is rejected at submission.
+Two executables declaring the same request class fail startup. Named recurrences can share their
+executable and request class. The database retains the executable key and input contract across
+restarts. Use explicit `JobRef` values for jobs that share an ordinary payload type.
+
+For an existing service method accepting `SendInvoice`, the following bean is an alternative
+to the annotated handler above. The submission calls are identical.
+
+```java
+@Bean
+JobRegistration<SendInvoice> sendInvoice(InvoiceDelivery delivery) {
+    return JobRegistration.forRequest("send-invoice", SendInvoice.class, delivery::send);
+}
+```
+
+If the service returns a `CompletionStage`, register it with `forAsyncRequest`. Java also accepts
+a value-returning method reference where a `void` handler is expected, so using `forRequest`
+for such a method would discard the stage.
+
+```java
+@Bean
+JobRegistration<SendInvoice> sendInvoice(InvoiceDelivery delivery) {
+    return JobRegistration.forAsyncRequest("send-invoice", SendInvoice.class, delivery::sendAsync);
+}
+```
+
+Return a stage covering all the work for the attempt. The worker keeps its execution slot until
+completion or interruption. Exceptional completion follows the job's retry policy. A timeout or
+cancel request can interrupt the wait while the external operation continues. Use an idempotent
+operation if retrying that external effect could create a duplicate.
+
+To submit requests together, add them in a single batch callback. If any request has no handler,
+the entire submission fails before the batch is stored.
+
+```java
+var batch = jobs.batch("monthly-invoices", members -> {
+    members.add(new SendInvoice(4711));
+    members.add(new SendInvoice(4712));
+});
+var progress = mohs.findBatch(batch.batchId());
+```
+
+## One-time setup for an explicit job reference
 
 The following are application types in `com.example.tax`, each in its own file.
 `TaxCalculator` represents your existing Spring service implementing tax calculation; its
@@ -156,8 +242,8 @@ import java.time.Duration;
 import io.mohs.core.schedule.IntervalSpec;
 
 // In an application method with the same mohs instance and CALCULATE_TAX reference:
-var fixedRate = new IntervalSpec(Duration.ofHours(1), false);
-var fixedDelay = new IntervalSpec(Duration.ofHours(1), true);
+var fixedRate = IntervalSpec.fixedRate(Duration.ofHours(1));
+var fixedDelay = IntervalSpec.fixedDelay(Duration.ofHours(1));
 mohs.scheduleRecurring("tax-company-a-hourly", CALCULATE_TAX,
         new TaxInput("company-a", 2026, true), fixedRate);
 mohs.scheduleRecurring("tax-company-b-after-finish", CALCULATE_TAX,
@@ -242,7 +328,8 @@ Annotations and `JobRegistration` declarations produce one immutable local catal
 
 Startup registration preserves retired definitions. `mohs.remove(key)` cancels their queued work and prevents future acceptance and firing; acquired handlers can finish. Retire active named recurrences before their executable. To restore a retained definition deliberately, call `mohs.reactivate(key)` with the installed/local catalog. This preserves pause, advances the revision and computes a new trigger; cancelled old occurrences stay cancelled.
 
-The first release has one direct typed API and one canonical installer per database. No staged scheduling chain, metadata-only definition facade, typeless registration, deprecated adapter or pre-release migration chain is shipped. Fresh databases use the [canonical installation](../06-data/migrations.md).
+Both submission styles use the same executable catalog and database schema.
+Fresh databases use the [canonical installation](../06-data/migrations.md).
 
 
 ## Business metadata

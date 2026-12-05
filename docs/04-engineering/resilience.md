@@ -35,5 +35,5 @@ database-side mitigation is `idle_in_transaction_session_timeout`.
 | **Circuit breaker** over the database | There is one downstream, and the adaptive backoff plus per-step isolation already covers degradation. Opening a breaker would stop the heartbeat — which is exactly what must not stop, since a stopped heartbeat means peers reclaim work that is still running here |
 | **Dead-letter queue** | Exhausted retries become terminal `FAILED` rows in history, queryable and manually retryable. A separate DLQ table would be a second place to look |
 | **Priority aging** | `BACKGROUND` can starve under sustained higher-priority load. Documented as a known risk in `Priority`'s Javadoc rather than silently mitigated |
-| **Cross-node `onCompletion` delivery** | Explicitly out of contract; the outbox pattern is prescribed instead |
+| **Durable batch completion notification** | Global `BatchCompleted` listeners run best effort in the emitting process. Read `Mohs.findBatch` for durable progress. |
 | **Load shedding at the API** | The REST layer has no rate limiting of its own beyond the SSE subscriber cap |

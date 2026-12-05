@@ -1,6 +1,6 @@
 # Error handling
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## Exception taxonomy
 
@@ -14,7 +14,7 @@ solely to be translated into HTTP status codes.
 | Engine | The same, plus `NoSuchElementException` from `RunnerRegistry#resolve` | Unchecked |
 | Store | Spring's `DataAccessException` hierarchy (`DuplicateKeyException`, `QueryTimeoutException`, `PessimisticLockingFailureException`) | Unchecked |
 | Handler contract | `JobHandler#invoke(...) throws Exception` — a handler may throw **anything** | Checked allowed |
-| REST | Seven domain exceptions in `io.mohs.rest.error` | Unchecked |
+| REST | Domain exceptions in `io.mohs.rest.error` | Unchecked |
 
 The handler being allowed to throw checked exceptions is deliberate: `MohsJobs#adaptHandler` unwraps
 `InvocationTargetException` and rethrows the original, so `Attempt.error` records the real message
@@ -53,7 +53,6 @@ The governing principle, stated in `Engine#runMaintenance`:
 | One due trigger | Isolated. One job's failure does not take down the sweep of the others, nor the tick's claim |
 | One claimed execution's dispatch | Isolated. Without it, a single executor rejection mid-batch would abort the loop and leave the following, already-owned executions orphaned |
 | One listener | Isolated. A throwing listener never affects the job, nor the other listeners |
-| One `onCompletion` callback | Isolated. The batch is complete regardless, and the remaining callbacks still run |
 | One result in a group-commit flush | A batch failure falls back to individual completion; an individual failure leaves the execution for the reaper and never kills the flusher |
 | One SSE subscriber | A failing send removes that subscriber without taking the others down |
 

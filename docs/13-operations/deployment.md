@@ -1,6 +1,6 @@
 # Deployment
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## What the repository contains
 
@@ -59,7 +59,7 @@ relationship yourself. See [configuration](../07-configuration/configuration-ref
 ### Memory
 
 Budget for in-flight deserialized payloads, definitions, completion buffering, the cron cache
-and batch callbacks, in addition to the host application's memory. Large payloads and many
+and application listeners, in addition to the host application's memory. Large payloads and many
 dynamic definitions can dominate the library's footprint.
 
 ### CPU and nodes
@@ -120,18 +120,11 @@ automatically and no replica races another to apply anything.
 | Installing fresh | Apply `schema-<dialect>.sql` — the complete current schema, idempotent |
 | Pre-release databases | Install the fresh baseline. No migration chain or automatic conversion of prior development layouts is shipped. |
 
-Both ship inside `mohs-store-jdbc`'s jar. See
-[installing and upgrading the schema](../06-data/migrations.md) for how to extract and apply them,
-and for the part that is now yours: **nothing records which versions a database has already seen.**
+The JDBC jar contains the installers and targeted schema expansions. Check the prerequisites for the exact source layout in [schema installation](../06-data/migrations.md).
 
 **Ordering matters and nothing enforces it.** A replica that starts against a database missing a
 column fails on its first statement with the driver's error and does not start — it corrupts
 nothing, but it also does not wait. Apply the schema first, then roll the replicas.
-
-**Plan maintenance for table-rebuilding deltas**, including MySQL `V10` and PostgreSQL's `V5`, which converts the partitioned history
-tables to normal ones by copying rows under an `ACCESS EXCLUSIVE` lock. Peak space is 2× the larger
-table plus indexes, and the tables are sealed — not even readable — for the duration. Run it in a
-`READ COMMITTED` session during a window. **Take a backup first: there is no undo.**
 
 ## Multi-environment configuration
 
@@ -171,11 +164,11 @@ mohs:
 - [ ] Java 25 runtime
 - [ ] A production dialect (**not** H2) with `mohs.jdbc.dialect` set — it is the one mandatory property
 - [ ] A JDBC driver on the classpath
-- [ ] A connection pool sized for `dispatch-concurrency` plus the tick plus the host's own usage
+- [ ] A connection pool sized for measured concurrent database use by the scheduler, handlers and host
 - [ ] `terminationGracePeriodSeconds` > drain grace + web graceful shutdown
 - [ ] `spring.lifecycle.timeout-per-shutdown-phase` > drain grace
 - [ ] Probes that do not depend on the database for liveness
-- [ ] A migration plan, especially if PostgreSQL `V5` has not yet been applied
+- [ ] Verify the installed schema against the target release and back up the database before applying any documented expansion
 - [ ] **A retention plan** — configure opt-in history retention or manage cleanup externally
 - [ ] A `SecurityFilterChain` if `mohs.api.enabled=true`
 - [ ] Metrics scraped; alert on `mohs.lease.reclaimed` and `mohs.tick.failed`

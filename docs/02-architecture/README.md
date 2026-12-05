@@ -1,6 +1,6 @@
 # 2. Architecture
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 | Document | What it answers |
 | --- | --- |
@@ -16,7 +16,7 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
 
 - Typed inputs and immutable executable contracts are published atomically before sessions join.
 - The database arbitrates complete operations, with irreversible session revocation and acquisition-token fencing.
-- Eight tables include one active-work table and independent history and receipts.
+- Nine tables include active work, retained execution history, idempotency receipts and an activity-history coverage watermark.
 - A bounded coordinator rotates candidate and maintenance pages; job locks enforce positive cluster concurrency caps.
 - Recovery is finite and duplicate external effects remain possible. There is no unconditional eventual-delivery or exactly-once effect guarantee.
 

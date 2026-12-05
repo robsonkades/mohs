@@ -1,6 +1,6 @@
 # Configuration reference
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`io.mohs.autoconfigure.MohsProperties`)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`io.mohs.autoconfigure.MohsProperties`)
 
 Every `mohs.*` property, bound as **immutable records with constructor binding** — a property is a
 snapshot of the boot, not mutable state. `spring-boot-configuration-processor` is declared, so IDE
@@ -154,7 +154,7 @@ These are checked at boot and **fail the boot** when violated:
 | `misfire-threshold > 0` | `EngineSettings` | That a non-positive threshold turns every normally-late fire into a misfire |
 | `idempotency-retention >= 0` | `EngineSettings` | That zero is the opt-out and negative is meaningless — the message says so rather than pruning by a cutoff in the future |
 | `history-retention >= 0` | `EngineSettings` | Same shape as its sibling above: zero is the opt-out, negative is meaningless |
-| every declared `retryPolicy` has a bean | `MohsEngineLifecycle` | That a missing bean would fail executions on the built-in backoff, indistinguishable from the custom policy having chosen it (ORPHANED definitions are exempt — their annotation is gone from the code, so the bean legitimately is too) |
+| every declared `retryPolicy` has a bean | `MohsEngineLifecycle` | The job key and the missing retry policy bean name |
 | A rate limit's `window >= max` nanoseconds | `RateLimit.requireRefillable` | That one token is issued every `window/max` |
 | A runner field matches its mode | `MohsRunners` | The property and the mode |
 | A runner or limit name declared twice | `MohsRunners` / `MohsRateLimits` | Both sources |
@@ -168,7 +168,6 @@ Not failures, but each one names a real consequence:
 | `dialect=h2` | H2 is a test/dev backend, not supported in production |
 | `api.enabled=true` | The API is served with **no authentication** and can cancel, retry, pause, drain and change rate limits. Restrict the network or put a gateway/mTLS in front |
 | `mohs-ui` present but `api.enabled=false` | The dashboard will load and stay empty |
-| `mohs-ui` present and `api.base-path` non-default | The dashboard will 404 on every call — it pins `/api/mohs/v1` |
 | `poll-interval > node-lease-ttl / 3` | The effective cadence is capped by liveness |
 | The `io` runner overridden below `dispatch-concurrency` | The excess will be rejected by the executor and sit `RUNNING` until the reaper reclaims it |
 | A job's `timeout >= watchdog-timeout` | The watchdog would release ownership before the job's own deadline |
@@ -214,9 +213,7 @@ Lowering it speeds recovery and raises the tick's minimum frequency. Raising it 
 
 ### `api.base-path` and the dashboard
 
-The bundled dashboard pins `/api/mohs/v1` in compiled JavaScript. Changing `base-path` while
-shipping `mohs-ui` breaks every dashboard call. Serve the API at the default prefix, or proxy
-`/api/mohs/v1` to it.
+The starter supplies the servlet context path and `mohs.api.base-path` to the dashboard when serving its HTML. With context `/app` and base path `/ops/jobs`, the browser requests `/app/ops/jobs/overview`. The host's routing and security configuration must cover that path.
 
 ## Environment variables
 

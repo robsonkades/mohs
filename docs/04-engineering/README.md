@@ -1,6 +1,6 @@
 # 4. Engineering
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Practices, models and guidelines derived from the actual code. Where a document separates **current
 practice** from **recommended practice**, it says so explicitly — recommendations are never
@@ -14,6 +14,7 @@ presented as existing behaviour.
 | [error-handling.md](error-handling.md) | The exception taxonomy, the five error classes, failure isolation by granularity, severity mapping, the REST error model |
 | [transactions.md](transactions.md) | The three transactional postures, the four atomic units, isolation requirements, group commit, accepted anomalies |
 | [resilience.md](resilience.md) | Every resilience mechanism with the failure it protects against, plus the chaos scenarios and their recorded results |
+| [executable-catalog.md](executable-catalog.md) | Catalog publication, worker compatibility, retirement and reactivation |
 | [extensibility.md](extensibility.md) | The three supported extension points, what may not be extended and why, and how to add a dialect |
 
 ## The engineering posture, in five rules

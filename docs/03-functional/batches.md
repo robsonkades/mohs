@@ -2,6 +2,9 @@
 
 A batch is a flat set of independent executions with durable progress counters. Members have no ordering, dependencies or compensation.
 
+With `JobRequestScheduler.batch`, add each registered `JobRequest` with `members.add(request)`.
+For jobs selected by explicit reference, `Mohs.batch` accepts the reference and input as shown below.
+
 ```java
 Batch batch = mohs.batch("nightly-invoices", members -> {
     for (Customer customer : customers) {

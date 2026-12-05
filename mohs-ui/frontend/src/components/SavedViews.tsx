@@ -1,20 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { BookmarkIcon, CheckIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { API_BASE } from "../lib/api";
-import { preferenceKey, readPreference, writePreference } from "../lib/uiPreferences";
 import { decodeSavedViews, MAX_SAVED_VIEWS, MAX_VIEW_NAME, newSavedViewId, QUICK_VIEWS, sameViewFilters, viewFilters, type SavedView, type ViewFilters, type ViewScope } from "../lib/savedViews";
+
+// Keep views available when a toolbar remounts within this dashboard document.
+const documentViews = new Map<ViewScope, SavedView[]>();
 
 export function SavedViews<S extends ViewScope>({ scope, filters, onApply }: {
   scope: S;
   filters: ViewFilters[S];
   onApply: (filters: ViewFilters[S]) => void;
 }) {
-  const storageKey = preferenceKey(API_BASE, `saved-views:${scope}`);
-  const [views, setViews] = useState(() => decodeSavedViews(scope, readPreference(storageKey)));
+  const [views, setViews] = useState(() => decodeSavedViews(scope, documentViews.get(scope)));
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -34,17 +34,10 @@ export function SavedViews<S extends ViewScope>({ scope, filters, onApply }: {
     pendingFocus.current = null;
   }, [views]);
 
-  useEffect(() => {
-    function refresh(event: StorageEvent) {
-      if (event.key === storageKey || event.key === null) setViews(decodeSavedViews(scope, readPreference(storageKey)));
-    }
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
-  }, [scope, storageKey]);
-
   function persist(next: SavedView<S>[], message: string) {
+    documentViews.set(scope, next);
     setViews(next);
-    setNotice(writePreference(storageKey, next) ? message : `${message} Disponível apenas nesta sessão.`);
+    setNotice(message);
     setError(null);
   }
 
@@ -80,7 +73,7 @@ export function SavedViews<S extends ViewScope>({ scope, filters, onApply }: {
       <PopoverContent align="end" className="max-h-[min(36rem,80svh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-0">
         <div className="border-b px-4 py-3">
           <h2 className="text-sm font-semibold">Visualizações</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Filtros rápidos e suas combinações salvas.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Suas combinações ficam disponíveis até você sair do painel ou recarregar a página.</p>
         </div>
         <div className="space-y-1 p-2">
           <p className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Acesso rápido</p>
@@ -93,7 +86,7 @@ export function SavedViews<S extends ViewScope>({ scope, filters, onApply }: {
           ))}
         </div>
         {views.length > 0 && <div className="border-t p-2">
-          <p className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Salvas neste navegador · {views.length}/{MAX_SAVED_VIEWS}</p>
+          <p className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Salvas nesta página · {views.length}/{MAX_SAVED_VIEWS}</p>
           {views.map((view) => <div key={view.id} className="flex min-w-0 items-center gap-1">
             <button type="button" onClick={() => apply(view.filters)} title={view.name}
               ref={(element) => { if (element) viewButtons.current.set(view.id, element); else viewButtons.current.delete(view.id); }}

@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -45,6 +46,7 @@ import io.mohs.core.job.JobRef;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.job.JobKey;
+import io.mohs.rest.ExplicitRestRegistration;
 import io.mohs.rest.AcceptedExecutionResponse;
 import io.mohs.rest.ActorResolver;
 import io.mohs.rest.ApiPaths;
@@ -63,6 +65,7 @@ import io.mohs.rest.execution.ExecutionSummaryResponse;
  * definition here, only reads and invocation over an existing one. {@code PATCH .../schedule} is an
  * emergency runtime adjustment to the schedule, not a definition.
  */
+@Conditional(ExplicitRestRegistration.class)
 @RestController
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/jobs")
 public class JobsController {

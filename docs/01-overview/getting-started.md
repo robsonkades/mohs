@@ -1,10 +1,6 @@
 # Getting started
 
-For jobs created from application code, follow the setup below and then
-[Programmatic jobs](../05-api/programmatic-jobs.md): one executable bean, typed submissions and
-independent recurring schedules. The annotation examples below remain supported.
-
-Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 This guide runs the demo first, then shows the minimum integration in a Spring Boot application.
 Mohs requires Java 25, a `DataSource` and a schema installed before the application starts.
@@ -88,11 +84,24 @@ This unreleased baseline uses a fresh schema; it does not upgrade earlier develo
 
 ## Declare and invoke a job
 
+Define the data that each submission will persist.
+
 ```java
 package com.example.jobs;
 
-import org.springframework.stereotype.Component;
+import io.mohs.core.job.JobRequest;
+
+public record ReportRequest(String period) implements JobRequest {
+}
+```
+
+Register one handler for that request type.
+
+```java
+package com.example.jobs;
+
 import io.mohs.core.definition.OnDemandJob;
+import org.springframework.stereotype.Component;
 
 @Component
 final class Reports {
@@ -104,16 +113,30 @@ final class Reports {
 }
 ```
 
-Schedule it through the public facade:
+Inject `JobRequestScheduler jobs` into the calling service. Use a stable idempotency key when the caller may repeat the same submission.
 
 ```java
-import io.mohs.core.Mohs;
+package com.example.jobs;
 
-var receipt = mohs.schedule("generate-report", new ReportRequest("monthly"))
-        .as("billing-service")
-        .idempotencyKey("monthly-2026-09")
-        .now();
+import io.mohs.core.JobRequestScheduler;
+import io.mohs.core.SubmissionOptions;
+import io.mohs.core.event.Enqueued;
+import org.springframework.stereotype.Service;
+
+@Service
+record ReportSubmissions(JobRequestScheduler jobs) {
+    Enqueued submit(String period) {
+        var options = SubmissionOptions.defaults()
+                .withActor("billing-service")
+                .withIdempotencyKey("report-" + period);
+        return jobs.enqueue(new ReportRequest(period), options);
+    }
+}
 ```
+
+For example, `submit("2026-09")` uses the same key each time that period is submitted.
+
+For delayed jobs, named recurrences and registration with a method reference, see [programmatic jobs](../05-api/programmatic-jobs.md).
 
 Handlers should tolerate duplicate effects after uncertain completion; finite retries do not guarantee eventual success.
 The idempotency key prevents duplicate creation for the same job and key; it does not replace

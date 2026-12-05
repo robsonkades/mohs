@@ -20,10 +20,12 @@ import java.util.Objects;
 import java.util.Map;
 
 import io.mohs.core.NodeCapacity;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import io.mohs.core.Mohs;
+import io.mohs.rest.ExplicitRestRegistration;
 import io.mohs.rest.ApiPaths;
 
 /**
@@ -38,6 +40,7 @@ import io.mohs.rest.ApiPaths;
  * the cluster. Behind a load balancer, two consecutive calls may legitimately answer with different
  * numbers — a thread pool is not shared state.
  */
+@Conditional(ExplicitRestRegistration.class)
 @RestController
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/runners")
 public class RunnersController {

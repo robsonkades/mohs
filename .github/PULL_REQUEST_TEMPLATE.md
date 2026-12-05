@@ -13,4 +13,4 @@
 - [ ] Tests added/updated for the behavior changed, and they fail without the change
 - [ ] `./mvnw verify` passes with Docker running, so the Testcontainers suites really ran
 - [ ] No test was weakened, disabled or deleted to make the build pass
-- [ ] Public API, database schema, configuration or metric names: unchanged — or listed in `CHANGELOG.md`
+- [ ] Document any changes to the public API, database schema, configuration or metric names in the corresponding guides.

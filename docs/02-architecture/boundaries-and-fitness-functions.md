@@ -1,6 +1,6 @@
 # Boundaries and fitness functions
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Mohs' architectural rules are not prose. They are **executable**, in three independent mechanisms.
 This document is the complete inventory, including the gaps each mechanism admits.
@@ -63,7 +63,7 @@ warning at the moment it is violated:
 | Missing dialect | `mohs.jdbc.dialect` not set | Boot fails with a message listing the four valid values |
 | H2 in use | `mohs.jdbc.dialect=h2` | WARN at boot: H2 is a test/dev backend, not supported in production |
 | REST enabled | `mohs.api.enabled=true` | WARN naming the base path and exactly what the unauthenticated API can do |
-| Dashboard with no API | `mohs-ui` on the classpath but `mohs.api.enabled=false`, or a non-default `base-path` | WARN — otherwise the page loads, every fetch 404s, and there is no log at all |
+| Dashboard with no API | `mohs-ui` on the classpath and `mohs.api.enabled=false` | WARN at boot. The dashboard can load, but it has no operational data to read. |
 | `watchdog-timeout <= node-lease-ttl` | Engine assembly | `IllegalArgumentException` — the bound sits *on top of* node liveness, it is not a shorter lease |
 | A job's `timeout >= watchdog-timeout` | Boot, per definition | WARN: the watchdog would release ownership before the job's own deadline |
 | `retryPolicy` names a bean that does not exist | Boot, per definition | `IllegalStateException` naming the job and the bean — silently falling back to `retries` would hide the intent |

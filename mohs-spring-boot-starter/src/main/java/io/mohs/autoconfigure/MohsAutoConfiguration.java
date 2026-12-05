@@ -43,6 +43,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.util.function.SingletonSupplier;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.mohs.core.JobRequestScheduler;
 import io.mohs.core.Mohs;
 import io.mohs.core.event.ExecutionInterceptor;
 import io.mohs.core.event.ExecutionListener;
@@ -764,6 +765,14 @@ public class MohsAutoConfiguration {
                 mohsClock, mohsEngine, mohsBatchStore, mohsRunnerRegistry,
                 mohsEngine::signalWorkScheduled, listeners, mohsEventExecutor
         );
+    }
+
+    /**
+     * Submits requests against the same local handlers and transactional facade used by workers.
+     */
+    @Bean
+    JobRequestScheduler mohsJobRequestScheduler(Mohs mohs, HandlerRegistry mohsHandlerRegistry) {
+        return new RegisteredJobRequestScheduler(mohs, mohsHandlerRegistry);
     }
 
     /**

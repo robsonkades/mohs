@@ -59,7 +59,7 @@ export function sameViewFilters<S extends ViewScope>(scope: S, a: unknown, b: un
   return first !== null && second !== null && JSON.stringify(first) === JSON.stringify(second);
 }
 
-/** Browser storage is untrusted and may belong to an older UI version. */
+/** Recover only valid views belonging to the requested list. */
 export function decodeSavedViews<S extends ViewScope>(scope: S, value: unknown): SavedView<S>[] {
   if (!Array.isArray(value)) return [];
   const views: SavedView<S>[] = [];

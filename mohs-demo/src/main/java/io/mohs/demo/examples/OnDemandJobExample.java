@@ -18,10 +18,11 @@ package io.mohs.demo.examples;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import io.mohs.core.Mohs;
+import io.mohs.core.JobRequestScheduler;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.job.JobRef;
+import io.mohs.core.job.JobRequest;
 
 /**
  * <b>Scenario 3 — a job with no schedule, invoked by the application.</b> This is the background
@@ -31,16 +32,9 @@ import io.mohs.core.job.JobRef;
  * {@code misfire}, and pausing does not affect manual invocation, so no {@code startPaused}. What
  * it does have is the payload, supplied at invocation time.
  *
- * <h2>Reference the job typed, not by string</h2>
- *
- * <p>{@link #WELCOME_EMAIL} is a {@link JobRef}: it binds the job's id to its payload type at
- * compile time, so passing the wrong payload does not compile. The string overload
- * ({@code mohs.schedule("example-welcome-email", payload)}) exists for callers that only have a
- * name — REST, the dashboard, a dynamic dispatch — and checks the type at runtime, producing a
- * clear error rather than a {@code ClassCastException} inside the handler.
- *
- * <p>Publish the {@code JobRef} as a constant next to the job it names. It is the job's public
- * signature: one place to read what this job is called and what it accepts.
+ * <p>Callers submit a {@link WelcomeEmail}. The starter finds its handler by the declared parameter
+ * type and persists the handler's stable job ID. {@link #WELCOME_EMAIL} is also available to
+ * callers using the explicit job reference, including batch submissions.
  *
  * <h2>The payload crosses a process boundary</h2>
  *
@@ -49,10 +43,8 @@ import io.mohs.core.job.JobRef;
  * or anything holding a connection. Treat it as a wire contract, because that is what it is: a
  * payload written before a deploy is read after it.
  *
- * <p>The enqueue is durable before {@link #sendWelcome} returns — the {@link Enqueued} receipt
- * carries an {@code ExecutionId} that already exists in the database. Scheduling inside your own
- * transaction makes the two commit together (the Transactional Outbox pattern), which is why a
- * reaction that must not be lost is an enqueued job and never a listener.
+ * <p>The {@link Enqueued} receipt identifies the accepted execution. Inside a host transaction,
+ * the job becomes durable when the application commits that transaction.
  */
 @Component
 public class OnDemandJobExample {
@@ -65,15 +57,15 @@ public class OnDemandJobExample {
 
     private static final Logger log = LoggerFactory.getLogger(OnDemandJobExample.class);
 
-    private final Mohs mohs;
+    private final JobRequestScheduler jobs;
 
     /**
      * Creates a {@code OnDemandJobExample} with the supplied values.
      *
-     * @param mohs the scheduling and operations facade
+     * @param jobs the scheduler for typed requests
      */
-    public OnDemandJobExample(Mohs mohs) {
-        this.mohs = mohs;
+    public OnDemandJobExample(JobRequestScheduler jobs) {
+        this.jobs = jobs;
     }
 
     /**
@@ -82,20 +74,18 @@ public class OnDemandJobExample {
      * @param address the destination email address
      * @param locale  the locale used to render the message
      */
-    public record WelcomeEmail(String address, String locale) {
+    public record WelcomeEmail(String address, String locale) implements JobRequest {
     }
 
     /**
-     * What a caller — a controller, a service, another job — actually writes. {@code now()} means
-     * "as soon as a claim can take it", not "on this thread": the call returns as soon as the row
-     * is durable.
+     * Submits the welcome message for a worker to send after commit.
      *
      * @param address the destination email address
      * @param locale  the locale used to render the message
      * @return the enqueue receipt, subject to commit of any enclosing transaction
      */
     public Enqueued sendWelcome(String address, String locale) {
-        return mohs.enqueue(WELCOME_EMAIL, new WelcomeEmail(address, locale));
+        return jobs.enqueue(new WelcomeEmail(address, locale));
     }
 
     /**

@@ -1,6 +1,6 @@
 # REST endpoints
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`io.mohs.rest`)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`io.mohs.rest`)
 
 All paths are relative to `mohs.api.base-path` (default `/api/mohs/v1`), which is itself relative to
 the host's `server.servlet.context-path`.
@@ -109,7 +109,7 @@ Returns `JobResponse[]`. Bounded cardinality, no pagination.
 [{
   "jobKey": "nightly-invoices",
   "name": "nightly-invoices",
-  "handlerType": "com.acme.Invoices",
+  "executableKey": "nightly-invoices",
   "schedule": { "type": "CRON", "expression": "0 0 3 * * *", "zone": "America/Sao_Paulo" },
   "runner": "io", "window": null, "rateLimit": null,
   "misfire": "IGNORE", "retries": 3, "timeout": "PT10M", "retryPolicy": null,
@@ -128,7 +128,7 @@ client languages:
 
 | `type` | Fields |
 | --- | --- |
-| `CRON` | `expression`, `zone` |
+| `CRON` | `expression` (up to 255 characters), `zone` |
 | `INTERVAL` | `interval` (ISO-8601), `afterFinish` (boolean) |
 | `ON_DEMAND` | — |
 
@@ -137,7 +137,7 @@ client languages:
 | Status | Condition |
 | --- | --- |
 | 200 | |
-| 404 | Unknown job — the body carries a `nearbyJobKeys` array of registered keys within Levenshtein distance 2 |
+| 404 | Unknown job. `nearbyJobKeys` is included when the server finds suggestions |
 
 ### `POST /jobs/{jobKey}/schedule`
 
@@ -145,7 +145,7 @@ Invoke a job.
 
 | Parameter | In | Required |
 | --- | --- | --- |
-| `Idempotency-Key` | header | No — a blank header is treated as absent (tolerant reader); longer than 255 characters is a 422 |
+| `Idempotency-Key` | header | Optional. When supplied, use 1–255 ASCII characters from `A–Z`, `a–z`, `0–9` and `._:/-`. A blank or invalid key returns 422 |
 | `X-Mohs-Actor` | header | No — falls back to `anonymous` |
 
 ```json
@@ -178,7 +178,7 @@ it would silently become `at(now − X)`, an execution immediately due with no w
 | 202 | Accepted, or **deduplicated** — a repeat with the same `Idempotency-Key` returns the original receipt |
 | 400 | Invalid `X-Mohs-Actor` (too long, control/bidi characters, or `scheduler`) |
 | 404 | Unknown job |
-| 422 | `at` and `delay` together; negative `delay`; payload incompatible with the handler's parameter type, **an unknown property included** (a misspelt field is refused, never a silent `null`); a payload sent to a job that accepts none; an `Idempotency-Key` longer than 255 characters |
+| 422 | `at` and `delay` together; negative `delay`; payload incompatible with the handler's parameter type, **an unknown property included** (a misspelt field is refused, never a silent `null`); a payload sent to a job that accepts none; an invalid `Idempotency-Key` |
 
 ### `POST /jobs/{jobKey}/pause` · `POST /jobs/{jobKey}/resume`
 
@@ -214,7 +214,7 @@ concurrent `PATCH`es never swap authorship.
 | 200 | |
 | 400 | Invalid actor |
 | 404 | Unknown or retired job |
-| 422 | Unrealisable schedule — a non-positive interval, a blank cron, or a syntactically valid cron that never fires |
+| 422 | Invalid schedule, including a non-positive interval, a blank cron expression, an expression longer than 255 characters, or a cron that never fires |
 
 ### `GET /jobs/{jobKey}/executions`
 
@@ -358,7 +358,7 @@ The actor is resolved **before** the mutation and logged at INFO with the reques
 | 202 | |
 | 400 | Invalid `X-Mohs-Actor` |
 | 404 | Unknown id |
-| 409 | Not `FAILED`; belongs to a retired job; **or is a batch member** |
+| 409 | The execution is outside `FAILED`, belongs to a retired job or a batch, or originated from a scheduled occurrence |
 | 422 | Blank id |
 
 ---

@@ -99,8 +99,6 @@ class MohsCompressedAssetTest {
         runner.run(context -> {
             var mvc = MockMvcBuilders.webAppContextSetup(context).build();
             byte[] encoded = new ClassPathResource("mohs-ui-webapp/assets/compressible-test.js.gz").getContentAsByteArray();
-            var response = mvc.perform(get(mount + ASSET).contextPath(mount).header("Accept-Encoding", "gzip"))
-                    .andExpect(status().isOk()).andReturn().getResponse();
             mvc.perform(head(mount + ASSET).contextPath(mount).header("Accept-Encoding", "gzip"))
                     .andExpect(status().isOk()).andExpect(header().string("Content-Encoding", "gzip"))
                     .andExpect(header().longValue(
@@ -114,8 +112,12 @@ class MohsCompressedAssetTest {
                     .andExpect(status().isPartialContent()).andExpect(header().string("Content-Encoding", "gzip"))
                     .andExpect(content().bytes(Arrays.copyOf(encoded, 10)));
             for (String encoding : new String[]{"gzip", "identity"}) {
+                var response = mvc.perform(get(mount + ASSET).contextPath(mount).header("Accept-Encoding", encoding))
+                        .andExpect(status().isOk()).andReturn().getResponse();
+                String lastModified = response.getHeader("Last-Modified");
+                assertThat(lastModified).isNotBlank();
                 mvc.perform(get(mount + ASSET).contextPath(mount).header("Accept-Encoding", encoding)
-                                .header("If-Modified-Since", response.getHeader("Last-Modified")))
+                                .header("If-Modified-Since", lastModified))
                         .andExpect(status().isNotModified())
                         .andExpect(header().string("Vary", containsString("Accept-Encoding")));
             }

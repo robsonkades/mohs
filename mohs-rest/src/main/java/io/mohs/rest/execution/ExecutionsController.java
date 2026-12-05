@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +41,7 @@ import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
+import io.mohs.rest.ExplicitRestRegistration;
 import io.mohs.rest.AcceptedExecutionResponse;
 import io.mohs.rest.ActorResolver;
 import io.mohs.rest.ApiPaths;
@@ -59,6 +61,7 @@ import io.mohs.rest.error.PayloadValidationException;
  * actor — the execution keeps its original invoker — so the attribution lives in the log line, the
  * audit trail an operator has for "who cancelled this at 3 a.m.".
  */
+@Conditional(ExplicitRestRegistration.class)
 @RestController
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/executions")
 public class ExecutionsController {

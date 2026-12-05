@@ -1,6 +1,6 @@
 # Module architecture
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`pom.xml` of each module)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`pom.xml` of each module)
 
 Eleven Maven modules under `io.github.robsonkades:mohs-parent:0.0.1-SNAPSHOT`. The naming rule is mechanical: the
 module name is the package with `.` replaced by `-`, with four deliberate exceptions listed at the
@@ -139,7 +139,7 @@ flowchart TB
 | --- | --- |
 | **Purpose** | A development application. **Never published.** |
 | **Contents** | `MohsApplication` bootstraps Spring Boot. `Demo` supplies three sample jobs and a rate limit. The `io.mohs.demo.examples` package adds typed jobs, schedules, retries and runners used in the operational dashboard. |
-| **Special role** | The only module that sees every other module on one classpath. It carries no tests: it is an example application, not a verification point. |
+| **Special role** | Exercises the starter, demo jobs and dashboard together. `MohsApplicationTest` starts the demo context and executes submitted jobs. |
 | **Notes** | Deliberately has **no `src/main/resources/application.yaml`**: an `application.yaml` at a library jar's classpath root competes with the host's own. Local defaults are set via `SpringApplication#setDefaultProperties`, which loses to any external source. Its `@ComponentScan` excludes `io.mohs.rest` so the ordinary scan does not collide with the explicit controller beans. |
 
 ### `mohs-benchmark`
@@ -147,7 +147,7 @@ flowchart TB
 | | |
 | --- | --- |
 | **Purpose** | Load and chaos harnesses. **Never published.** |
-| **Contents** | `ScenarioCluster` (N engines in one JVM against a real PostgreSQL container) plus ten scenarios covering batches, bursts, cold starts, node churn, overview latency, rate limits, recurring triggers, rolling updates, schedule density and shutdown latency. |
+| **Contents** | `ScenarioCluster` (N engines in one JVM against a real PostgreSQL container) and scenarios covering batches, bursts, cold starts, node churn, overview latency, rate limits, recurring triggers, rolling updates, schedule density and shutdown latency. |
 | **Scripts** | `scripts/write-amplification.ps1`, `scripts/chaos-recovery.ps1`, `scripts/cluster-scale.ps1` |
 | **Execution** | Scenarios are **not** picked up by Surefire's default pattern in the reactor build; run them by name: `./mvnw -pl mohs-benchmark test -Dtest=NodeChurnScenario`. |
 | **Notes** | No JMH. `ScenarioCluster` deliberately mirrors `MohsAutoConfiguration`'s wiring — a verdict about lost work drawn from a wiring nobody runs in production would not be admissible as release evidence. |

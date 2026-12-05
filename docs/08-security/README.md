@@ -1,6 +1,6 @@
 # 8. Security
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 | Document | What it covers |
 | --- | --- |
@@ -20,7 +20,7 @@ The API is **off by default**, and enabling it logs a WARN naming exactly what i
 
 ## Quick checklist before enabling the API
 
-- [ ] `SecurityFilterChain` covering `/api/mohs/**` and `/mohs-ui/**`
+- [ ] `SecurityFilterChain` covering the configured API prefix, `/mohs-ui` and `/mohs-ui/**`
 - [ ] Read (`GET`) and write (`POST`/`PATCH`) separated by role
 - [ ] A custom `ActorResolver` backed by real authentication, so the audit trail carries identity
 - [ ] TLS terminated in front

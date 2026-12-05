@@ -43,4 +43,24 @@ public record IntervalSpec(Duration interval, boolean afterFinish) implements Sc
             throw new IllegalArgumentException("interval must be positive");
         }
     }
+
+    /**
+     * Measures each interval from the previous scheduled firing time.
+     *
+     * @param interval the positive time between scheduled firings
+     * @return a fixed-rate schedule
+     */
+    public static IntervalSpec fixedRate(Duration interval) {
+        return new IntervalSpec(interval, false);
+    }
+
+    /**
+     * Measures the interval from completion of the previous scheduled execution.
+     *
+     * @param delay the positive wait after completion
+     * @return a fixed-delay schedule
+     */
+    public static IntervalSpec fixedDelay(Duration delay) {
+        return new IntervalSpec(delay, true);
+    }
 }

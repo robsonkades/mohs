@@ -556,7 +556,7 @@ mantida. Package Maven passou com testes Java pulados. Os 69 arquivos atuais do
 frontend conferem com o JAR; 117 assets excedentes no pacote seguem pendentes
 em G-PACOTE. Custom mounts/segurança, histórias maiores/mistas, comparação futura
 e demais critérios integrais não foram fechados. Os alertas de servidor e a
-lacuna ETW continuam separados; consultar CONTINUAR.md para a retomada completa.
+lacuna ETW continuam separados.
 
 ## Registro de execução — contraste CPU/rede do navegador, 22/11/2026
 

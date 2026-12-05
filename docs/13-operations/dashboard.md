@@ -1,6 +1,6 @@
 # Dashboard
 
-Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Open the dashboard at `/mohs-ui/` on the host application's HTTP server. It reads and
 mutates the operational REST API at `/api/mohs/v1`; `mohs.api.enabled=true` and the `mohs-ui`
@@ -60,7 +60,7 @@ Mutating actions show a confirmation dialog with their consequence:
 - Resuming may materialise occurrences that became due during the pause according to the job's
   misfire policy.
 - Cancelling running work is cooperative; the handler must observe cancellation.
-- Retrying rearms the same failed execution and bypasses its exhausted automatic retry budget.
+- Manual retry rearms a standalone `MANUAL` execution in `FAILED` state for an active job. Scheduled occurrences and batch members are ineligible.
 - Runtime schedule and rate-limit changes are cluster-wide but may be replaced at the next boot by
   the configured definition conflict policy. Read the notice returned by the action.
 
@@ -92,7 +92,7 @@ so it obtains the current token. See the
 | Symptom | Check |
 | --- | --- |
 | Dashboard returns 404 | Confirm the `mohs-ui` dependency is present and open `/mohs-ui/` |
-| Data requests return 404 | Confirm `mohs.api.enabled=true` and that the API base path matches the bundled client |
+| Data requests return 404 | Confirm `mohs.api.enabled=true` and that the proxy forwards the servlet context path and configured API base path |
 | Mutations return 403 | Check host authorization and CSRF configuration |
 | Live indicator is interrupted | Check the `/api/mohs/v1/overview/stream` response and proxy buffering/timeouts |
 | Values look stale | Use refresh, check the live indicator and confirm the browser tab is visible |

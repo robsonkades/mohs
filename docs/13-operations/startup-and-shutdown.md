@@ -1,6 +1,6 @@
 # Startup and shutdown
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## Startup
 
@@ -95,7 +95,7 @@ sequenceDiagram
 
 | Step | Why it is exactly there |
 | --- | --- |
-| SSE streams close **first** | Emitters have timeout `0L` and the container waits while any async request is active. **One open dashboard held the entire shutdown phase until `spring.lifecycle.timeout-per-shutdown-phase` (30 s) expired**, at which point the container aborted graceful shutdown and dropped connections by force |
+| SSE streams close **first** | An open stream can live for five minutes, longer than the default 30-second shutdown phase. Closing streams releases their async requests before the container starts waiting for them. |
 | The engine stops **before** beans are destroyed | So the batcher's `close()` drains what the last handlers submitted |
 | `awaitInFlight` runs **twice** | The first wait observes `inFlight` with the loop still running, and a tick that has already claimed a batch registers its futures **after** the `runAsync` — finding the set empty there proves the work has not been registered yet, not that it finished. With the loop joined, empty means empty |
 | The batcher drains **before** the final heartbeat | **Mandatory: durability before announcing death.** The final heartbeat zeroes `expires_at`, and from then on every peer considers this node dead — a result still in the queue would be reclaimed as an orphan |
@@ -162,9 +162,9 @@ Mohs ships no manifests, but the code makes specific assumptions:
 | Readiness probe | `state == RUNNING`, if you want a paused node out of the load balancer |
 | Startup probe | Preferable to a guessed `initialDelaySeconds`; boot includes registration and, in database time mode, the initial clock sample |
 | Replicas | Any number **up to 64**. Above that, extra nodes own no shard and never claim, with a WARN |
-| Rolling updates | Supported and measured. See `NodeChurnScenario` and `RollingUpdateScenario` |
+| Rolling updates | Workers with the same executable catalog may overlap. A changed catalog requires the previous sessions to close or expire. |
 
-### What a rolling update looks like
+### Rolling update with a compatible catalog
 
 1. After the schema has been upgraded separately, a new pod starts, registers definitions, and starts
    claiming.
@@ -172,7 +172,7 @@ Mohs ships no manifests, but the code makes specific assumptions:
    degrades to the pre-shard behaviour and heals itself.
 3. The old pod receives SIGTERM, drains, and writes a final `STOPPED` heartbeat.
 4. Anything the old pod could not finish within the grace is interrupted, fails with a
-   node-shutdown cause, and **retries** — on any node with headroom.
+   node-shutdown cause, and is eligible for another attempt if its retry budget allows.
 
 A changed executable/input catalog cannot join while an incompatible live session remains, including paused or draining sessions. Stop the old catalog's sessions before publishing the new catalog. Compatible local class renames can retain the same explicit input contract. This first-release design does not implement blind-node retry as a rolling-upgrade strategy.
 

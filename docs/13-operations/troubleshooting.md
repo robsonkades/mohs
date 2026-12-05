@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Symptom-first. For a known task, use the [runbook](runbook.md).
 
@@ -16,7 +16,7 @@ Symptom-first. For a known task, use the [runbook](runbook.md).
 | `@OnExecution on X#y declares N parameters …` / `… declares event=E, which is delivered as …` / `… filters BATCH_COMPLETED by job=…` | An `@OnExecution` method that could never be called | Take none or exactly one parameter, of the delivered event type; drop the `job` filter on `BATCH_COMPLETED` — a batch belongs to no single job |
 | `no RetryPolicy bean named 'X' — declare one, or drop the …` | A job names a `retryPolicy` bean that does not exist | Declare the bean, or drop the attribute. Silently falling back to `retries` would hide the intent |
 | `job annotation on X has a blank id` | A stereotype without `value`/`id` | `@OnDemandJob("my-job")` |
-| `@MohsJob id 'X' collides with a PROGRAMMATIC definition` | Both an annotation and a `Mohs.define` claim the same key | Pick one source per job |
+| Two jobs claim the same key, or two handlers declare the same concrete `JobRequest` | The local executable catalog would be ambiguous | Keep one executable per key and one handler per concrete request type. Use separate `JobRef` values for jobs sharing an ordinary payload type. |
 | `job 'X' definition diverged from the stored one (on-conflict=fail)` | `on-conflict=fail` and the code changed | Accept the code (`override`), the store (`preserve`), or align them |
 | `mohs.engine.node-lease-ttl must be at least 12s, got …` | The node's promise is shorter than one tick can renew | Raise it to 12 s or above, or drop the property and keep the 15 s default. Below the floor the promise expires while the node is alive and its peers reap its running work |
 | `mohs.engine.watchdog-timeout (...) must be greater than mohs.engine.node-lease-ttl (...)` | The bound is below node liveness | Raise it. The bound sits **on top of** liveness, it is not a shorter lease |
@@ -98,9 +98,9 @@ attempt.
 | Status | Meaning | Action |
 | --- | --- | --- |
 | 400 | Invalid actor header, or a protocol error | Fix the request. The `detail` names the rule |
-| 404 on a job | Unknown key — the body carries `nearbyJobKeys` | Check the spelling against the suggestion |
+| 404 on a job | Unknown key. The response includes `nearbyJobKeys` when suggestions exist | Check the spelling against the suggestion |
 | 404 on a rate limit | It was never declared. **A `PATCH` never creates one** | The `detail` names the property to set |
-| 409 on a retry | Not `FAILED`, a retired job, a duplicate, or **a batch member** | The `detail` says which. A batch member is refused permanently |
+| 409 on a retry | The job is retired or the execution is outside `FAILED`, scheduled, or a batch member | The `detail` says which. A batch member is refused permanently |
 | 422 | Domain validation | The `detail` is a controlled Mohs validation message; payload conversion failures remain generic |
 | 501 | A v1 contract operation with no implementation | Nothing to do |
 | **503** | A database operation timed out or encountered contention. A write may have committed. | For a rate-limit patch, [read back the current settings](runbook.md#contention-alerts-503-on-a-patch) before retrying. |
@@ -113,11 +113,10 @@ attempt.
 | `Could not initialize class *TestSupport` in tests | **Docker is not running** | Start Docker. An environment failure, not a regression |
 | Deadlocks on SQL Server | Every node issues the same purge `DELETE` each tick | It is isolated by `runMaintenance` and does not stop the claim. Watch `mohs.tick.failed{step="stale-node-purge"}` |
 | Boot refuses with `READ_COMMITTED_SNAPSHOT is OFF` on SQL Server | RCSI is a requirement of the dialect — without it reads block against the claim's locks | Enable RCSI during a planned database maintenance window, following your platform's connection-drain procedure, then restart the application |
-| `Msg 1946 ... exceeds the maximum length of 900 bytes` on SQL Server enqueue | The `mohs_idempotency` clustered-key limit | Apply `V8`, which makes the PK `NONCLUSTERED` |
+| `Msg 1946 ... exceeds the maximum length of 900 bytes` on SQL Server enqueue | The `mohs_idempotency` clustered-key limit | Compare the deployed primary key with `schema-sqlserver.sql`, which declares `pk_mohs_idempotency` as `NONCLUSTERED`. Plan any correction against the actual database layout |
 | Slow `GET /overview` | The backlog `COUNT(*)`, not history | Measured ~13.2 ms at a 500 k backlog. Reduce the backlog |
 | The idle probe is slow | A large **non-visible** backlog turns it into a sequential scan (5.5 ms at 200 k, 27.5 ms at 1 M) | Expected. Dead tuples make it much worse — check autovacuum |
 | Pool exhaustion | Handler, engine and host demand exceed available connections, or the database is slow | Inspect pool acquisition and query latency; reduce concurrency or resize the pool within the database connection budget |
-| `V5` migration failed | It refuses to run outside `READ COMMITTED`, or its 2 s `lock_timeout` expired | The message names the cause. Run it by hand in a `READ COMMITTED` session during a window |
 
 ## Time and clock problems
 
@@ -136,7 +135,7 @@ attempt.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Loads but stays empty | `mohs.api.enabled=false` — there is a boot WARN | Enable the API |
-| Every call 404s | A non-default `mohs.api.base-path` — the bundle pins the default | Serve at the default, or proxy |
+| API requests return 404 | The requested path may differ from the enabled MVC route | Compare the browser request with the servlet context path plus `mohs.api.base-path`. Check that the proxy forwards that route. |
 | Frozen on stale data with no error | `grep "overview stream tick died with an Error"` — the periodic task was **cancelled permanently** | Restart the application |
 | A shutdown takes 30 s with a dashboard open | The `MohsOverviewStreamLifecycle` phase failed, or a client is stuck in the last `send` (a declared residual case) | The second case is accepted by design |
 | More than 64 people cannot connect | The `MAX_SUBSCRIBERS` cap — an amplification guard, not capacity sizing | Expected |

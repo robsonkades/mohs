@@ -1,6 +1,6 @@
 # Contributing
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Start with [CONTRIBUTING.md](../../CONTRIBUTING.md) for contribution scope and bug reports.
 This guide explains the development conventions and documentation expectations.
@@ -44,7 +44,7 @@ The full treatment is in [coding standards](../04-engineering/coding-standards.m
 | Rule | Detail |
 | --- | --- |
 | Identifiers | English, using the domain vocabulary |
-| Prose in code | English for documentation, Java and frontend prose; preserve historical SQL comments when unrelated to the change |
+| Prose in code | English for engineering documentation and Java, Brazilian Portuguese for dashboard text and accessible names |
 | Comments | The **why** the code cannot show. Never narrate the what, and never narrate the change itself |
 | Records for value objects; validation in the compact constructor | An invalid object must not be constructible |
 | `@NullMarked` on every production package | Convention; nothing in the build verifies it |
@@ -67,8 +67,7 @@ The full treatment is in [coding standards](../04-engineering/coding-standards.m
 
 ## Architecture rules you cannot break silently
 
-The reactor's compile classpath and three source scans in `mohs-store-jdbc` are the only build rules;
-the rest is convention caught in review. Before proposing a change that crosses a boundary, read
+The Maven module graph constrains imports, and module-local tests check specific invariants. Before proposing a change that crosses a boundary, read
 [boundaries and fitness functions](../02-architecture/boundaries-and-fitness-functions.md).
 
 The ones most likely to catch a newcomer:
@@ -77,7 +76,7 @@ The ones most likely to catch a newcomer:
 | --- | --- |
 | `rest_only_sees_public_api` | Need new data in a controller? **Add a read method to the `Mohs` facade**, do not import the engine |
 | `engine_never_reads_wall_clock_directly` | Inject a `Clock`. `System.nanoTime()` is fine — it is monotonic time, not a wall-clock "now" |
-| `ids_are_generated_as_uuidv7_never_v4` | `UUIDv7.randomUUIDString()`. The rule catches method references too |
+| `ids_are_generated_as_uuidv7_never_v4` | Use a canonical UUIDv7 for execution and batch identities. Their constructors validate the format |
 | `all_production_packages_declare_null_marked` | A new package needs a `package-info.java` |
 | `engine_is_free_of_jdbc` | Do not put `ResultSet` or other JDBC types in a port signature; review enforces this rule |
 | `no_synchronized_methods_in_concurrency_critical_code` | Use `ReentrantLock` |
@@ -103,20 +102,11 @@ Keep internal decision records, findings, audits and technical-debt ledgers out 
 The documentation's own rules: **never invent behaviour**, mark what could not be determined as
 `Unknown`, and distinguish *implemented* from *configured* from *referenced but not implemented*.
 
-## What the repository does not have
+## Contributor resources
 
-Worth stating so nobody looks for it:
+Use the [issue templates](../../.github/ISSUE_TEMPLATE) when reporting a problem and the [pull request template](../../.github/PULL_REQUEST_TEMPLATE.md) when submitting a change. Follow the [code of conduct](../../CODE_OF_CONDUCT.md).
 
-| Missing | Consequence |
-| --- | --- |
-| `CONTRIBUTING.md` | This document is the closest thing |
-| A code of conduct | |
-| Issue or PR templates | |
-| A CI pipeline | **Nothing gates a commit.** Run `./mvnw clean verify` yourself |
-| A `CHANGELOG` | |
-| A release process | See [modules and publishing](../12-build/modules.md#release-process) |
-| A formatter or linter configuration | Match the surrounding code |
-| A branch-protection or review policy | |
+The [build workflow](../../.github/workflows/maven.yml) runs Maven verification and dependency checks. Document user-facing changes in the guide that owns the behavior. The [release guide](../12-build/modules.md#release-process) describes publication.
 
 ## Getting oriented
 

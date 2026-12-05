@@ -34,6 +34,7 @@ import io.mohs.core.event.Enqueued;
 
 /**
  * Mohs's public facade for typed submissions, named recurring schedules and execution controls.
+ * Use {@link JobRequestScheduler} to submit a request directly to the handler for its concrete class.
  * Declare reusable code with {@link io.mohs.core.definition.JobRegistration} before submitting.
  *
  * <p>The read methods ({@link #findJob}/{@link #jobs}/{@link #findExecution}/{@link #executions}/

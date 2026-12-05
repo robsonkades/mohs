@@ -1,6 +1,6 @@
 # Repository map
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ```text
 mohs/
@@ -52,11 +52,11 @@ mohs/
 mohs-api/src/main/java/
 ├── module-info.java                    exports all seven packages
 └── io/mohs/core/
-    ├── Mohs · MohsLifecycle · EngineState
+    ├── Mohs · JobRequestScheduler · MohsLifecycle · EngineState
     ├── Batch · BatchBuilder · ExecutionQuery
     ├── JobSnapshot · NodeSnapshot · RunnerSnapshot
     ├── RateLimitSnapshot · BatchSnapshot · OverviewSnapshot · ThroughputReading
-    ├── job/          JobKey · JobRef
+    ├── job/          JobKey · JobRef · JobRequest
     ├── schedule/     Schedule (sealed) · CronSpec · IntervalSpec · OnDemandSpec · Misfire
     ├── definition/   JobDefinition · @MohsJob · @RecurringJob · @OnDemandJob
     │                 JobOptions · JobRegistration · DefinitionSource
@@ -113,7 +113,7 @@ where the store is. This split package is also why the module carries only an
 io/mohs/rest/
 ├── ApiPaths · ActorResolver · HeaderActorResolver
 ├── CursorPage · AcceptedExecutionResponse · RuntimePatchResponse · ExecutionLocations
-├── error/       the seven domain exceptions + RestExceptionHandler
+├── error/       domain exceptions + RestExceptionHandler
 ├── overview/    OverviewController · OverviewStreamBroadcaster · OverviewResponse · ThroughputView
 ├── job/         JobsController · JobResponse · ScheduleView (sealed) + views · ScheduleJobRequest
 ├── execution/   ExecutionsController · ExecutionResponse · ExecutionSummaryResponse · AttemptResponse

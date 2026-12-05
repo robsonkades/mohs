@@ -19,10 +19,42 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import io.mohs.core.NoInput;
 import io.mohs.core.job.JobKey;
+import io.mohs.core.job.JobRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HandlerRegistryTest {
+
+    private static final JobHandler UNEXPECTED_INVOCATION = (payload, context) -> {
+        throw new AssertionError("catalog lookup invoked a job");
+    };
+
+    record ReceiptRequest(int id) implements JobRequest {
+    }
+
+    @Test
+    void requestLookupRetainsTheExplicitContractFromTheFrozenCatalog() {
+        var registry = new HandlerRegistry();
+        var key = JobKey.of("receipt");
+        var request = new ReceiptRequest(7);
+        registry.register(key, UNEXPECTED_INVOCATION, ReceiptRequest.class, "receipt-v2");
+        Assertions.assertThatThrownBy(() -> registry.requestReference(request))
+                .isInstanceOf(IllegalStateException.class);
+
+        registry.freeze();
+
+        assertThat(registry.requestReference(request)).isSameAs(registry.reference(key));
+        assertThat(registry.requestReference(request).inputContract()).isEqualTo("receipt-v2");
+    }
+
+    @Test
+    void handlerForAnAbstractRequestFailsAtStartup() {
+        var registry = new HandlerRegistry();
+        registry.register(JobKey.of("receipt"), UNEXPECTED_INVOCATION, JobRequest.class);
+        Assertions.assertThatThrownBy(registry::freeze)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("concrete request class");
+    }
 
     @Test
     void frozenCatalogRejectsMutationAndIgnoresLocalClassNamesInItsFingerprint() {

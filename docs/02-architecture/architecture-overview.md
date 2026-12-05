@@ -22,7 +22,7 @@ Public contracts do not depend on JDBC. Engine ports describe complete operation
 
 ## Persistence and authoritative state
 
-Eight tables include the executable catalog. Work is one READY/LEASED row in mohs_work. The retained mohs_execution row contains the immutable snapshot, PENDING or a terminal state, and only the latest completed attempt. Idempotency receipts expire independently. See the [inventory](../06-data/data-model.md) and [index contracts](../06-data/indexes.md).
+Nine tables include the executable catalog and the activity-history coverage watermark. Work is one READY/LEASED row in mohs_work. The retained mohs_execution row contains the immutable snapshot, PENDING or a terminal state, and only the latest completed attempt. Idempotency receipts expire independently. See the [inventory](../06-data/data-model.md) and [index contracts](../06-data/indexes.md).
 
 | Committed representation | Public execution state |
 |---|---|

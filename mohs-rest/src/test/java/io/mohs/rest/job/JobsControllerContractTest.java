@@ -391,6 +391,21 @@ class JobsControllerContractTest {
                 .andExpect(jsonPath("$.field").value("payload"));
     }
 
+    @Test
+    void oversizedCronIsRejectedBeforeRescheduling() throws Exception {
+        JobKey key = JobKey.of("welcome-email");
+        when(mohs.findJob(key)).thenReturn(Optional.of(snapshot("welcome-email", false)));
+        String body = """
+                {"type":"CRON","expression":"%s","zone":"UTC"}
+                """.formatted("x".repeat(256));
+        mockMvc.perform(patch(ApiPaths.V1 + "/jobs/welcome-email/schedule")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.field").value("schedule"))
+                .andExpect(jsonPath("$.detail").value(containsString("255")));
+        verify(mohs, never()).reschedule(any(), any());
+    }
+
     record CountPayload(int count) {
     }
 

@@ -32,6 +32,7 @@
 | Fixed delay | Matching scheduled terminal completion rearms its revision from finish time |
 | Misfire | Overdue occurrence beyond the configured threshold, handled by IGNORE, FIRE_NOW or bounded FIRE_ALL_MISSED |
 | Idempotency receipt | Acceptance result keyed by job/key, with fixed expiry independent of history retention |
+| Job request | Application data implementing `JobRequest`. `JobRequestScheduler` resolves its concrete type to one registered executable. |
 | Batch | Flat set of accepted executions with durable terminal counters; no persisted workflow or local callback registry |
 | Drain | Stop acquiring new work and await current handlers within a grace period |
 | Zombie | Handler continues after authority is lost; its result is fenced out |

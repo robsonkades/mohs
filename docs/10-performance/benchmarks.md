@@ -1,6 +1,6 @@
 # Benchmarks and harnesses
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`mohs-benchmark`)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`mohs-benchmark`)
 
 Everything measurable lives in `mohs-benchmark`, a module that is **never published**. There is no
 JMH in the project.
@@ -38,7 +38,7 @@ evidence.*
 | --- | --- |
 | `NodeChurnScenario` | An everyday deploy: one node leaves via `stop(grace)`, a new one joins mid-drain. Asserts no loss, **bounded** redelivery (only what was in flight), and that the departed node's shards are claimed again — otherwise the queue would stall with ready work in front of it |
 | `ColdStartScenario` | N nodes come up at once and find a full queue. It isolates a specific hypothesis: a node born *inside* the window between a peer reading `mohs_nodes` and running its reaper has already claimed work while being absent from the snapshot — and absent means dead by definition |
-| `RollingUpdateScenario` | A deploy adds a job, so part of the cluster lacks the handler. Two separate cases, because they are two questions with different answers: (a) does work survive when the rollout finishes within the retry budget — the ship/no-ship question; and (b) what does a permanently blind node cost, asserted at the value it **has** today so it shouts when it gets worse |
+| `RollingUpdateScenario` | Harness experiment with a missing handler and a finite retry budget. The starter's catalog validation prevents incompatible live workers from joining during an application rollout. |
 | `ShutdownLatencyScenario` | What a SIGTERM costs with the node **full** — `dispatch-concurrency` executions in flight, slow handler. The declared ceiling is the drain contract: the floor is one handler's duration and the ceiling is `grace`; what it protects is the middle ground |
 | `RecurringTriggerScenario` | Three nodes, one recurring job. Asserts no *duplicate occurrence* (two executions for one occurrence, which no idempotent consumer detects because their ids differ), measures **punctuality** (`started_at − scheduled_at` over real firings, not a synthetic enqueue), and asserts the burst on resume |
 | `BatchCompletionScenario` | Two nodes completing the second-to-last and last members simultaneously must produce **one** `BatchCompleted`. Half the members fail on purpose, with `retries(1)` — which is what makes the assertion **falsifiable**: each failing member is invoked twice and must count once, separating "counted the terminal failure" from "counted every attempt" |

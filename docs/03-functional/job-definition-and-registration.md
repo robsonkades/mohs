@@ -2,10 +2,14 @@
 
 JobDefinition and JobOptions are immutable values. A definition contains its technical identity, executable identity and input contract, schedule/misfire policy, resource references and operational state. JobRef<T> carries a local input class and a stable format identifier; NoInput represents an explicit no-input handler.
 
+Callers can inject `JobRequestScheduler` and submit a concrete `JobRequest` directly. Register one handler per request class, using an annotation or `JobRegistration.forRequest`. An unknown request fails at submission and conflicting handlers fail at startup.
+
 Register handlers programmatically or with the supported annotations. Both routes normalize into the same registration/catalog publication. Annotated job methods must
 return `void` and complete synchronously. A non-void return (including Future/CompletionStage) or
 Spring `@Async` on the method/class fails startup; otherwise the invocation could be acknowledged
-before the work finishes. Await asynchronous operations inside the synchronous handler. Direct enqueue, scheduleAt, scheduleAfter and recurring scheduling methods replace the former staged ScheduleCommand/JobSpec/PolicySpec APIs. See the compilable forms in [programmatic jobs](../05-api/programmatic-jobs.md).
+before the work finishes. If a service method returns a `CompletionStage`, register it with
+`JobRegistration.forAsyncRequest` so the worker waits for its result. See [programmatic jobs](../05-api/programmatic-jobs.md)
+for handler registration, direct submission and recurring schedules.
 
 A named recurrence binds in one hop to a registered executable and stores its automatic input snapshot in the definition. Every accepted execution retains its own input snapshot. Editing a recurrence cannot change an existing execution's input. Incompatible formats require another job identity; a retained identity cannot silently change input contract.
 

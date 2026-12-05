@@ -1,6 +1,6 @@
 # Error model (RFC 7807)
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`io.mohs.rest.error`)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`io.mohs.rest.error`)
 
 Every error the Mohs REST API returns is `application/problem+json`, per RFC 7807.
 
@@ -36,6 +36,7 @@ Every error the Mohs REST API returns is `application/problem+json`, per RFC 780
 | `RateLimitNotFoundException` | 404 | Rate limit not found | Names the property to declare: `mohs.rate-limits.<name>.max/.window` (or a `@Bean RateLimit`), and says that `PATCH` only adjusts what boot declared |
 | `InvalidActorException` | 400 | Invalid actor | Which rule the `X-Mohs-Actor` header broke |
 | `ExecutionNotRetryableException` | 409 | Execution not retryable | The current state, or the batch-membership explanation |
+| `ExecutionBrowseChangedException` | 409 | Execution list changed | Restart the browse query from its first page. |
 | `PayloadValidationException` | 422 | Request validation failed | The message; plus a `field` extension |
 | `IllegalArgumentException` from a Mohs REST request constructor, identified by Jackson | 422 | Request validation failed | The original message from the record's compact constructor |
 | `QueryTimeoutException`, `PessimisticLockingFailureException` | **503** | Resource busy | The database is temporarily busy. A change may already have applied. Read the resource before retrying and reuse the same idempotency key for a submission. |
@@ -48,8 +49,7 @@ Every error the Mohs REST API returns is `application/problem+json`, per RFC 780
 
 ### 503 for contention, not 500
 
-The only row the API contends for with the engine's hot path is the rate-limit bucket, whose lock
-has a 2 s ceiling.
+A rate-limit update can contend with the engine for the same bucket. Submission and execution controls can also encounter database contention.
 
 > Under contention the `PATCH` is precisely the emergency lever the operator is pulling, and
 > "unexpected error" would leave them unsure whether it applied — retrying on top of an already

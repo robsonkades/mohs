@@ -2,18 +2,32 @@
 
 The first release uses typed executable registrations and direct scheduling methods. Register code through `JobRegistration<T>` or the supported annotations before the worker joins its [executable catalog](../04-engineering/executable-catalog.md).
 
-## Registration and submission
+## Submit a typed request
+
+Declare a concrete `JobRequest` and register its handler once with `@OnDemandJob` or `JobRegistration.forRequest`. Inject `JobRequestScheduler jobs` to enqueue or schedule instances of that request. Each concrete request class identifies one local handler. The job key and input contract identify persisted work across restarts.
 
 ```java
-record SendInvoice(long invoiceId) {}
+jobs.enqueue(new SendInvoice(4711));
+jobs.scheduleAfter(new SendInvoice(4712), Duration.ofMinutes(10));
+```
+
+See [programmatic jobs](programmatic-jobs.md) for synchronous and asynchronous handlers. Use an explicit `JobRef<T>` to select among jobs that share an ordinary payload type.
+
+## Register and submit using a job reference
+
+```java
+record SendInvoice(long invoiceId) implements JobRequest {
+}
 
 static final JobRef<SendInvoice> SEND_INVOICE =
         JobRef.of("send-invoice", SendInvoice.class, "invoice-input-v1");
 
 @Bean
 JobRegistration<SendInvoice> sendInvoice(InvoiceService service) {
-    return JobRegistration.of(SEND_INVOICE,
-            (input, context) -> service.send(input.invoiceId()));
+    return JobRegistration.of(
+            SEND_INVOICE,
+            (input, context) -> service.send(input.invoiceId())
+    );
 }
 ```
 
@@ -29,8 +43,9 @@ Enqueued receipt = mohs.enqueue(SEND_INVOICE, new SendInvoice(4711), options);
 mohs.scheduleAt(SEND_INVOICE, new SendInvoice(4712), when);
 mohs.scheduleAfter(SEND_INVOICE, new SendInvoice(4713), Duration.ofMinutes(10));
 
-var recurring = mohs.scheduleRecurring("invoice-4711-weekly", SEND_INVOICE,
-        new SendInvoice(4711), new CronSpec("0 0 9 * * MON", ZoneId.of("America/Sao_Paulo")));
+var zone = ZoneId.of("America/Sao_Paulo");
+var weekly = new CronSpec("0 0 9 * * MON", zone);
+var recurring = mohs.scheduleRecurring("invoice-4711-weekly", SEND_INVOICE, new SendInvoice(4711), weekly);
 ```
 
 `JobRef<T>` carries the stable key, local Java input class and durable input-contract ID. Its two-argument factory uses the job ID as the contract. Persisted snapshots contain JSON and that contract ID; Java class names and executable lambdas are never persisted. Use `NoInput` for a job that takes no input. Generic root types use `Class<T>`; wrap a parameterized collection in an application record.
@@ -48,9 +63,9 @@ An optional idempotency key is scoped to the job and returns the original retain
 ## Batches
 
 ```java
-Batch batch = mohs.batch("nightly-invoices", members -> {
+Batch batch = jobs.batch("nightly-invoices", members -> {
     for (Customer customer : customers) {
-        members.add(SEND_INVOICE, new SendInvoice(customer.id()));
+        members.add(new SendInvoice(customer.id()));
     }
 });
 Optional<BatchSnapshot> progress = mohs.findBatch(batch.batchId());

@@ -1,6 +1,6 @@
 # Build system
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`pom.xml`)
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`pom.xml`)
 
 ## Shape
 
@@ -37,19 +37,24 @@ Two consequences that had to be handled explicitly:
 <dependencyManagement>
   <dependencies>
     <dependency>
+      <groupId>tools.jackson</groupId>
+      <artifactId>jackson-bom</artifactId>
+      <version>3.3.0</version>
+      <type>pom</type><scope>import</scope>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-dependencies</artifactId>
       <version>4.2.0</version>
       <type>pom</type><scope>import</scope>
     </dependency>
-    <!-- every io.mohs module at ${project.version} -->
-    <!-- io.github.robsonkades:uuidv7:1.2.0 -->
+    <!-- published Mohs library modules at ${project.version} -->
+    <!-- io.github.robsonkades:uuidv7:1.3.0 -->
   </dependencies>
 </dependencyManagement>
 ```
 
-Only two versions are pinned outside the Spring Boot BOM: `uuidv7` and the `frontend-maven-plugin`
-(in `mohs-ui`).
+The parent imports Jackson before Spring Boot so the Jackson BOM takes precedence for overlapping artifacts. It also pins `uuidv7`. The UI module pins its frontend plugin and Node runtime.
 
 ## Dependencies every module inherits
 
@@ -69,7 +74,7 @@ Only two versions are pinned outside the Spring Boot BOM: `uuidv7` and the `fron
 
 JSpecify is declared here once because **every production `package-info.java` carries
 `@NullMarked`** and `mohs-cron` depends on no Spring artifact at all, so it cannot arrive
-transitively. The test starter gives every module JUnit 5, AssertJ and Mockito.
+transitively. The test starter gives every module JUnit Jupiter, AssertJ and Mockito.
 
 ## LICENSE and NOTICE in every jar
 
@@ -97,7 +102,7 @@ notices. `NOTICE` names the adaptation and its one functional divergence from up
 
 | Plugin | Version | Where | Purpose |
 | --- | --- | --- | --- |
-| `maven-compiler-plugin` | 3.15.0 | Managed | Release 25, `-parameters` |
+| `maven-compiler-plugin` | 3.16.0 | Managed | Release 25, `-parameters` |
 | `maven-surefire-plugin` | 3.6.0 | Managed | Tests. Its default include pattern is what keeps `*Scenario` classes out of the normal run |
 | `maven-jar-plugin` | 3.5.1 | Managed; used by four modules | Stamps `Automatic-Module-Name` |
 | `spring-boot-maven-plugin` | 4.2.0 | Managed; used by `mohs-demo` | Repackage |
@@ -114,7 +119,7 @@ notices. `NOTICE` names the adaptation and its one functional divergence from up
 ./mvnw verify -pl mohs-store-jdbc      # one module
 ./mvnw verify -pl mohs-store-jdbc -am  # plus what it depends on
 ./mvnw verify -rf :mohs-rest           # resume the reactor from a module
-./mvnw test -pl mohs-engine -Dtest=ShardsTest
+./mvnw -pl mohs-engine -am -Dtest=ShardsTest -Dsurefire.failIfNoSpecifiedTests=false test
 ./mvnw -pl mohs-benchmark test -Dtest=NodeChurnScenario
 ```
 
@@ -173,7 +178,7 @@ are build output. CI caches npm downloads, not installed Node/npm directories.
 | Source scans | Yes |
 | TypeScript type checking | Yes — `tsc -b` runs before `vite build` |
 | **Code coverage** | Reported per module by JaCoCo (0.8.16) under `target/site/jacoco`; no aggregation, no threshold |
-| **Static analysis** | **No** — no Checkstyle, Spotless, PMD, SpotBugs or ErrorProne |
-| **Dependency vulnerability scanning** | **No** |
+| **Static analysis** | Maven runs Error Prone's `UnnecessarilyFullyQualified` check during compilation. GitHub Actions runs CodeQL. |
+| **Dependency vulnerability scanning** | The build workflow generates a CycloneDX SBOM and checks dependency advisories. |
 | **Dependency convergence** | **No enforcer** |
-| **Frontend linting or tests** | **No** — `package.json` defines only `dev`, `build`, `typecheck`, `preview` |
+| **Frontend validation** | The normal frontend build runs Node tests and TypeScript checking. The [frontend workflow](../../.github/workflows/frontend-parity.yml) also runs collector and Playwright tests. |

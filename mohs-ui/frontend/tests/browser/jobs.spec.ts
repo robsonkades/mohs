@@ -1,6 +1,44 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { FIRST_EXECUTION_ID, FIXED_TIME, mockApi, prototypePage, ready, viewports } from "./fixtures";
+
+test("saved searches stay in the current document and legacy searches are removed", async ({ page }) => {
+  await mockApi(page);
+  const scope = "mohs:ui:v1:%2Fapi%2Fmohs%2Fv1:";
+  const jobsKey = scope + "saved-views:jobs";
+  const executionsKey = scope + "saved-views:executions";
+  const sidebarKey = scope + "sidebar-open";
+  const otherMount = "mohs:ui:v1:%2Fother:saved-views:jobs";
+  await page.goto("/mohs-ui/jobs");
+  await page.evaluate(([jobs, executions, sidebar, other]) => {
+    const legacyView = JSON.stringify([{ id: "old", name: "Busca anterior", filters: {} }]);
+    localStorage.setItem(jobs, legacyView);
+    localStorage.setItem(executions, legacyView);
+    localStorage.setItem(sidebar, "true");
+    localStorage.setItem(other, "other mount");
+  }, [jobsKey, executionsKey, sidebarKey, otherMount]);
+  await page.reload();
+  const openViews = async (tab: Page) => {
+    await tab.getByRole("button", { name: "Opções da lista" }).click();
+    await tab.getByRole("button", { name: "Visualizações salvas" }).click();
+  };
+  await openViews(page);
+  await expect(page.getByRole("button", { name: "Busca anterior" })).toHaveCount(0);
+  await page.getByPlaceholder("Nome da visualização").fill("Busca atual");
+  await page.getByRole("button", { name: "Salvar visualização" }).click();
+  await expect(page.getByRole("button", { name: /^Busca atual/ })).toBeVisible();
+  expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [jobsKey, executionsKey, sidebarKey, otherMount]))
+    .toEqual([null, null, "true", "other mount"]);
+  const anotherTab = await page.context().newPage();
+  await mockApi(anotherTab);
+  await anotherTab.goto("/mohs-ui/jobs");
+  await openViews(anotherTab);
+  await expect(anotherTab.getByRole("button", { name: /^Busca atual/ })).toHaveCount(0);
+  await anotherTab.close();
+  await page.reload();
+  await openViews(page);
+  await expect(page.getByRole("button", { name: /^Busca atual/ })).toHaveCount(0);
+});
 
 async function listGeometry(table: Locator) {
   return table.evaluate((node) => {

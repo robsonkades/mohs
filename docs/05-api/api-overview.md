@@ -1,6 +1,6 @@
 # API overview
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Mohs exposes two APIs, and they have different audiences and different guarantees.
 
@@ -52,11 +52,11 @@ Each maps 1:1 to a subpackage of `io.mohs.rest`, which is a navigability rule ra
 
 | Area | Base | Operations |
 | --- | --- | --- |
-| Overview | `/overview` | `GET`, `GET /stream` (SSE) |
+| Overview | `/overview` | `GET`, `GET /activity`, `GET /stream` (SSE) |
 | Jobs | `/jobs` | `GET`, `GET /{k}`, `POST /{k}/schedule`, `POST /{k}/pause`, `POST /{k}/resume`, `PATCH /{k}/schedule`, `GET /{k}/executions` |
-| Executions | `/executions` | `GET`, `GET /{id}`, `POST /{id}/cancel`, `POST /{id}/retry` |
+| Executions | `/executions` | `GET`, `GET /browse`, `GET /{id}`, `POST /{id}/cancel`, `POST /{id}/retry` |
 | Rate limits | `/rate-limits` | `GET`, `PATCH /{name}` |
-| Runners | `/runners` | `GET` |
+| Runners | `/runners` | `GET`, `GET /capacity` |
 | Nodes | `/nodes` | `GET` |
 | Batches | `/batches` | `GET /{id}` |
 
@@ -76,13 +76,12 @@ Each maps 1:1 to a subpackage of `io.mohs.rest`, which is a navigability rule ra
 | Header | Direction | Meaning |
 | --- | --- | --- |
 | `X-Mohs-Actor` | Request | Declarative attribution for the audit trail. **Not a credential.** Falls back to `anonymous`. Validated: at most 255 characters, no control or bidi characters, and never `scheduler` |
-| `Idempotency-Key` | Request, on `POST /jobs/{k}/schedule` only | Deduplication scoped to `(job, key)`. Validated: at most 255 characters (the column's width), a 422 above it |
+| `Idempotency-Key` | Request, on `POST /jobs/{k}/schedule` only | Deduplication scoped to `(job, key)`. If supplied, the key must satisfy the [technical key contract](../06-data/type-contract.md). Invalid keys return 422 |
 | `Location` | Response, on every 202 | The execution's detail URL |
 
 ### The `Location` header is derived from the request
 
-Never assembled by concatenating configuration. `mohs.api.base-path` is the path *inside* the
-application, and an app with `server.servlet.context-path=/app` serves the execution at
+The submission response includes the request's servlet context and configured API prefix. An app with `server.servlet.context-path=/app` serves the execution at
 `/app/api/mohs/v1/executions/{id}`.
 
 Concatenating the base path returned a header pointing at a 404 — and on a 202 receipt that is the
@@ -91,8 +90,7 @@ scheduled, concludes the write was lost, and resends.
 
 ### Pagination
 
-Keyset (cursor) pagination on the two unbounded listings — `GET /executions` and
-`GET /jobs/{k}/executions`:
+`GET /executions` and `GET /jobs/{k}/executions` paginate by execution ID. The dashboard's [browse endpoint](endpoints.md#get-executionsbrowse) uses its own cursor tied to the search filters and order.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -141,15 +139,12 @@ host. An unparseable value becomes a 422 that teaches, not a 500.
 | Aspect | Approach |
 | --- | --- |
 | Version location | In the path: `/api/mohs/v1` |
-| Configurable | Yes, via `mohs.api.base-path` — but see the caveat below |
+| Configurable | Yes, via `mohs.api.base-path` within the servlet context |
 | Media-type versioning | Not used |
 | Deprecation headers | Not present |
 | OpenAPI document | **Not present** — no springdoc dependency |
 
-**The base-path caveat**: the bundled dashboard pins `/api/mohs/v1` in its compiled JavaScript. If
-you change `mohs.api.base-path` and also ship `mohs-ui`, every dashboard call 404s.
-`MohsUiAutoConfiguration` logs a WARN naming both values and telling you to serve the API at the
-default prefix or proxy to it.
+The starter writes the servlet context path and the configured API base path into the dashboard HTML on each request. For example, with context `/app` and API base `/ops/jobs`, the dashboard reads `/app/ops/jobs/overview`. Configure the host security rules for the chosen prefix.
 
 ## What the API is not
 

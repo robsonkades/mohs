@@ -22,6 +22,7 @@ import java.util.Objects;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import io.mohs.core.Mohs;
+import io.mohs.rest.ExplicitRestRegistration;
 import io.mohs.rest.ActorResolver;
 import io.mohs.rest.ApiPaths;
 import io.mohs.rest.RuntimePatchResponse;
@@ -42,6 +44,7 @@ import io.mohs.rest.error.RateLimitNotFoundException;
  * node and survives a restart, but the boot reapplies the code's value on the next start under the
  * default {@code on-conflict: override} — the warning travels in the {@link RuntimePatchResponse}.
  */
+@Conditional(ExplicitRestRegistration.class)
 @RestController
 @RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/rate-limits")
 public class RateLimitsController {

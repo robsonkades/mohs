@@ -7,7 +7,7 @@ Esta etapa complementa a direção visual clara de `frontend-light-design-2026-1
 - **Reagendamento:** o formulário guarda a configuração usada como base, preserva o rascunho diante de alterações remotas e bloqueia o envio até recarregar os valores atuais. Confirmações equivalentes ao próprio envio, incluindo durações normalizadas pelo servidor, não geram conflito falso. Esta proteção da interface não substitui controle de versão atômico no backend.
 - **Listagens móveis:** abaixo de 640 px, Jobs e Executions apresentam linhas compactas com identidade, estado e horário. Cada registro abre o mesmo painel de detalhes por um botão acessível. Desktop mantém tabelas, colunas e paginação existentes.
 - **Preferências:** sidebar e visibilidade de colunas são restauradas por aplicação/API e tabela. Valores antigos ou inválidos são descartados; colunas de identidade permanecem visíveis. Quando a gravação no navegador falha, as preferências continuam disponíveis em memória durante a sessão da página.
-- **Visualizações salvas:** filtros rápidos e até oito combinações nomeadas por listagem, com exclusão e desfazer. Apenas filtros da lista são armazenados, sem IDs dos detalhes abertos ou cursores. Períodos relativos continuam relativos; períodos personalizados preservam seus instantes absolutos e pausam a lista quando restaurados, assim como a seleção pelo calendário.
+- **Visualizações salvas:** filtros rápidos e até oito combinações nomeadas por listagem, com exclusão e desfazer. As combinações ficam em memória até sair do painel ou recarregar a página. Ao abrir o painel, buscas gravadas por versões anteriores são removidas do armazenamento local daquela aplicação. Períodos relativos continuam relativos e períodos personalizados preservam seus instantes absolutos.
 - **Atualização e horários:** o rodapé indica a recepção dos dados daquela consulta, diferenciando pausa, falha e resultados anteriores. Períodos personalizados exibem início, fim, offset e fuso após fechar o calendário. Horários nas listas usam elementos `time` e revelam o instante absoluto no título. Os textos relativos continuam acompanhando a passagem do tempo durante a pausa, por um único relógio compartilhado que é suspenso quando a aba fica oculta ou não há consumidores; o horário absoluto da consulta permanece fixo.
 - **Busca global:** seis prévias, contagem total e ação para abrir todos os jobs correspondentes, com critérios alinhados à busca da listagem.
 - **Teclado:** retorno do foco ao fechar os detalhes e o menu móvel; criação, remoção e restauração de uma visualização mantêm o foco em um controle útil. Clicar fora do menu permite continuar digitando no filtro escolhido.
@@ -18,7 +18,7 @@ O build de produção, incluindo TypeScript e Vite, passou. A suíte do frontend
 
 A validação no Microsoft Edge confirmou:
 
-- Criação de uma visualização, persistência após recarregar, remoção e desfazer; foco visível na visualização recém-criada e digitação no filtro após sair do menu.
+- Criação, remoção e restauração de uma visualização, foco visível na visualização recém-criada e digitação no filtro após sair do menu.
 - Visibilidade de coluna e navegação lateral preservadas após recarregar a página.
 - Busca global com seis prévias para 24 correspondências e navegação para os 24 registros da lista completa.
 - Jobs em 390 e 320 px; Executions em 320 px, com identidade, estado e horário legíveis sem rolagem horizontal da lista. Abertura e fechamento dos detalhes de um job em 320 px.

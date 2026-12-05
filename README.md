@@ -22,26 +22,43 @@ The name comes from the Mohs hardness scale.
 Add one dependency, point a `DataSource` at a database, annotate a method:
 
 ```java
-@Component
-class Invoices {
+import io.mohs.core.job.JobRequest;
 
-    @RecurringJob(id = "nightly", cron = "0 0 3 * * *", zone = "America/Sao_Paulo", retries = 3)
-    void nightly() { … }
-
-    @OnDemandJob(id = "send-invoice", rateLimit = "smtp", timeout = "PT2M")
-    void send(SendInvoice payload, JobContext ctx) { … }
+public record SendInvoice(long invoiceId) implements JobRequest {
 }
 ```
 
 ```java
-mohs.enqueue(SEND_INVOICE, new SendInvoice(4711));
-mohs.scheduleAt(SEND_INVOICE, new SendInvoice(4712), when);
+import io.mohs.core.definition.OnDemandJob;
+import org.springframework.stereotype.Component;
+
+@Component
+class Invoices {
+    private final InvoiceMailer mailer;
+
+    Invoices(InvoiceMailer mailer) {
+        this.mailer = mailer;
+    }
+
+    @OnDemandJob("send-invoice")
+    void send(SendInvoice request) {
+        mailer.send(request.invoiceId());
+    }
+}
 ```
 
-For programmatic registration, expose a `JobRegistration<T>` bean once, then reuse its `JobRef<T>`
-with different inputs for immediate, delayed or recurring work. Inputs are persisted as JSON;
-callbacks and injected services remain local. See [Programmatic jobs](docs/05-api/programmatic-jobs.md)
-for complete examples and optional execution policy.
+Inject `JobRequestScheduler jobs` into the calling service. Each submission snapshots its own data.
+
+```java
+jobs.enqueue(new SendInvoice(4711));
+jobs.scheduleAt(new SendInvoice(4712), when);
+```
+
+To register a service method programmatically, use `JobRegistration.forRequest` for synchronous
+work or `forAsyncRequest` when the method returns a `CompletionStage`. Callers use the same
+scheduler to submit individual requests and atomic batches. See
+[Programmatic jobs](docs/05-api/programmatic-jobs.md) for examples, including named recurrences
+and explicit job references.
 
 ## What it gives you
 
@@ -241,7 +258,7 @@ a regression.
 Version `0.0.1-SNAPSHOT` — **no released artefact yet**, but the release pipeline exists
 (`.github/workflows/release.yml`, signed, to the Central Portal), and CI runs the full build on
 push to `main` and pull requests targeting it. See the [documentation](docs/README.md) for usage
-and operational requirements, and [CHANGELOG.md](CHANGELOG.md) for the changes in this checkout.
+and operational requirements.
 
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security: [SECURITY.md](SECURITY.md)
 

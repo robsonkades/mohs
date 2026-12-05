@@ -27,8 +27,10 @@ import java.util.Objects;
  */
 public record CronSpec(String expression, ZoneId zone) implements Schedule {
 
+    private static final int MAX_EXPRESSION_LENGTH = 255;
+
     /**
-     * Requires a nonblank cron expression and the time zone used to evaluate it.
+     * Requires a nonblank cron expression of at most 255 characters and its evaluation zone.
      *
      * @param expression the Quartz-style, seconds-first cron expression
      * @param zone       the time zone used to evaluate the schedule
@@ -36,6 +38,9 @@ public record CronSpec(String expression, ZoneId zone) implements Schedule {
     public CronSpec {
         Objects.requireNonNull(expression, "expression");
         Objects.requireNonNull(zone, "zone");
+        if (expression.length() > MAX_EXPRESSION_LENGTH) {
+            throw new IllegalArgumentException("expression must be at most " + MAX_EXPRESSION_LENGTH + " characters");
+        }
         if (expression.isBlank()) {
             throw new IllegalArgumentException("expression must not be blank");
         }

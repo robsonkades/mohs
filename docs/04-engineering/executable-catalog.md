@@ -16,4 +16,4 @@ Uma mudança no conjunto de executáveis exige parar ou deixar expirar as sessõ
 
 A flag persistida `orphaned`, a reconciliação baseada em classes ausentes e a escrita pública de rearm foram removidas. Metadados podem ser lidos sem carregar classes ou alterar o catálogo. Rearm de fixed delay pertence à transação de conclusão/cancelamento.
 
-Esse protocolo acrescenta uma tabela tipada de metadados à base anterior de oito tabelas. As alternativas físicas passam a ter **nove** tabelas com ready/lease separados, **oito** com trabalho unificado, ou **sete** com trabalho incorporado ao histórico. Essa contagem inclui `mohs_catalog`; os relatórios históricos V14/V15 conservam suas contagens originais. A escolha física ainda depende de testes e medições equivalentes.
+O catálogo e a marca de cobertura do histórico de atividade têm uma linha cada. O esquema atual usa nove tabelas, incluindo `mohs_work` para o trabalho pronto ou adquirido. Consulte o [modelo de dados](../06-data/data-model.md).

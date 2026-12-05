@@ -1,6 +1,6 @@
 # Testing strategy
 
-Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 Mohs tests behaviour at the narrowest useful boundary, then repeats database-sensitive contracts
 against the supported engines. A normal reactor `verify` compiles every module, builds the dashboard
@@ -36,7 +36,7 @@ an environment failure only after the container logs confirm it; do not classify
 migration or SQL error as infrastructure noise.
 
 ```bash
-./mvnw -pl mohs-store-jdbc -Dtest=JdbcWorkQueueTest test
+./mvnw -pl mohs-store-jdbc -am -Dtest=JdbcWorkQueueTest -Dsurefire.failIfNoSpecifiedTests=false test
 ./mvnw verify
 ```
 

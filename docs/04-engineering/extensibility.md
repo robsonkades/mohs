@@ -1,6 +1,6 @@
 # Extensibility
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## The supported extension points
 
@@ -71,7 +71,7 @@ inside the handler's own transaction** — the transactional outbox:
 @Transactional
 void settle(OrderId id) {
     orders.settle(id);
-    mohs.schedule(NOTIFY_CUSTOMER, new Notify(id)).now();   // joins THIS transaction (NESTED)
+    mohs.enqueue(NOTIFY_CUSTOMER, new Notify(id));
 }
 ```
 
@@ -139,7 +139,7 @@ Not extension points in the SPI sense, but the way you extend Mohs' vocabulary:
 
 | Interface | Reason |
 | --- | --- |
-| `Mohs`, `MohsLifecycle`, `Batch`, `BatchBuilder`, `JobContext` | Non-sealed only because the implementation lives in another module and the project does not use a JPMS `permits` clause across them. **They may gain methods in minor releases.** Implementing them breaks with `AbstractMethodError` on the first new method |
+| `Mohs`, `JobRequestScheduler`, `MohsLifecycle`, `BatchBuilder`, `JobContext` | Non-sealed only because the implementation lives in another module and the project does not use a JPMS `permits` clause across them. **They may gain methods in minor releases.** Implementing them breaks with `AbstractMethodError` on the first new method |
 | `JobStore`, `WorkQueue`, `LeaseStore`, `HistoryStore`, `NodeStore`, `BatchStore`, `RateLimitStore`, `TriggerFirer`, `SubmissionStore` | Internal ports in `io.mohs.engine`. Not published as an SPI, and the auto-configuration registers concrete implementations with no `@ConditionalOnMissingBean` |
 | `JdbcDelegate` | Internal, but a bean of your own replaces it: `mohsJdbcDelegate` is `@ConditionalOnMissingBean`. Adding a *supported* database is still a change to the library. The named parameters are the contract: `fencedLeaseDelete()` must match `execution_id`, `node_id`, `claim_token` **and** `attempt_number` — a statement that ignores a bound parameter runs without error and keeps a weaker fence |
 | Any sealed type (`Schedule`, `ExecutionEvent`, `ScheduleView`) | Not implementable by consumers; additions to a sealed hierarchy may require updating exhaustive switches |

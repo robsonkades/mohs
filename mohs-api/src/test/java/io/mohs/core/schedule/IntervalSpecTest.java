@@ -33,6 +33,13 @@ class IntervalSpecTest {
     }
 
     @Test
+    void namedFactoriesSelectTheFiringAnchor() {
+        Duration interval = Duration.ofMinutes(5);
+        assertThat(IntervalSpec.fixedRate(interval)).isEqualTo(new IntervalSpec(interval, false));
+        assertThat(IntervalSpec.fixedDelay(interval)).isEqualTo(new IntervalSpec(interval, true));
+    }
+
+    @Test
     void rejectsZeroInterval() {
         assertThatThrownBy(() -> new IntervalSpec(Duration.ZERO, false))
                 .isInstanceOf(IllegalArgumentException.class);

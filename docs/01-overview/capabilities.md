@@ -1,6 +1,6 @@
 # Capabilities
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 The complete feature inventory, each row traceable to code. Status markers are defined in the
 [documentation portal](../README.md#conventions-used-in-this-documentation).
@@ -12,12 +12,12 @@ The complete feature inventory, each row traceable to code. Status markers are d
 | Declare a job on a Spring bean method with `@MohsJob` | Implemented | `io.mohs.core.definition.MohsJob`, `MohsJobScanner` |
 | Stereotypes `@RecurringJob` / `@OnDemandJob` | Implemented | Meta-annotated over `@MohsJob` with `@AliasFor`; resolved through merged annotations |
 | User-defined composed stereotypes | Implemented | `@MohsJob` targets `ANNOTATION_TYPE`; scanner uses `MergedAnnotations` |
+| Submit a request by its concrete Java type | Implemented | `JobRequestScheduler` resolves a `JobRequest` to one registered handler. See [programmatic jobs](../05-api/programmatic-jobs.md). |
 | Typed programmatic registration | Implemented | `JobRegistration.of(JobRef<T>, JobAction<T>)` with immutable `JobOptions` |
 | Handler signature: optional payload + optional `JobContext`, any order | Implemented | `MohsJobs.ParameterBinding.of` |
 | Typed job reference (`JobRef<T>`) for compile-time payload safety | Implemented | `io.mohs.core.job.JobRef` |
 | Definition drift policy on redeploy (`override` / `preserve` / `fail`) | Implemented | `MohsProperties.Registration.OnConflict`, `MohsJobScanner#reconcile` |
-| Annotated job removed from code becomes `ORPHANED`, history kept | Implemented | `MohsJobScanner#reconcileOrphans`, `JobStore#markOrphaned` |
-| Explicit retirement of programmatic jobs | Implemented | `MohsImpl#remove` performs a soft retire and drains the queue |
+| Retire an executable and retain its history | Implemented | `Mohs.remove` applies to annotated and programmatic jobs. `Mohs.reactivate` explicitly restores a retired definition. |
 | `@OnExecution` per-method event listener | **Implemented** | The annotated method subscribes to the engine's event stream, filtered by job and event type (`OnExecutionRegistry`); an impossible signature or filter fails the boot |
 | Custom `retryPolicy` bean name | **Implemented** | The named `RetryPolicy` bean is consulted on both failure paths (`RetryPolicyRegistry`); a job naming a bean that does not exist fails the boot (`MohsEngineLifecycle#checkDeclaredPolicies`) |
 
@@ -70,7 +70,7 @@ The complete feature inventory, each row traceable to code. Status markers are d
 | Stray-lease reconcile for work lost between claim and dispatch | Implemented | `Engine#reconcileOwnStrayLeases` |
 | Watchdog bound: release ownership of an over-running execution | Implemented, off by default | `mohs.engine.watchdog-timeout` |
 | Retry with exponential backoff and full jitter | Implemented | `RetrySchedule`: base 1 s, cap 10 min |
-| Manual retry of a `FAILED` execution, bypassing the budget | Implemented | `Mohs.retry`, `WorkQueue#rearmForManualRetry` |
+| Manual retry of a standalone `MANUAL` execution in `FAILED` state for an active job | Implemented | `Mohs.retry`, `WorkQueue#rearmForManualRetry` |
 | Cooperative cancellation, flag plus interrupt where applicable | Implemented | `CancellationSignal`, `JobContext#cancellationRequested()` |
 | Per-attempt timeout | Implemented | `@MohsJob(timeout = "PT5M")` |
 | Coordinated graceful shutdown with drain grace and escalation | Implemented | `Engine#stop`, `MohsEngineLifecycle` |
@@ -80,7 +80,7 @@ The complete feature inventory, each row traceable to code. Status markers are d
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| `Mohs` Java facade: schedule, batch, define, query, control | Implemented | `io.mohs.core.Mohs` |
+| `Mohs` Java facade: enqueue, schedule, batch, query and control | Implemented | `io.mohs.core.Mohs` |
 | `ExecutionListener` (Observer; best-effort, asynchronous) | Implemented | `ExecutionEventPublisher` |
 | `ExecutionInterceptor` (Chain of Responsibility, on the attempt thread) | Implemented | `Dispatcher#runInterceptorChain` |
 | `ActorResolver` SPI for attributing REST mutations | Implemented | `io.mohs.rest.ActorResolver`, default `HeaderActorResolver` |
@@ -99,7 +99,6 @@ The complete feature inventory, each row traceable to code. Status markers are d
 | PostgreSQL, MySQL 8.0+, SQL Server dialects | Implemented, production tiers | `io.mohs.store.jdbc.delegate` |
 | H2 dialect | Implemented, test/dev tier only, WARN at boot | `MohsAutoConfiguration#mohsJdbcDelegate` |
 | Schema installed by the operator, never by the library | By design | Canonical `schema-<dialect>.sql` shipped in the jar; no pre-release upgrade chain |
-| Idempotent baseline that adopts an existing hand-created schema | Implemented | `V1__mohs_baseline.sql` per dialect |
 | Any externally managed schema | The only mode there is | Mohs executes no DDL at all |
-| UUIDv7 primary keys everywhere; no sequences, no UUIDv4 | Implemented; **convention, not enforced** | `io.github.robsonkades.uuidv7.UUIDv7` at every call site |
+| Canonical UUIDv7 execution and batch IDs | Implemented | `ExecutionId` and `Batch` validate the IDs. Job definitions use application-defined keys. |
 | Automatic retention or purge of execution history | **Implemented, opt-in** | `mohs.engine.history-retention` (default `0s`, keep forever) sweeps terminal history hourly on the tick; `mohs_idempotency` is pruned hourly by `idempotency-retention` — see [data lifecycle](../06-data/data-lifecycle.md) |

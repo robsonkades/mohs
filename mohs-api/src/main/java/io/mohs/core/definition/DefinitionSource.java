@@ -20,9 +20,8 @@ import io.mohs.core.Mohs;
 /**
  * Where a {@link JobDefinition} came from.
  *
- * <p>Annotated definitions that disappear from the code on a redeploy become {@code ORPHANED}
- * rather than being deleted silently; programmatic ones are retired explicitly through
- * {@link Mohs#remove}.
+ * <p>Both declaration styles support explicit retirement through {@link Mohs#remove}.
+ * Retirement survives startup until the application reactivates the definition.
  */
 public enum DefinitionSource {
     /**

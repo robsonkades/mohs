@@ -33,6 +33,17 @@ class CronSpecTest {
     }
 
     @Test
+    void enforcesTheStoredExpressionWidth() {
+        String cron = "0 0 2 * * *";
+        String atLimit = cron + " ".repeat(255 - cron.length());
+        ZoneId zone = ZoneId.of("UTC");
+        assertThat(new CronSpec(atLimit, zone).expression()).isEqualTo(atLimit);
+        assertThatThrownBy(() -> new CronSpec(atLimit + " ", zone))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("255");
+    }
+
+    @Test
     void rejectsBlankExpression() {
         assertThatThrownBy(() -> new CronSpec(" ", ZoneId.of("UTC")))
                 .isInstanceOf(IllegalArgumentException.class);

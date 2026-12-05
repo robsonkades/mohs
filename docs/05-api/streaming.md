@@ -57,8 +57,10 @@ subscriber is marked busy, preventing a periodic tick from interleaving with its
 A failed snapshot releases its reserved seat. A closed broadcaster or exhausted subscriber
 capacity returns an already completed emitter without reading the database.
 
-The stream has no emitter timeout. Disconnect/error callbacks remove the subscriber and release
-its seat once. `MohsOverviewStreamLifecycle` closes streams before the web server's graceful
+Each connection expires after five minutes, even while frames are flowing. The browser reconnects
+with a fresh HTTP request, so the host can check the current session and permissions again.
+Timeout, disconnect and error callbacks release the subscriber's seat once.
+`MohsOverviewStreamLifecycle` closes streams before the web server's graceful
 shutdown phase so idle dashboards do not keep that phase open. A servlet write already blocked
 on a slow client can still delay completion on that connection.
 

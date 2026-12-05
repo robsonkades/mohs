@@ -1,6 +1,6 @@
 # Scheduling and triggers
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 ## The three schedule kinds
 
@@ -21,6 +21,7 @@ interval is a deliberate choice rather than an omission.
 
 Parsing and next-occurrence computation live in `io.mohs.cron`, vendored from
 `org.springframework.scheduling.support`. It supports the Quartz extensions `L`, `W` and `#`.
+`CronSpec` accepts expressions up to 255 characters, the limit of the stored job definition.
 
 **The zone is mandatory.** `CronSpec` requires a `ZoneId`, and the annotation validates that `zone`
 is present whenever `cron` is. A cron expression is never evaluated in the JVM's default zone.
@@ -99,7 +100,7 @@ sequenceDiagram
     participant DB as Database
 
     Loop->>Store: findDueRecurring(now, limit 500)
-    Note over Store: next_fire_at <= now,<br/>excluding paused, orphaned, retired;<br/>oldest first
+    Note over Store: next_fire_at <= now,<br/>excluding paused or retired definitions;<br/>oldest first
     Store-->>Loop: due jobs
     loop each due job
         Loop->>Planner: plan(schedule, misfire, observed next_fire_at, now)
