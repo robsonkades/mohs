@@ -60,7 +60,7 @@ Mohs declares the drivers at **test/runtime scope only** — the host supplies i
 | Testcontainers | BOM-managed (`junit-jupiter`, `postgresql`, `mssqlserver`, `mysql`) | Real databases |
 | Spring Boot Test | BOM-managed | Context slices |
 
-**Not present**: JMH, mutation testing, any frontend test framework. JaCoCo (0.8.14) produces a
+**Not present**: JMH, mutation testing, any frontend test framework. JaCoCo (0.8.16) produces a
 per-module report under `target/site/jacoco`; there is no aggregation across modules and no
 threshold, so no single coverage figure is asserted.
 

@@ -172,7 +172,7 @@ are build output. CI caches npm downloads, not installed Node/npm directories.
 | Schema round-trip equivalence | Yes — ordinary tests in `mohs-store-jdbc` |
 | Source scans | Yes |
 | TypeScript type checking | Yes — `tsc -b` runs before `vite build` |
-| **Code coverage** | Reported per module by JaCoCo (0.8.14) under `target/site/jacoco`; no aggregation, no threshold |
+| **Code coverage** | Reported per module by JaCoCo (0.8.16) under `target/site/jacoco`; no aggregation, no threshold |
 | **Static analysis** | **No** — no Checkstyle, Spotless, PMD, SpotBugs or ErrorProne |
 | **Dependency vulnerability scanning** | **No** |
 | **Dependency convergence** | **No enforcer** |
