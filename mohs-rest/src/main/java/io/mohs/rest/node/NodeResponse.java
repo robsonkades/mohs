@@ -24,17 +24,17 @@ import io.mohs.core.NodeSnapshot;
 /**
  * A cluster node with a recent heartbeat — a read over the heartbeat registry that liveness builds.
  *
- * @param nodeId the identity of the engine node
- * @param state the current lifecycle state
+ * @param nodeId          the identity of the engine node
+ * @param state           the current lifecycle state
  * @param lastHeartbeatAt the instant of the last recorded heartbeat
  */
 public record NodeResponse(String nodeId, EngineState state, Instant lastHeartbeatAt) {
 
     /**
-     * Creates a {@code NodeResponse} with the supplied values.
+     * Requires the node's identity, observed state and last heartbeat time.
      *
-     * @param nodeId the identity of the engine node
-     * @param state the current lifecycle state
+     * @param nodeId          the identity of the engine node
+     * @param state           the current lifecycle state
      * @param lastHeartbeatAt the instant of the last recorded heartbeat
      */
     public NodeResponse {

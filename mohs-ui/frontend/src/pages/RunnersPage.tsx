@@ -8,6 +8,7 @@ import { StatCard } from "../components/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { UtilizationBar, utilizationTone } from "../components/UtilizationBar";
 import { IconServer } from "../components/Icons";
+import { DataFreshness } from "../components/DataFreshness";
 import type { RunnerResponse } from "../types/api";
 
 /**
@@ -29,16 +30,16 @@ function RunnerRow({ runner }: { runner: RunnerResponse }) {
   const queued = runner.mode === "CPU" ? Math.max(0, runner.running - runner.max) : 0;
 
   return (
-    <li className="flex flex-col gap-2 py-3">
-      <div className="flex items-center justify-between gap-3">
+    <li className="grid min-w-0 grid-cols-1 gap-3 py-5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:gap-x-10 sm:gap-y-2">
+      <div className="flex items-center justify-between gap-3 sm:row-span-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="truncate font-medium">{runner.name}</span>
-          <Badge variant="outline" className="mono-label shrink-0">
+          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{runner.name}</span>
+          <Badge variant="outline" className="mono-label shrink-0 bg-muted/40 text-muted-foreground">
             {runner.mode}
           </Badge>
         </div>
         <span className="shrink-0 font-mono text-sm tabular-nums">
-          {runner.running}
+          <span className="font-semibold text-foreground">{runner.running}</span>
           <span className="text-muted-foreground"> / {runner.max}</span>
         </span>
       </div>
@@ -50,18 +51,18 @@ function RunnerRow({ runner }: { runner: RunnerResponse }) {
       */}
       <UtilizationBar
         percent={loadPercent(runner)}
-        label={`${runner.name} occupancy`}
+        label={`Ocupação de ${runner.name}`}
         tone={queued > 0 ? "critical" : utilizationTone(loadPercent(runner))}
       />
       {queued > 0 ? (
         <p className="text-xs font-medium text-destructive">
-          {queued} waiting in the queue — this runner is accepting faster than it drains.
+          {queued} na fila. Este runner recebe tarefas mais rápido do que consegue concluí-las.
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs leading-5 text-muted-foreground">
           {runner.mode === "IO"
-            ? "Virtual threads behind a semaphore — past the cap, work is rejected, not queued."
-            : "Platform thread pool — running includes what is waiting in the queue."}
+            ? "Threads virtuais · tarefas acima da capacidade são rejeitadas."
+            : "Threads de plataforma · a ocupação inclui tarefas na fila."}
         </p>
       )}
     </li>
@@ -84,9 +85,9 @@ export function RunnersPage() {
   // balancer would write two different nodes' counters into one cache key twice a second.
   const runners = useQuery({
     queryKey: queryKeys.runners(),
-    queryFn: fetchRunners,
+    queryFn: ({ signal }) => fetchRunners(signal),
   });
-  const nodes = useQuery({ queryKey: queryKeys.nodes(), queryFn: fetchNodes });
+  const nodes = useQuery({ queryKey: queryKeys.nodes(), queryFn: ({ signal }) => fetchNodes(signal) });
 
   const data = runners.data ?? [];
   const totalRunning = data.reduce((sum, runner) => sum + runner.running, 0);
@@ -97,40 +98,37 @@ export function RunnersPage() {
       <StatGrid columns={4}>
         <StatCard
           label="Runners"
-          value={runners.isPending ? "…" : data.length}
+          value={runners.isPending ? "…" : runners.error ? "—" : data.length}
           icon={<IconServer className="size-4" />}
           accent
         />
-        <StatCard label="In flight" value={runners.isPending ? "…" : totalRunning} />
-        <StatCard label="Capacity" value={runners.isPending ? "…" : totalCapacity} />
+        <StatCard label="Tarefas admitidas" value={runners.isPending ? "…" : runners.error ? "—" : totalRunning} />
+        <StatCard label="Capacidade" value={runners.isPending ? "…" : runners.error ? "—" : totalCapacity} />
         <StatCard
-          label="Nodes in cluster"
-          value={nodes.isPending ? "…" : (nodes.data?.length ?? 0)}
+          label="Nós no cluster"
+          value={nodes.isPending ? "…" : nodes.error ? "—" : (nodes.data?.length ?? 0)}
         />
       </StatGrid>
+      {nodes.error && <ErrorState compact message={nodes.error.message} onRetry={() => void nodes.refetch()} />}
 
-      <Panel title="Runners on this node">
-        <p className="pb-3 text-xs text-muted-foreground">
-          A runner is a thread pool, so this page describes the single node that served the
-          request — not the cluster. With more than one node behind a load balancer, two refreshes
-          can report different numbers, and that is not a bug.
-        </p>
-        {runners.isPending && <Spinner label="Loading runners" />}
-        {runners.error && <ErrorState message={runners.error.message} onRetry={() => runners.refetch()} />}
+      <Panel title="Capacidade dos runners" description="Leituras do nó que respondeu à consulta. O balanceador pode direcionar a próxima atualização para outro nó.">
+        {runners.isPending && <Spinner label="Carregando runners" />}
+        {runners.error && <ErrorState compact={!!runners.data} message={runners.error.message} onRetry={() => runners.refetch()} />}
         {runners.data && data.length === 0 && (
           <EmptyState
-            title="No runners registered"
-            description="Every node declares at least the default 'io' runner, so an empty list means the engine did not start."
+            title="Nenhum runner registrado"
+            description="Os runners ficam disponíveis após a inicialização do motor. Verifique se o nó está em operação."
           />
         )}
         {data.length > 0 && (
-          <ul className="flex flex-col divide-y">
+          <ul className="divide-y divide-border/70">
             {data.map((runner) => (
               <RunnerRow key={runner.name} runner={runner} />
             ))}
           </ul>
         )}
       </Panel>
+      <DataFreshness updatedAt={runners.dataUpdatedAt} hasError={runners.isError} isPaused={runners.fetchStatus === "paused"} />
     </PageStack>
   );
 }

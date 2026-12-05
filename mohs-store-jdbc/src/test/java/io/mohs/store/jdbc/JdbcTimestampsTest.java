@@ -59,27 +59,36 @@ class JdbcTimestampsTest {
 
     @Test
     void roundTripsAnInstantInsideTheDstGapRegardlessOfTheJvmZone() {
-        withJvmZone("America/New_York", () -> assertThat(
-                JdbcTimestamps.fromUtcLocalDateTime(JdbcTimestamps.toUtcLocalDateTime(INSIDE_THE_GAP)))
-                .isEqualTo(INSIDE_THE_GAP));
+        withJvmZone(
+                "America/New_York", () -> assertThat(
+                        JdbcTimestamps.fromUtcLocalDateTime(JdbcTimestamps.toUtcLocalDateTime(INSIDE_THE_GAP)))
+                        .isEqualTo(INSIDE_THE_GAP)
+        );
     }
 
-    /** The same gap through a real JDBC round trip — it is the driver that must not consult the default zone, not only the in-memory conversion. */
+    /**
+     * The same gap through a real JDBC round trip — it is the driver that must not consult the default zone, not only the in-memory conversion.
+     */
     @Test
     void survivesTheGapThroughARealJdbcRoundTrip() {
-        withJvmZone("America/New_York", () -> {
-            JdbcDataSource h2 = new JdbcDataSource();
-            h2.setURL("jdbc:h2:mem:jdbc-timestamps-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-            h2.setUser("sa");
-            h2.setPassword("");
-            JdbcTemplate jdbc = new JdbcTemplate(h2);
-            jdbc.execute("CREATE TABLE gap_probe (ts TIMESTAMP NOT NULL)");
+        withJvmZone(
+                "America/New_York", () -> {
+                    JdbcDataSource h2 = new JdbcDataSource();
+                    h2.setURL("jdbc:h2:mem:jdbc-timestamps-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+                    h2.setUser("sa");
+                    h2.setPassword("");
+                    JdbcTemplate jdbc = new JdbcTemplate(h2);
+                    jdbc.execute("CREATE TABLE gap_probe (ts TIMESTAMP NOT NULL)");
 
-            jdbc.update("INSERT INTO gap_probe (ts) VALUES (?)", JdbcTimestamps.toUtcLocalDateTime(INSIDE_THE_GAP));
-            LocalDateTime read = jdbc.queryForObject("SELECT ts FROM gap_probe", LocalDateTime.class);
+                    jdbc.update(
+                            "INSERT INTO gap_probe (ts) VALUES (?)",
+                            JdbcTimestamps.toUtcLocalDateTime(INSIDE_THE_GAP)
+                    );
+                    LocalDateTime read = jdbc.queryForObject("SELECT ts FROM gap_probe", LocalDateTime.class);
 
-            assertThat(read).isNotNull();
-            assertThat(JdbcTimestamps.fromUtcLocalDateTime(read)).isEqualTo(INSIDE_THE_GAP);
-        });
+                    assertThat(read).isNotNull();
+                    assertThat(JdbcTimestamps.fromUtcLocalDateTime(read)).isEqualTo(INSIDE_THE_GAP);
+                }
+        );
     }
 }

@@ -17,11 +17,12 @@ package io.mohs.rest.runner;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
 
+import io.mohs.core.NodeCapacity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
 import io.mohs.core.Mohs;
 import io.mohs.rest.ApiPaths;
 
@@ -42,6 +43,7 @@ import io.mohs.rest.ApiPaths;
 public class RunnersController {
 
     private final Mohs mohs;
+    private final Map<String, String> descriptions;
 
     /**
      * Creates a {@code RunnersController} with the supplied values.
@@ -49,6 +51,17 @@ public class RunnersController {
      * @param mohs the scheduling and operations facade
      */
     public RunnersController(Mohs mohs) {
+        this(mohs, Map.of());
+    }
+
+    /**
+     * Exposes local runners with their configured descriptions.
+     *
+     * @param mohs         the scheduling and operations facade
+     * @param descriptions configured descriptions indexed by resource name
+     */
+    public RunnersController(Mohs mohs, Map<String, String> descriptions) {
+        this.descriptions = Map.copyOf(descriptions);
         this.mohs = Objects.requireNonNull(mohs, "mohs");
     }
 
@@ -56,6 +69,31 @@ public class RunnersController {
      * Lists this node's runner configuration and occupancy.
      *
      * @return the local runner configurations and occupancy
+     */
+    @GetMapping("/capacity")
+    public NodeCapacity capacity() {
+        NodeCapacity reading = mohs.nodeCapacity();
+        if (descriptions.isEmpty()) {
+            return reading;
+        }
+        return new NodeCapacity(
+                reading.nodeId(), reading.state(), reading.asOf(), reading.runners().stream()
+                .map(r -> new NodeCapacity.Runner(
+                        r.name(),
+                        r.mode(),
+                        r.max(),
+                        r.active(),
+                        r.queued(),
+                        descriptions.getOrDefault(r.name(), r.description())
+                ))
+                .toList()
+        );
+    }
+
+    /**
+     * Lists the responding node's runners and their current occupancy.
+     *
+     * @return local runner configuration and occupancy with configured descriptions
      */
     @GetMapping
     public List<RunnerResponse> list() {

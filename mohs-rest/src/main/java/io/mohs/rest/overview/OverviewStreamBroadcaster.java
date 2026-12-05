@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -33,13 +34,13 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
 import io.mohs.core.ExecutionQuery;
 import io.mohs.core.Mohs;
 import io.mohs.rest.CursorPage;
@@ -80,12 +81,14 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(OverviewStreamBroadcaster.class);
 
-    /** The v1's fixed cadence, like {@link OverviewController#DEFAULT_THROUGHPUT_WINDOW} — it becomes a property when somebody needs another. Its ceiling is {@code MohsImpl.RECENT_WINDOW} (10s): above that, the overview's rate starts skipping work between samples. */
+    /**
+     * The v1's fixed cadence, like {@link OverviewController#DEFAULT_THROUGHPUT_WINDOW} — it becomes a property when somebody needs another. Its ceiling is {@code MohsImpl.RECENT_WINDOW} (10s): above that, the overview's rate starts skipping work between samples.
+     */
     static final Duration STREAM_INTERVAL = Duration.ofSeconds(2);
 
     /**
      * The ceiling on simultaneous subscribers. It is not capacity sizing: it is a guard against
-     * amplification, because every new connection pays a full {@code buildFrames()} before joining
+     * amplification, because new connections may need a snapshot before joining
      * and the API has no built-in authentication. 64 is generous for real use (a handful of
      * operators with the dashboard open) and low enough that abuse hits the limit before the
      * database does. Enforced by {@code seats}, taken BEFORE the snapshot's reads: a size check was
@@ -93,32 +96,55 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      */
     static final int MAX_SUBSCRIBERS = 64;
 
-    /** The ceiling on the read scope's quiescence ({@code closeScope}) — under failure, a snapshot lasts at most {@code STREAM_INTERVAL + FRAME_CANCEL_GRACE}. */
+    /**
+     * The ceiling on the read scope's quiescence ({@code closeScope}) — under failure, a snapshot lasts at most {@code STREAM_INTERVAL + FRAME_CANCEL_GRACE}.
+     */
     static final Duration FRAME_CANCEL_GRACE = Duration.ofSeconds(1);
 
-    /** Deep enough for the four-layer wrapping a disconnection arrives in, shallow enough to be a bound. */
+    /**
+     * Deep enough for the four-layer wrapping a disconnection arrives in, shallow enough to be a bound.
+     */
     private static final int MAX_CAUSE_DEPTH = 16;
 
     private final Mohs mohs;
     private final Clock clock;
-    /** One emitter per subscriber — in production with no timeout ({@code 0L}), so the stream lives until the client disconnects. */
+    /**
+     * One emitter per subscriber — in production with no timeout ({@code 0L}), so the stream lives until the client disconnects.
+     */
     private final Supplier<SseEmitter> newEmitter;
     private final CopyOnWriteArrayList<Subscriber> subscribers = new CopyOnWriteArrayList<>();
-    /** One permit per seat under {@link #MAX_SUBSCRIBERS}; a seat is taken by the join and given back by {@link #release}, exactly once. */
+    /**
+     * One permit per seat under {@link #MAX_SUBSCRIBERS}; a seat is taken by the join and given back by {@link #release}, exactly once.
+     */
     private final Semaphore seats = new Semaphore(MAX_SUBSCRIBERS);
+    /**
+     * Retained by a running read even if its JDBC driver ignores cancellation.
+     */
+    private final Semaphore readPermits = new Semaphore(5);
+    private final ReentrantLock snapshotLock = new ReentrantLock();
+    /**
+     * Guarded by snapshotLock; monotonic age avoids wall-clock adjustments.
+     */
+    private CachedSnapshot cachedSnapshot;
     private final ScheduledExecutorService scheduler;
     private final ExecutorService senders = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("mohs-overview-sse-send-", 0).factory());
 
-    /** The door closed from {@link #close} onwards — what depends on it is {@link #subscribe}, and its Javadoc says why. */
+    /**
+     * The door closed from {@link #close} onwards — what depends on it is {@link #subscribe}, and its Javadoc says why.
+     */
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
-    /** Package-visible for the tests: it builds WITHOUT a timer, so {@code tick()} can be called directly for full determinism (no sleeping, the house rule). */
+    /**
+     * Package-visible for the tests: it builds WITHOUT a timer, so {@code tick()} can be called directly for full determinism (no sleeping, the house rule).
+     */
     OverviewStreamBroadcaster(Mohs mohs, Clock clock) {
         this(mohs, clock, () -> new SseEmitter(0L));
     }
 
-    /** The seam for the conflation test: an emitter whose send blocks is the only way to hold a frame in flight without a real socket. */
+    /**
+     * The seam for the conflation test: an emitter whose send blocks is the only way to hold a frame in flight without a real socket.
+     */
     OverviewStreamBroadcaster(Mohs mohs, Clock clock, Supplier<SseEmitter> newEmitter) {
         this.mohs = Objects.requireNonNull(mohs, "mohs");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -136,14 +162,16 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * <p>Fixed-delay, not fixed-rate: a slow tick (a degraded database) must not accumulate a queue
      * of ticks that then fire in a burst.
      *
-     * @param mohs the scheduling and operations facade
+     * @param mohs  the scheduling and operations facade
      * @param clock the time source used by the component
      * @return this broadcaster after scheduling periodic publication
      */
     public static OverviewStreamBroadcaster start(Mohs mohs, Clock clock) {
         OverviewStreamBroadcaster broadcaster = new OverviewStreamBroadcaster(mohs, clock);
-        broadcaster.scheduler.scheduleWithFixedDelay(broadcaster::guardedTick,
-                STREAM_INTERVAL.toMillis(), STREAM_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+        broadcaster.scheduler.scheduleWithFixedDelay(
+                broadcaster::guardedTick,
+                STREAM_INTERVAL.toMillis(), STREAM_INTERVAL.toMillis(), TimeUnit.MILLISECONDS
+        );
         return broadcaster;
     }
 
@@ -172,6 +200,16 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * @return an emitter registered for overview updates
      */
     public SseEmitter subscribe() {
+        return subscribe(true);
+    }
+
+    /**
+     * Registers a client, optionally replacing execution snapshots with a lightweight invalidation.
+     *
+     * @param executionSnapshots whether this client consumes the legacy execution list
+     * @return the subscribed emitter
+     */
+    public SseEmitter subscribe(boolean executionSnapshots) {
         SseEmitter emitter = newEmitter.get();
         if (closed.get() || !seats.tryAcquire()) {
             // A closed door or a full house — why the house has a ceiling, and why the seat is taken
@@ -182,7 +220,7 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
         // could interleave its frames with these and deliver the OLD frame last. The API contract
         // admits that reorder and at the same time tells the client not to defend against it by
         // comparing asOf — the one able to not produce it is the server.
-        Subscriber subscriber = new Subscriber(emitter);
+        Subscriber subscriber = new Subscriber(emitter, executionSnapshots);
         emitter.onCompletion(() -> release(subscriber));
         emitter.onError(_ -> release(subscriber));
         try {
@@ -190,7 +228,7 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
             // becomes the subscribe's 500 without leaving an orphan subscriber in the list — an
             // emitter that was never initialised fires no callback and would buffer every future
             // tick's sends with no ceiling
-            List<Frame> initialSnapshot = buildFrames();
+            List<Frame> initialSnapshot = snapshot(executionSnapshots, false);
             subscribers.add(subscriber);
             if (closed.get()) {
                 release(subscriber);
@@ -225,7 +263,9 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
         }
     }
 
-    /** What {@link #subscribe} returns at a closed door: a stream born already finished — the client reads end-of-stream and the async request closes immediately. */
+    /**
+     * What {@link #subscribe} returns at a closed door: a stream born already finished — the client reads end-of-stream and the async request closes immediately.
+     */
     private static SseEmitter endedStream(SseEmitter emitter) {
         completeQuietly(emitter);
         return emitter;
@@ -234,18 +274,16 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
     /**
      * Package-private for deterministic testing — the scheduling only wraps this.
      *
-     * <p>Synchronous by construction: fixed-delay plus the read scope's quiescence guarantee that one
-     * tick never overlaps another. Against a degraded database the churn stays at four connections
-     * per roughly {@code STREAM_INTERVAL + FRAME_CANCEL_GRACE}, orders of magnitude below what the
-     * engine's own poll does under the same degradation; the right layer for a finer timeout is
-     * {@code Statement.setQueryTimeout} in the store.
+     * <p>Fixed delay and the snapshot lock prevent overlapping builds. The global read permits stay
+     * held by readers that ignore cancellation, bounding database work across later builds as well.
      */
     void tick() {
-        if (subscribers.isEmpty()) {
+        List<Subscriber> recipients = List.copyOf(subscribers);
+        if (recipients.isEmpty()) {
             return;
         }
-        List<Frame> frames = buildFrames();
-        for (Subscriber subscriber : subscribers) {
+        List<Frame> frames = snapshot(recipients.stream().anyMatch(Subscriber::executionSnapshots), true);
+        for (Subscriber subscriber : recipients) {
             // Conflation: a previous frame still in flight means a slow client, so skip it — it
             // delays only itself, and the next frame is the whole snapshot again
             if (subscriber.inFlight().compareAndSet(false, true)) {
@@ -284,27 +322,29 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
         try {
             tick();
         } catch (RuntimeException e) {
-            log.warn("overview stream tick failed — clients keep their connection, retrying on the next tick ({})",
-                    STREAM_INTERVAL, e);
+            log.warn(
+                    "overview stream tick failed — clients keep their connection, retrying on the next tick ({})",
+                    STREAM_INTERVAL, e
+            );
         } catch (Error e) {
             // scheduleWithFixedDelay CANCELS a throwing task, permanently. With timeout-0L emitters,
             // every connected dashboard would freeze on stale data with no end of stream and not one
             // line of log. buildFrames rethrows an Error coming out of ExecutionException, so there
             // is a real path down to here
-            log.error("overview stream tick died with an Error — the periodic task is CANCELLED and every connected"
-                    + " dashboard will silently freeze on stale data. Restart the application.", e);
+            log.error(
+                    "overview stream tick died with an Error — closing streams so clients can fall back to polling",
+                    e
+            );
+            close();
             throw e;
         }
     }
 
     /**
-     * The current snapshot, one named event per type — a client subscribes only to what it consumes
-     * ({@code EventSource.addEventListener}). The {@code executions} frame uses
-     * {@link CursorPage#DEFAULT_PAGE_SIZE} on purpose: the dashboard's panel shows the SAME slice as
-     * the first page of {@code GET /executions}, and if they ever diverge, the divergence should be a
-     * decision rather than an accident.
+     * Share a recent snapshot across joins. Legacy clients receive an execution page; clients that
+     * opt into invalidations receive only a refresh signal and read their own filtered page.
      *
-     * <p>The five reads are independent — a structural fan-out in the shape of JEP 505 (fork the
+     * <p>The reads are independent — a structural fan-out in the shape of JEP 505 (fork the
      * subtasks, join with a deadline, one failure cancels its siblings), but with the stable API:
      * {@code StructuredTaskScope} is preview on JDK 25 and {@code --enable-preview} would pin the
      * library's host to one exact JDK (a project rule — the migration is mechanical once it
@@ -312,39 +352,84 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * {@link #STREAM_INTERVAL} (a snapshot that does not close within a tick is already stale)
      * guarantees a hung read never freezes the timer forever.
      *
-     * <p>The scope is an executor PER CALL, closed in the {@code finally} with bounded quiescence
-     * ({@link #FRAME_CANCEL_GRACE}) — the central guarantee of a structural join: NO subtask outlives
-     * the scope. An earlier version waited for nothing: {@code cancel(true)} returns immediately with
-     * a sibling thread still reading the database — cancellation is a two-phase protocol, signal AND
-     * await (JCIP §7.1.5). Under failure, the snapshot's worst case becomes
-     * {@code STREAM_INTERVAL + FRAME_CANCEL_GRACE}.
+     * <p>Cancellation signals every reader and waits up to {@link #FRAME_CANCEL_GRACE}. A driver
+     * may ignore interruption and outlive that grace; its global permit is released only when its
+     * read actually returns. Later requests therefore cannot accumulate unbounded blocked readers.
      */
-    private List<Frame> buildFrames() {
+    private List<Frame> snapshot(boolean executionSnapshots, boolean refresh) {
+        boolean locked = false;
+        try {
+            locked = snapshotLock.tryLock(STREAM_INTERVAL.toNanos(), TimeUnit.NANOSECONDS);
+            if (!locked) {
+                throw new IllegalStateException("overview snapshot is still being built");
+            }
+            if (!refresh && cachedSnapshot != null
+                    && System.nanoTime() - cachedSnapshot.createdNanos() < STREAM_INTERVAL.toNanos()
+                    && (!executionSnapshots || cachedSnapshot.executionSnapshots())) {
+                return cachedSnapshot.frames();
+            }
+            List<Frame> frames = buildFrames(executionSnapshots);
+            cachedSnapshot = new CachedSnapshot(frames, System.nanoTime(), executionSnapshots);
+            return frames;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted waiting for the overview snapshot", e);
+        } finally {
+            if (locked) {
+                snapshotLock.unlock();
+            }
+        }
+    }
+
+    private List<Frame> buildFrames(boolean executionSnapshots) {
         long deadlineNanos = System.nanoTime() + STREAM_INTERVAL.toNanos();
         // One asOf per snapshot, from the injected clock (the house invariant): the five events of
         // the same tick carry the SAME instant — it is the stamp that lets the frontend order or
         // discard a late frame, and diverging between events of one snapshot would only create false
         // precedence.
         Instant asOf = clock.instant();
-        ExecutorService scope = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("mohs-overview-frame-", 0).factory());
+        ExecutorService scope = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name(
+                "mohs-overview-frame-",
+                0
+        ).factory());
         try {
-            List<Future<Frame>> forks = List.of(
-                    fork(scope, "overview", asOf, () -> OverviewResponse.from(mohs.overview(OverviewController.DEFAULT_THROUGHPUT_WINDOW))),
+            List<Future<Frame>> forks = new ArrayList<>(List.of(
+                    fork(
+                            scope,
+                            "overview",
+                            asOf,
+                            () -> OverviewResponse.from(mohs.overview(OverviewController.DEFAULT_THROUGHPUT_WINDOW))
+                    ),
                     fork(scope, "jobs", asOf, () -> mohs.jobs().stream().map(JobResponse::from).toList()),
                     fork(scope, "nodes", asOf, () -> mohs.nodes().stream().map(NodeResponse::from).toList()),
                     // runners alongside the rest: it is what carries the per-runner CEILING (max),
                     // and concurrency without a denominator cannot say whether 59 is slack or
                     // saturation. An in-memory read of the RunnerRegistry, with no query — the
                     // cheapest of the five frames.
-                    fork(scope, "runners", asOf, () -> mohs.runners().stream().map(RunnerResponse::from).toList()),
-                    fork(scope, "executions", asOf, () -> mohs
-                            .executions(new ExecutionQuery(null, null, null, null, null, CursorPage.DEFAULT_PAGE_SIZE))
-                            .stream().map(ExecutionSummaryResponse::from).toList()));
+                    fork(scope, "runners", asOf, () -> mohs.runners().stream().map(RunnerResponse::from).toList())
+            ));
+            if (executionSnapshots) {
+                forks.add(fork(
+                        scope, "executions", asOf, () -> mohs
+                                .executions(new ExecutionQuery(
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        CursorPage.DEFAULT_PAGE_SIZE
+                                ))
+                                .stream().map(ExecutionSummaryResponse::from).toList()
+                ));
+            }
 
             List<Frame> frames = new ArrayList<>(forks.size());
 
             for (Future<Frame> fork : forks) {
                 frames.add(fork.get(deadlineNanos - System.nanoTime(), TimeUnit.NANOSECONDS));
+            }
+            if (!executionSnapshots) {
+                frames.add(new Frame("executions", new SnapshotEnvelope(asOf, Map.of("changed", true))));
             }
 
             return List.copyOf(frames);
@@ -360,7 +445,10 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
                 case null, default -> throw new IllegalStateException("snapshot frame read failed", e.getCause());
             }
         } catch (TimeoutException e) {
-            throw new IllegalStateException("snapshot frame reads exceeded " + STREAM_INTERVAL + " — database degraded?", e);
+            throw new IllegalStateException(
+                    "snapshot frame reads exceeded " + STREAM_INTERVAL + " — database degraded?",
+                    e
+            );
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while building the snapshot frame", e);
@@ -369,9 +457,20 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
         }
     }
 
-    /** One subtask of the fan-out: the read runs on a virtual thread of THIS call's scope, and the result is born as a named event, enveloped with the snapshot's {@code asOf}. */
-    private static Future<Frame> fork(ExecutorService scope, String eventName, Instant asOf, Supplier<Object> read) {
-        return scope.submit(() -> new Frame(eventName, new SnapshotEnvelope(asOf, read.get())));
+    /**
+     * One subtask of the fan-out: the read runs on a virtual thread of THIS call's scope, and the result is born as a named event, enveloped with the snapshot's {@code asOf}.
+     */
+    private Future<Frame> fork(ExecutorService scope, String eventName, Instant asOf, Supplier<Object> read) {
+        return scope.submit(() -> {
+            if (!readPermits.tryAcquire()) {
+                throw new IllegalStateException("overview read capacity is occupied by unfinished database requests");
+            }
+            try {
+                return new Frame(eventName, new SnapshotEnvelope(asOf, read.get()));
+            } finally {
+                readPermits.release();
+            }
+        });
     }
 
     /**
@@ -387,7 +486,10 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
         scope.shutdownNow();
         try {
             if (!scope.awaitTermination(FRAME_CANCEL_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
-                log.warn("snapshot frame reader ignored cancellation for {} — leaked reader thread", FRAME_CANCEL_GRACE);
+                log.warn(
+                        "snapshot frame reader ignored cancellation for {} — leaked reader thread",
+                        FRAME_CANCEL_GRACE
+                );
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -410,9 +512,11 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
     private void send(Subscriber subscriber, List<Frame> frames) {
         try {
             for (Frame frame : frames) {
+                SnapshotEnvelope data = "executions".equals(frame.name()) && !subscriber.executionSnapshots()
+                        ? new SnapshotEnvelope(frame.data().asOf(), Map.of("changed", true)) : frame.data();
                 subscriber
                         .emitter()
-                        .send(SseEmitter.event().name(frame.name()).data(frame.data(), MediaType.APPLICATION_JSON));
+                        .send(SseEmitter.event().name(frame.name()).data(data, MediaType.APPLICATION_JSON));
             }
         } catch (IOException | RuntimeException failure) {
             if (endOfStream(failure)) {
@@ -535,11 +639,17 @@ public final class OverviewStreamBroadcaster implements AutoCloseable {
      * An emitter plus two flags: {@code inFlight} is the CAS guaranteeing at most one send in flight
      * per client; {@code seated} is the CAS guaranteeing its seat is given back exactly once.
      */
-    private record Subscriber(SseEmitter emitter, AtomicBoolean inFlight, AtomicBoolean seated) {
+    private record CachedSnapshot(List<Frame> frames, long createdNanos, boolean executionSnapshots) {
+    }
 
-        /** Born seated (its seat is already taken when it is built) and busy (the initial snapshot is about to go out). */
-        Subscriber(SseEmitter emitter) {
-            this(emitter, new AtomicBoolean(true), new AtomicBoolean(true));
+    private record Subscriber(SseEmitter emitter, AtomicBoolean inFlight, AtomicBoolean seated,
+                              boolean executionSnapshots) {
+
+        /**
+         * Born seated (its seat is already taken when it is built) and busy (the initial snapshot is about to go out).
+         */
+        Subscriber(SseEmitter emitter, boolean executionSnapshots) {
+            this(emitter, new AtomicBoolean(true), new AtomicBoolean(true), executionSnapshots);
         }
     }
 }

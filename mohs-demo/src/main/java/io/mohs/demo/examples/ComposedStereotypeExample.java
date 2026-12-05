@@ -25,7 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.AliasFor;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.definition.MohsJob;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.definition.RecurringJob;
@@ -102,13 +101,17 @@ public class ComposedStereotypeExample {
         String value() default "";
     }
 
-    /** Reads as one line, and is a full {@code @MohsJob} definition after the merge. */
+    /**
+     * Reads as one line, and is a full {@code @MohsJob} definition after the merge.
+     */
     @NightlyReport("example-revenue-report")
     void revenueReport() {
         log.info("yesterday's revenue");
     }
 
-    /** A second one, guaranteed identical in policy to the first — that guarantee is the whole feature. */
+    /**
+     * A second one, guaranteed identical in policy to the first — that guarantee is the whole feature.
+     */
     @NightlyReport("example-churn-report")
     void churnReport() {
         log.info("yesterday's churn");

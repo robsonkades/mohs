@@ -17,7 +17,6 @@ package io.mohs.rest.job;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.OnDemandSpec;

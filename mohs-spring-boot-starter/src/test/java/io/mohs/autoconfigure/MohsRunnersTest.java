@@ -16,15 +16,15 @@
 package io.mohs.autoconfigure;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.resource.RunnerMode;
 
@@ -39,17 +39,51 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class MohsRunnersTest {
 
+    @Test
+    void keepsAnOrderedSnapshotOfTheConfiguredRunners() {
+        var runners = new LinkedHashMap<String, MohsProperties.Runner>();
+        var runner = new MohsProperties.Runner(RunnerMode.IO, 8, null, null, null, null);
+        runners.put("uploads", runner);
+        runners.put("exports", runner);
+
+        var properties = props(runners);
+        runners.clear();
+
+        assertThat(properties.runners().keySet()).containsExactly("uploads", "exports");
+        assertThatThrownBy(() -> properties.runners().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
     private static MohsProperties props(Map<String, MohsProperties.Runner> runners) {
         return new MohsProperties(
                 true,
                 new MohsProperties.Jdbc(null),
-                new MohsProperties.Engine(Duration.ofSeconds(5), Duration.ofSeconds(5), 50, 1, Duration.ofSeconds(30), Duration.ofSeconds(15), null, Duration.ofSeconds(60), Duration.ofDays(7), Duration.ZERO, 64, 16, false),
-                new MohsProperties.Lifecycle(MohsProperties.Lifecycle.StartMode.AUTO,
-                        new MohsProperties.Lifecycle.Shutdown(Duration.ofSeconds(30))),
-                new MohsProperties.Time(MohsProperties.Time.Mode.APPLICATION, Duration.ofSeconds(1), Duration.ofSeconds(30)),
+                new MohsProperties.Engine(
+                        Duration.ofSeconds(5),
+                        Duration.ofSeconds(5),
+                        50,
+                        1,
+                        Duration.ofSeconds(15),
+                        null,
+                        Duration.ofSeconds(60),
+                        Duration.ofDays(7),
+                        Duration.ZERO,
+                        64,
+                        16,
+                        false
+                ),
+                new MohsProperties.Lifecycle(
+                        MohsProperties.Lifecycle.StartMode.AUTO,
+                        new MohsProperties.Lifecycle.Shutdown(Duration.ofSeconds(30)), Duration.ZERO
+                ),
+                new MohsProperties.Time(
+                        MohsProperties.Time.Mode.APPLICATION,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(30)
+                ),
                 new MohsProperties.Registration(MohsProperties.Registration.OnConflict.OVERRIDE),
                 new MohsProperties.Api(false, "/api/mohs/v1"),
-                runners, Map.of());
+                runners, Map.of()
+        );
     }
 
     private static MohsProperties.Runner runnerSpec(RunnerMode mode) {
@@ -88,10 +122,12 @@ class MohsRunnersTest {
                 .extracting(MohsRunner::maxConcurrent).isEqualTo(4);
     }
 
-    /** An {@code io} runner overridden below dispatch-concurrency breaks the clamp's premise — a boot WARN naming both values, never silent degradation. */
+    /**
+     * An {@code io} runner overridden below dispatch-concurrency breaks the clamp's premise — a boot WARN naming both values, never silent degradation.
+     */
     @Test
     void ioRunnerSmallerThanTheClaimBoundIsWarnedAtAssembly() {
-        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MohsRunners.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(MohsRunners.class);
         ListAppender<ILoggingEvent> warnWatcher = new ListAppender<>();
         warnWatcher.start();
         logger.addAppender(warnWatcher);
@@ -117,7 +153,9 @@ class MohsRunnersTest {
                 .hasMessage("runner 'batch' declared more than once: mohs.runners.batch and @Bean MohsRunner batch");
     }
 
-    /** core-size is a CPU field and the default mode is io: an error pointing at the property, never a silent discard (which would become a 64-thread IO runner doing CPU-bound work). */
+    /**
+     * core-size is a CPU field and the default mode is io: an error pointing at the property, never a silent discard (which would become a 64-thread IO runner doing CPU-bound work).
+     */
     @Test
     void wrongModeFieldFailsNamingTheProperty() {
         MohsProperties.Runner spec = new MohsProperties.Runner(RunnerMode.IO, null, 2, null, null, null);
@@ -128,7 +166,9 @@ class MohsRunnersTest {
                         + " — change mohs.runners.batch.mode or remove mohs.runners.batch.core-size");
     }
 
-    /** The builder's IAE ("maxSize must be >= coreSize") alone names neither the runner nor the property — and core-size's default depends on the machine; the wrapper supplies the context. */
+    /**
+     * The builder's IAE ("maxSize must be >= coreSize") alone names neither the runner nor the property — and core-size's default depends on the machine; the wrapper supplies the context.
+     */
     @Test
     void builderRejectionIsWrappedWithThePropertyPrefix() {
         MohsProperties.Runner spec = new MohsProperties.Runner(RunnerMode.CPU, null, 4, 2, null, null);

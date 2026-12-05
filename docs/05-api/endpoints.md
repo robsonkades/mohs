@@ -12,6 +12,7 @@ the host's `server.servlet.context-path`.
 | Method | Path | Purpose | Success |
 | --- | --- | --- | --- |
 | `GET` | `/overview` | The dashboard's polling anchor | 200 |
+| `GET` | `/overview/activity` | Historical activity over 1h, 6h or 24h | 200 |
 | `GET` | `/overview/stream` | The same snapshot pushed over SSE | 200 `text/event-stream` |
 | `GET` | `/jobs` | Every registered job | 200 |
 | `GET` | `/jobs/{jobKey}` | One job | 200 |
@@ -21,11 +22,13 @@ the host's `server.servlet.context-path`.
 | `PATCH` | `/jobs/{jobKey}/schedule` | Change the schedule at runtime | 200 |
 | `GET` | `/jobs/{jobKey}/executions` | That job's executions, paginated | 200 |
 | `GET` | `/executions` | Global execution search, paginated | 200 |
-| `GET` | `/executions/{id}` | One execution, with attempts | 200 |
+| `GET` | `/executions/browse` | Cursor-based execution history used by the dashboard | 200 |
+| `GET` | `/executions/{id}` | One execution, with its latest completed attempt | 200 |
 | `POST` | `/executions/{id}/cancel` | Cooperative cancellation | **202** |
 | `POST` | `/executions/{id}/retry` | Manual retry of a `FAILED` execution | **202** |
 | `GET` | `/rate-limits` | Declared limits and bucket balances | 200 |
 | `PATCH` | `/rate-limits/{name}` | Adjust a limit at runtime | 200 |
+| `GET` | `/runners/capacity` | Responding node, active slots and executor queues | 200 |
 | `GET` | `/runners` | **This node's** runners and occupancy | 200 |
 | `GET` | `/nodes` | The cluster's nodes | 200 |
 | `GET` | `/batches/{id}` | Batch counters | 200 |
@@ -77,6 +80,19 @@ endpoint is polled.
 | 200 | |
 | 422 | `window` is not a parsable duration |
 
+### `GET /overview/activity`
+
+`GET /overview/activity?window=6h` under the configured API base returns
+cluster-wide retained counts for 1h (default), 6h or 24h. Other durations
+return 422. The existing overview snapshot and its stream keep their own
+throughput window. The activity response contains `hours`, `asOf`,
+`coveredSince`, `succeeded`, `failed` and 24 chronological `buckets`.
+Each bucket contains `start` (inclusive), `end` (exclusive), `complete`,
+`succeeded` and `failed`. The totals are sums of those same buckets.
+Only the current SUCCEEDED/FAILED state and finish time of each retained
+execution count. A rearmed retry disappears until its next terminal result.
+For incomplete buckets the counts are lower bounds, including when zero.
+
 ### `GET /overview/stream`
 
 Server-Sent Events. See [streaming](streaming.md).
@@ -100,6 +116,8 @@ Returns `JobResponse[]`. Bounded cardinality, no pagination.
   "source": "ANNOTATION", "paused": false, "nextFireAt": "2026-08-30T06:00:00Z"
 }]
 ```
+
+`description` (up to 2000 characters) and `owner` (up to 255) are nullable business metadata, included in list, detail, command responses and the jobs SSE projection. `owner` identifies the responsible person or team; it does not identify the worker or grant permissions. Older declarations return null. Clients should also tolerate absent fields when talking to an older server.
 
 `name` falls back to the `jobKey` when no label was set. `nextFireAt` is `null` for an on-demand job
 or a fixed-delay job awaiting completion. A paused job can retain its next firing
@@ -217,7 +235,7 @@ Returns `CursorPage<ExecutionSummaryResponse>`. 404 for an unknown job.
 | --- | --- | --- |
 | `status` | query | `ENQUEUED`, `RUNNING`, `RETRY_WAITING`, `SUCCEEDED`, `FAILED`, `CANCELLED`. Applies to the **derived** state |
 | `jobKey` | query | |
-| `from`, `to` | query | ISO-8601 instants, filtering `scheduled_at` |
+| `from`, `to` | query | ISO-8601 instants over `scheduled_at` in the half-open interval `[from, to)`. Both bounds round up to stored microsecond precision. An execution exactly at `to` belongs to the following interval. |
 | `cursor` | query | Opaque; the previous page's last `executionId` |
 | `size` | query | 50, max 200 |
 
@@ -233,28 +251,69 @@ Returns `CursorPage<ExecutionSummaryResponse>`. 404 for an unknown job.
 
 `firedAt` is the claim instant while `RUNNING`, and **`null` once the execution completes** —
 ownership lives in the lease table, which is deleted at completion. The historical question "when
-did each attempt start" belongs to `attempts[].startedAt` in the detail view.
+did the latest completed attempt start" belongs to `lastAttempt.startedAt` in the detail view.
 
 The `status` filter targets different storage per value: a terminal value filters the column,
 `RUNNING` filters ownership, and `ENQUEUED`/`RETRY_WAITING` filter the queue.
 
+### `GET /executions/browse`
+
+Global history exploration for the dashboard. The legacy `GET /executions` contract above is
+unchanged. This endpoint returns bounded summaries plus exact counts of the searched cohort.
+
+| Parameter | Notes |
+| --- | --- |
+| `q` | At most 200 UTF-16 characters. Literal substring of execution ID, job key, current job name and the runner of the matching recorded attempt. Unicode NFD, removal of combining marks, lower case; `%`, `_` and brackets have no wildcard meaning. An unknown historical runner does not match the current configured runner. |
+| `status`, `jobKey` | Optional derived-state and exact job filters. |
+| `from`, `to` | Inclusive lower / exclusive upper bounds on scheduled time: `[from, to)`. Both bounds round upward to the next stored microsecond, preserving their comparisons; `from` must precede `to` before rounding. |
+| `order` | `DESC` (default) or `ASC`, over unique UUIDv7 identities, representing creation order. Does not sort by scheduled time or attempt start. |
+| `size` | Default 8, from 1 to 100. |
+| `cursor` | Opaque continuation, bound to the normalized filters and order; expires after 15 minutes. Omit to refresh. |
+
+The response has `items`, `nextCursor`, `total`, `countsByStatus`, `asOf` and `checkedAt`.
+`total` includes the selected status; the six `countsByStatus` values ignore only that status
+selection, so the failure tab keeps the same text/job/time scope. Counts never derive from the
+loaded page. No payload or error diagnostics are included in `items`.
+
+The first read fixes the maximum observed identity and the clock used to distinguish ENQUEUED
+from RETRY_WAITING. Continuations recheck a digest of identities/states in that cohort; text search
+also includes the matching name/runner values. Newer identities stay outside the exploration.
+Retention, backfilled identities, changes in membership/state or expiry produce **409**; clients
+must preserve already displayed rows and explicitly refresh, not append another cohort or retry
+automatically. Even a state swap that leaves all counts unchanged is detected. Changing filters
+or order with the old cursor produces **422**. Each request still uses the host's normal read
+authorization; a cursor is not a credential or a persisted snapshot.
+
+`asOf` is the fixed visibility clock; `checkedAt` is the current request's check time. This is not
+a temporal database query or a complete historical snapshot of all fields. Loaded row values
+remain displayed until refresh; execution detail is a separate current-state read. A busy scope
+may require refresh before another page can be loaded.
+
+The JDBC implementation obtains counts, continuation and rows from one statement snapshot,
+with a three-second read budget and at most `size` execution DTOs. Work and driver/database
+buffers grow with the history inside the time/job bounds; this is not an indexed constant-cost
+text search. SQL Server uses the already-required READ_COMMITTED_SNAPSHOT setting. No schema,
+index or database setting is changed by this feature. Stores implementing only the legacy SPI
+do not acquire browse support automatically. The [JDBC browse benchmark](../../mohs-benchmark/src/test/java/io/mohs/store/jdbc/ExecutionBrowsePerformanceScenario.java)
+exercises this query across the supported databases.
+
 ### `GET /executions/{id}`
 
-The same shape **plus `attempts`**:
+The same shape **plus nullable `lastAttempt`**:
 
 ```json
 {
   "executionId": "0198e...", "jobKey": "send-invoice", "state": "FAILED",
   "scheduledAt": "...", "firedAt": null, "actor": "ops@acme.com",
-  "attempts": [
-    { "number": 1, "startedAt": "...", "finishedAt": "...", "outcome": "FAILED",    "error": "connect timed out" },
-    { "number": 2, "startedAt": "...", "finishedAt": "...", "outcome": "FAILED",    "error": "connect timed out" }
-  ]
+  "lastAttempt": {
+    "number": 2, "startedAt": "...", "finishedAt": "...", "outcome": "FAILED", "error": "connect timed out"
+  }
 }
 ```
 
 `error` is non-null exactly when `outcome` is `FAILED`. Successful and cancelled
-attempts have no error message. 404 for an unknown id.
+attempts have no error message. Before any completion, `lastAttempt` is null. A running/waiting retry
+still shows its previous completed attempt. Earlier attempts are not retained. 404 for an unknown id.
 
 ### `POST /executions/{id}/cancel`
 
@@ -264,7 +323,7 @@ not necessarily terminal.
 | Current state | Effect |
 | --- | --- |
 | `ENQUEUED` / `RETRY_WAITING` | Becomes `CANCELLED` immediately |
-| `RUNNING` | The cooperative request is recorded; the owning node observes it within at most one loop interval, and the handler decides when to stop |
+| `RUNNING` | The request is recorded. The owner signals the handler when its [cancellation scan](../03-functional/cancellation-and-timeouts.md) reaches the execution. The handler decides when to stop. |
 | Terminal | No change; the response shows the state that stood |
 
 Cancellation is never immediate and never guaranteed: a completion may win the race, and in that
@@ -332,7 +391,7 @@ Returns `RuntimePatchResponse<RateLimitResponse>`.
 | 400 | Invalid actor |
 | 404 | The limit was never declared — the body names the property to set. **A `PATCH` never creates a limit**: declaring is an act of boot, not of emergency |
 | 422 | `max < 1`; non-positive `window`; a `window` too short for `max` (the refill interval must be representable) |
-| 503 | The bucket row is under contention and the 2 s statement timeout expired — **nothing changed**; retry in a few seconds |
+| 503 | A database timeout or lock conflict interrupted the request. The adjustment may have committed before the response was read. Use `GET /rate-limits` to check the named limit's `max` and `window` before deciding whether to send another patch. |
 
 The bucket survives the adjustment, its balance clamped to the new ceiling. Lowering the limit cuts
 future throughput; it does not give back what was already consumed.
@@ -340,6 +399,12 @@ future throughput; it does not give back what was already consumed.
 ---
 
 ## Runners
+
+### `GET /runners/capacity`
+
+The response contains `nodeId`, lifecycle `state`, UTC `asOf` and the runners in the responding process. Each runner reports its name, mode, maximum concurrency, executing tasks (`active`), waiting CPU tasks (`queued`) and optional description. Counters are sampled during the request. IO runners have no executor queue. The dashboard sums active slots and ceilings within this response. A load balancer may select a different node for the next request.
+
+Hosts can supply descriptions through `mohs.runners.<name>.description` and `mohs.rate-limits.<name>.description` on their configuration declarations. Rate-limit reads and adjustments return the configured description with the shared bucket balance.
 
 ### `GET /runners`
 
@@ -395,3 +460,26 @@ no pagination.
 
 `pending` and `state` are derived from the three counters rather than stored. A seek on the primary
 key, flat in the batch's size.
+
+
+### Recorded attempt starts
+
+Job list/detail responses carry nullable `lastExecution: { executionId, attemptNumber, startedAt }`.
+It is the latest durable attempt admission observed for that job, including retries of an older
+execution ID. Null means no recorded start (also for older data), not necessarily a job that never ran.
+The snapshot survives history retention, so the referenced execution detail can return 404.
+
+Execution list/detail responses carry nullable `lastStartedAttempt: { number, startedAt }`.
+This persists independently of the latest completed `lastAttempt`. During a queued retry, it can
+still describe the preceding attempt. The existing `firedAt` is current claim acquisition and must
+not be used as actual start. Missing handlers and cancellation before admission have no recorded start.
+See [the timing and expansion contract](../06-data/attempt-start-expansion.md) for the commit/invocation
+boundary, clock assumptions and upgrade procedure.
+
+They also carry nullable `context`: current `jobName`, `activeAttemptNumber`, retry eligibility
+`nextAttemptAt`, terminal `finishedAt`, `lastFinishedAttempt: { number, finishedAt, outcome }`,
+`attemptStartRecorded`, `startedRunner` and `startedNodeId`. The latter two describe the recorded
+admission, including a previous attempt when a retry waits. Apply `attemptStartRecorded` before
+using them as the current attempt's runner/node. Timing is matched by both number and ownership
+token, without exposing the token. Lists include no error text. See the
+[read contract and schema expansion](../06-data/execution-context-expansion.md).

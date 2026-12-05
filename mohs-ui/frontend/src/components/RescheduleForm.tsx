@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { durationSeconds } from "../lib/format";
+import { acknowledgeScheduleDraft, createScheduleDraft, hasScheduleConflict, prepareScheduleSubmission, type ScheduleFields } from "../lib/scheduleDraft";
 import type { ScheduleType, ScheduleView } from "../types/api";
 
 /**
@@ -26,46 +27,59 @@ export function RescheduleForm({
   error?: string;
   onSubmit: (schedule: ScheduleView) => void;
 }) {
-  const [type, setType] = useState<ScheduleType>(current.type);
-  const [expression, setExpression] = useState(current.type === "CRON" ? current.expression : "");
-  const [zone, setZone] = useState(
-    current.type === "CRON" ? current.zone : Intl.DateTimeFormat().resolvedOptions().timeZone,
-  );
-  const [seconds, setSeconds] = useState(
-    current.type === "INTERVAL" ? String(durationSeconds(current.interval) ?? "") : "",
-  );
-  const [afterFinish, setAfterFinish] = useState(current.type === "INTERVAL" ? current.afterFinish : false);
+  const [defaultZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [draft, setDraft] = useState(() => createScheduleDraft(current, defaultZone));
+  const { type, expression, zone, seconds, afterFinish } = draft.fields;
+  const changedRemotely = hasScheduleConflict(draft, current);
+
+  useEffect(() => {
+    // Only acknowledge our submitted values. A different remote change requires an explicit reload.
+    setDraft((previous) => acknowledgeScheduleDraft(previous, current));
+  }, [current]);
+
+  function edit(fields: Partial<ScheduleFields>) {
+    setDraft((previous) => ({ ...previous, fields: { ...previous.fields, ...fields } }));
+  }
 
   function submit() {
-    if (type === "CRON") {
-      onSubmit({ type: "CRON", expression, zone });
-    } else if (type === "INTERVAL") {
-      onSubmit({ type: "INTERVAL", interval: `PT${Number(seconds)}S`, afterFinish });
-    } else {
-      onSubmit({ type: "ON_DEMAND" });
-    }
+    if (pending) return;
+    const submission = prepareScheduleSubmission(draft, current);
+    if (!submission) return;
+    setDraft(submission.draft);
+    onSubmit(submission.schedule);
   }
 
   return (
     <form
+      aria-label="Reagendar job"
+      aria-busy={pending}
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
+      {changedRemotely && (
+        <div role="alert" className="space-y-2 rounded-md border border-warning/20 bg-warning/5 p-3 text-xs leading-5 text-warning">
+          <p>O agendamento mudou enquanto este formulário estava aberto. Seu rascunho foi preservado. Recarregue os valores atuais antes de aplicar; isso substituirá o rascunho.</p>
+          <Button type="button" size="sm" variant="outline" disabled={pending}
+            onClick={() => setDraft(createScheduleDraft(current, defaultZone))}>
+            Recarregar valores atuais
+          </Button>
+        </div>
+      )}
       <div className="space-y-1">
         <Label className="text-[11px]" htmlFor="reschedule-type">
-          Type
+          Tipo
         </Label>
-        <Select value={type} onValueChange={(value) => setType(value as ScheduleType)}>
+        <Select value={type} disabled={pending} onValueChange={(value) => edit({ type: value as ScheduleType })}>
           <SelectTrigger id="reschedule-type">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="CRON">Cron</SelectItem>
-            <SelectItem value="INTERVAL">Interval</SelectItem>
-            <SelectItem value="ON_DEMAND">On demand</SelectItem>
+            <SelectItem value="INTERVAL">Intervalo</SelectItem>
+            <SelectItem value="ON_DEMAND">Sob demanda</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -74,25 +88,29 @@ export function RescheduleForm({
         <>
           <div className="space-y-1">
             <Label className="text-[11px]" htmlFor="reschedule-expression">
-              Expression · seconds first
+              Expressão · segundos primeiro
             </Label>
             <Input
               id="reschedule-expression"
+              required
               className="font-mono"
               placeholder="0 */5 * * * *"
+              disabled={pending}
               value={expression}
-              onChange={(event) => setExpression(event.target.value)}
+              onChange={(event) => edit({ expression: event.target.value })}
             />
           </div>
           <div className="space-y-1">
             <Label className="text-[11px]" htmlFor="reschedule-zone">
-              Zone
+              Fuso horário
             </Label>
             <Input
               id="reschedule-zone"
+              required
+              disabled={pending}
               className="font-mono"
               value={zone}
-              onChange={(event) => setZone(event.target.value)}
+              onChange={(event) => edit({ zone: event.target.value })}
             />
           </div>
         </>
@@ -102,37 +120,40 @@ export function RescheduleForm({
         <>
           <div className="space-y-1">
             <Label className="text-[11px]" htmlFor="reschedule-interval">
-              Interval (seconds)
+              Intervalo (segundos)
             </Label>
             <Input
               id="reschedule-interval"
+              disabled={pending}
               type="number"
-              min={1}
+              min={0.000001}
+              step="any"
+              required
               value={seconds}
-              onChange={(event) => setSeconds(event.target.value)}
+              onChange={(event) => edit({ seconds: event.target.value })}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
+          <label className="flex min-h-11 items-center gap-3 text-xs leading-5 text-muted-foreground">
+            <Checkbox
+              disabled={pending}
               checked={afterFinish}
-              onChange={(event) => setAfterFinish(event.target.checked)}
+              onCheckedChange={(checked) => edit({ afterFinish: checked === true })}
             />
-            Measure the interval from the end of the previous run (fixed delay)
+            Contar o intervalo a partir do término da execução anterior
           </label>
         </>
       )}
 
       {type === "ON_DEMAND" && (
         <p className="text-xs text-muted-foreground">
-          Disarms recurrence — the job only runs when something schedules it explicitly.
+          Desativa a recorrência. O job só executa quando há uma solicitação explícita.
         </p>
       )}
 
-      <Button type="submit" size="sm" disabled={pending} className="self-start">
-        Apply
+      <Button type="submit" size="sm" disabled={pending || changedRemotely} className="self-start">
+        {pending ? "Aplicando…" : "Aplicar"}
       </Button>
-      {error && <p className="text-xs text-critical">{error}</p>}
+      {error && <p role="alert" className="text-xs text-critical">{error}</p>}
     </form>
   );
 }

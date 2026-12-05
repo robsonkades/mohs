@@ -20,21 +20,31 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.annotation.AliasFor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.GenericBeanDefinition;
-
+import org.springframework.scheduling.annotation.Async;
+import io.mohs.core.NoInput;
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.definition.JobRegistration;
 import io.mohs.core.definition.MohsJob;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.definition.RecurringJob;
+import io.mohs.core.event.Enqueued;
+import io.mohs.core.event.ExecutionEventType;
+import io.mohs.core.event.OnExecution;
+import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
+import io.mohs.core.job.JobRef;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
@@ -52,6 +62,122 @@ class MohsJobScannerTest {
         @MohsJob(id = "welcome-email")
         void send() {
         }
+    }
+
+    @Async
+    static class AsyncJob {
+        @OnDemandJob("async-job")
+        void run() {
+        }
+    }
+
+    static class AsyncMethodJob {
+        @Async
+        @OnDemandJob("async-job")
+        void run() {
+        }
+    }
+
+    static class LazyJobFactory implements FactoryBean<WelcomeEmailJob> {
+        @Override
+        public WelcomeEmailJob getObject() {
+            return new WelcomeEmailJob();
+        }
+
+        @Override
+        public Class<?> getObjectType() {
+            return WelcomeEmailJob.class;
+        }
+    }
+
+    static class LazyObserver {
+        int calls;
+
+        @OnExecution(event = ExecutionEventType.ENQUEUED)
+        void accepted() {
+            calls++;
+        }
+    }
+
+    @Test
+    void initializesLazyRegistrationsAndObserversBeforePublication() {
+        MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.FAIL);
+        beanFactory.addBeanPostProcessor(scanner);
+        GenericBeanDefinition registration = new GenericBeanDefinition();
+        registration.setBeanClass(JobRegistration.class);
+        registration.setLazyInit(true);
+        registration.setInstanceSupplier(() -> JobRegistration.of(
+                JobRef.of("lazy-registration", NoInput.class), (_, _) -> {
+                }
+        ));
+        beanFactory.registerBeanDefinition("registration", registration);
+        GenericBeanDefinition observer = new GenericBeanDefinition();
+        observer.setBeanClass(LazyObserver.class);
+        observer.setLazyInit(true);
+        beanFactory.registerBeanDefinition("observer", observer);
+
+        scanner.afterSingletonsInstantiated();
+        onExecutionRegistry.on(new Enqueued(
+                ExecutionId.of("01991337-0000-7000-8000-00000000001c"),
+                JobKey.of("lazy-registration"), Instant.EPOCH, "tester"
+        ));
+
+        assertThat(handlerRegistry.find(JobKey.of("lazy-registration"))).isPresent();
+        assertThat(beanFactory.getBean("observer", LazyObserver.class).calls).isEqualTo(1);
+    }
+
+    @Test
+    void initializesATypedFactoryProductEvenWhenItsFactoryWasAlreadyProcessed() {
+        MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.FAIL);
+        beanFactory.addBeanPostProcessor(scanner);
+        GenericBeanDefinition factory = new GenericBeanDefinition();
+        factory.setBeanClass(LazyJobFactory.class);
+        beanFactory.registerBeanDefinition("jobFactory", factory);
+        beanFactory.getBean("&jobFactory");
+        assertThat(handlerRegistry.find(JobKey.of("welcome-email"))).isEmpty();
+
+        scanner.afterSingletonsInstantiated();
+
+        assertThat(handlerRegistry.find(JobKey.of("welcome-email"))).isPresent();
+        assertThat(jobStore.find(JobKey.of("welcome-email"))).isPresent();
+    }
+
+    @Test
+    void rejectsAsyncAdviceOnTheClassAndMethod() {
+        MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.FAIL);
+        for (Object bean : new Object[]{new AsyncJob(), new AsyncMethodJob()}) {
+            assertThatThrownBy(() -> scanner.postProcessAfterInitialization(bean, "async"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("@Async");
+        }
+    }
+
+    @Test
+    void initializesLazyJobDeclarationsBeforeFreezingButLeavesOtherBeansLazy() {
+        MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.FAIL);
+        beanFactory.addBeanPostProcessor(scanner);
+        GenericBeanDefinition job = new GenericBeanDefinition();
+        job.setBeanClass(WelcomeEmailJob.class);
+        job.setLazyInit(true);
+        beanFactory.registerBeanDefinition("lazyJob", job);
+        GenericBeanDefinition unrelated = new GenericBeanDefinition();
+        unrelated.setBeanClass(Object.class);
+        unrelated.setLazyInit(true);
+        beanFactory.registerBeanDefinition("unrelated", unrelated);
+
+        scanner.afterSingletonsInstantiated();
+
+        assertThat(handlerRegistry.find(JobKey.of("welcome-email"))).isPresent();
+        assertThat(jobStore.find(JobKey.of("welcome-email"))).isPresent();
+        assertThat(beanFactory.containsSingleton("unrelated")).isFalse();
+    }
+
+    @Test
+    void reportsADeclarationWhoseTypeWasHiddenUntilAfterStartup() {
+        MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.FAIL);
+        scanner.afterSingletonsInstantiated();
+
+        assertThatThrownBy(() -> scanner.postProcessAfterInitialization(new WelcomeEmailJob(), "lateJob"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("catalog was frozen");
     }
 
     static class DuplicateIdJobA {
@@ -107,7 +233,9 @@ class MohsJobScannerTest {
         }
     }
 
-    /** A stereotype composed by the CONSUMER on top of ours: the alias travels NightlySync.value to RecurringJob.id to MohsJob.id. */
+    /**
+     * A stereotype composed by the CONSUMER on top of ours: the alias travels NightlySync.value to RecurringJob.id to MohsJob.id.
+     */
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
     @RecurringJob(every = "PT1M")
@@ -153,15 +281,37 @@ class MohsJobScannerTest {
         MohsProperties properties = new MohsProperties(
                 true,
                 new MohsProperties.Jdbc(null),
-                new MohsProperties.Engine(Duration.ofSeconds(5), Duration.ofSeconds(5), 50, 1, Duration.ofSeconds(30), Duration.ofSeconds(15), null, Duration.ofSeconds(60), Duration.ofDays(7), Duration.ZERO, 64, 16, false),
-                new MohsProperties.Lifecycle(MohsProperties.Lifecycle.StartMode.AUTO,
-                        new MohsProperties.Lifecycle.Shutdown(Duration.ofSeconds(30))),
-                new MohsProperties.Time(MohsProperties.Time.Mode.APPLICATION, Duration.ofSeconds(1), Duration.ofSeconds(30)),
+                new MohsProperties.Engine(
+                        Duration.ofSeconds(5),
+                        Duration.ofSeconds(5),
+                        50,
+                        1,
+                        Duration.ofSeconds(15),
+                        null,
+                        Duration.ofSeconds(60),
+                        Duration.ofDays(7),
+                        Duration.ZERO,
+                        64,
+                        16,
+                        false
+                ),
+                new MohsProperties.Lifecycle(
+                        MohsProperties.Lifecycle.StartMode.AUTO,
+                        new MohsProperties.Lifecycle.Shutdown(Duration.ofSeconds(30)), Duration.ZERO
+                ),
+                new MohsProperties.Time(
+                        MohsProperties.Time.Mode.APPLICATION,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(30)
+                ),
                 new MohsProperties.Registration(onConflict),
                 new MohsProperties.Api(false, "/api/mohs/v1"),
-                Map.of(), Map.of());
-        MohsJobScanner scanner = new MohsJobScanner(providerOf(handlerRegistry), providerOf(jobStore),
-                providerOf(properties), providerOf(onExecutionRegistry));
+                Map.of(), Map.of()
+        );
+        MohsJobScanner scanner = new MohsJobScanner(
+                providerOf(handlerRegistry), providerOf(jobStore), providerOf(jobStore),
+                providerOf(properties), providerOf(onExecutionRegistry)
+        );
         scanner.setBeanFactory(beanFactory);
         return scanner;
     }
@@ -189,11 +339,27 @@ class MohsJobScannerTest {
         beanFactory.registerBeanDefinition(beanName, definition);
     }
 
-    /** ANNOTATION-sourced, the same key as WelcomeEmailJob with a different trigger — it simulates definitional drift for the on-conflict and orphan tests. */
+    /**
+     * ANNOTATION-sourced, the same key as WelcomeEmailJob with a different trigger — it simulates definitional drift for the on-conflict and orphan tests.
+     */
     private void seedDivergedStoredDefinition() {
-        JobDefinition existing = new JobDefinition(JobKey.of("welcome-email"), null, WelcomeEmailJob.class,
+        JobDefinition existing = new JobDefinition(
+                JobKey.of("welcome-email"),
+                null,
+                JobKey.of("welcome-email"),
                 new IntervalSpec(Duration.ofMinutes(5), false),
-                null, null, null, Misfire.IGNORE, false, true, 0, 0, null, null, DefinitionSource.ANNOTATION);
+                null,
+                null,
+                null,
+                Misfire.IGNORE,
+                false,
+                0,
+                0,
+                null,
+                null,
+                DefinitionSource.ANNOTATION,
+                JobKey.of("welcome-email").value()
+        );
         jobStore.upsert(existing);
     }
 
@@ -239,7 +405,9 @@ class MohsJobScannerTest {
                 .hasMessageContaining("duplicate job id 'duplicate'");
     }
 
-    /** The stereotypes carry @MohsJob as a meta-annotation, so the scanner sees through them, with @AliasFor (value = id) honoured. */
+    /**
+     * The stereotypes carry @MohsJob as a meta-annotation, so the scanner sees through them, with @AliasFor (value = id) honoured.
+     */
     @Test
     void stereotypesAreScannedThroughTheMergedMetaAnnotation() {
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
@@ -263,7 +431,9 @@ class MohsJobScannerTest {
         assertThat(handlerRegistry.find(JobKey.of("import-file"))).isPresent();
     }
 
-    /** @RecurringJob without a trigger does not silently become on-demand — the meta-annotation cannot express "at least one", so the scanner does. */
+    /**
+     * @RecurringJob without a trigger does not silently become on-demand — the meta-annotation cannot express "at least one", so the scanner does.
+     */
     @Test
     void recurringStereotypeWithoutTriggerFailsBoot() {
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
@@ -286,7 +456,9 @@ class MohsJobScannerTest {
                 .hasMessageContaining("more than one job annotation");
     }
 
-    /** The stereotypes' id is mandatory at boot (the value/id alias requires a default on the attribute — compile-time mandatoriness stayed with the general form). */
+    /**
+     * The stereotypes' id is mandatory at boot (the value/id alias requires a default on the attribute — compile-time mandatoriness stayed with the general form).
+     */
     @Test
     void blankStereotypeIdFailsBoot() {
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
@@ -298,7 +470,9 @@ class MohsJobScannerTest {
                 .hasMessageContaining("blank id");
     }
 
-    /** A recurring schedule plus a handler demanding a typed payload would fail EVERY occurrence at runtime — the boot fails with an error that teaches. */
+    /**
+     * A recurring schedule plus a handler demanding a typed payload would fail EVERY occurrence at runtime — the boot fails with an error that teaches.
+     */
     @Test
     void recurringJobWhoseHandlerDemandsTypedPayloadFailsBoot() {
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
@@ -332,7 +506,9 @@ class MohsJobScannerTest {
     // The behaviour is Spring's contract, verified empirically: an AnnotationConfigurationException
     // naming the annotation, the attributes and the method — recorded rather than re-tested here.
 
-    /** The rule decides from the DEFINITION, so it covers the general form with a trigger just the same. */
+    /**
+     * The rule decides from the DEFINITION, so it covers the general form with a trigger just the same.
+     */
     @Test
     void recurringGeneralFormWithTypedPayloadAlsoFailsBoot() {
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
@@ -357,7 +533,9 @@ class MohsJobScannerTest {
         assertThat(stored.definition().schedule()).isEqualTo(new IntervalSpec(Duration.ofMinutes(1), false));
     }
 
-    /** Map passes on purpose: an automatic firing delivers an empty map, while a one-off manual invocation of the same job may carry data. */
+    /**
+     * Map passes on purpose: an automatic firing delivers an empty map, while a one-off manual invocation of the same job may carry data.
+     */
     @Test
     void recurringHandlerAcceptingAMapIsAllowed() {
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
@@ -371,16 +549,22 @@ class MohsJobScannerTest {
     }
 
     @Test
-    void annotationCollidingWithProgrammaticDefinitionFailsBoot() {
-        jobStore.upsert(JobDefinition.of("welcome-email", Object.class, spec -> spec.onDemand()));
+    void annotationCanReplaceProgrammaticMetadataUnderOverride() {
+        jobStore.upsert(JobDefinition.of(
+                "welcome-email",
+                new OnDemandSpec(),
+                JobOptions.defaults(),
+                Misfire.IGNORE,
+                false
+        ));
         MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
         WelcomeEmailJob bean = new WelcomeEmailJob();
         registerSingleton("welcomeEmailJob", bean);
         scanner.postProcessAfterInitialization(bean, "welcomeEmailJob");
 
-        assertThatThrownBy(scanner::afterSingletonsInstantiated)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("PROGRAMMATIC");
+        scanner.afterSingletonsInstantiated();
+        assertThat(jobStore.find(JobKey.of("welcome-email")).orElseThrow().definition().source())
+                .isEqualTo(DefinitionSource.ANNOTATION);
     }
 
     @Test
@@ -424,27 +608,15 @@ class MohsJobScannerTest {
     }
 
     @Test
-    void definitionMissingFromScanIsMarkedOrphaned() {
+    void missingLocalExecutableFailsStartupWithoutMutatingSharedCatalog() {
         seedDivergedStoredDefinition(); // ANNOTATION, but nothing scanned in this round
 
-        newScanner(MohsProperties.Registration.OnConflict.OVERRIDE).afterSingletonsInstantiated();
+        assertThatThrownBy(() -> newScanner(MohsProperties.Registration.OnConflict.OVERRIDE).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("requires executable");
 
-        assertThat(jobStore.find(JobKey.of("welcome-email"))).map(StoredJob::orphaned).contains(true);
+        assertThat(jobStore.find(JobKey.of("welcome-email"))).isPresent();
     }
 
-    @Test
-    void reappearingAnnotationClearsOrphaned() {
-        seedDivergedStoredDefinition();
-        jobStore.markOrphaned(JobKey.of("welcome-email"));
-        MohsJobScanner scanner = newScanner(MohsProperties.Registration.OnConflict.OVERRIDE);
-        WelcomeEmailJob bean = new WelcomeEmailJob();
-        registerSingleton("welcomeEmailJob", bean);
-        scanner.postProcessAfterInitialization(bean, "welcomeEmailJob");
-
-        scanner.afterSingletonsInstantiated();
-
-        assertThat(jobStore.find(JobKey.of("welcome-email"))).map(StoredJob::orphaned).contains(false);
-    }
 
     /**
      * Spring initialises objects that are NOT declared beans, under the name that identifies them

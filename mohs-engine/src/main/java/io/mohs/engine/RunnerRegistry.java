@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-
+import io.mohs.core.NodeCapacity;
 import io.mohs.core.RunnerSnapshot;
 import io.mohs.core.resource.MohsRunner;
 
@@ -48,7 +48,9 @@ public final class RunnerRegistry implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(RunnerRegistry.class);
 
-    /** {@code JobDefinition.runner() == null} resolves to this name — the only runner this class insists must exist. */
+    /**
+     * {@code JobDefinition.runner() == null} resolves to this name — the only runner this class insists must exist.
+     */
     public static final String DEFAULT_RUNNER = "io";
 
     private final Map<String, LiveRunner> executors;
@@ -126,7 +128,13 @@ public final class RunnerRegistry implements AutoCloseable {
                 yield new LiveRunner(runner, new CountingExecutor(io), io::close);
             }
             case CPU -> {
-                ThreadPoolTaskExecutor cpu = MohsExecutors.cpuBoundExecutor(namePrefix, runner.coreSize(), runner.maxSize(), runner.queueCapacity(), runner.keepAlive());
+                ThreadPoolTaskExecutor cpu = MohsExecutors.cpuBoundExecutor(
+                        namePrefix,
+                        runner.coreSize(),
+                        runner.maxSize(),
+                        runner.queueCapacity(),
+                        runner.keepAlive()
+                );
                 yield new LiveRunner(runner, new CountingExecutor(cpu), cpu::destroy);
             }
         };
@@ -154,6 +162,7 @@ public final class RunnerRegistry implements AutoCloseable {
     static final class CountingExecutor implements AsyncTaskExecutor {
 
         private final AsyncTaskExecutor delegate;
+        private final AtomicInteger active = new AtomicInteger();
         private final AtomicInteger running = new AtomicInteger();
 
         CountingExecutor(AsyncTaskExecutor delegate) {
@@ -165,13 +174,15 @@ public final class RunnerRegistry implements AutoCloseable {
             running.incrementAndGet();
             try {
                 delegate.execute(() -> {
+                    active.incrementAndGet();
                     try {
                         task.run();
                     } finally {
+                        active.decrementAndGet();
                         running.decrementAndGet();
                     }
                 });
-            } catch (RuntimeException notAccepted) {
+            } catch (RuntimeException | Error notAccepted) {
                 // Gives the slot back only because the execute did NOT happen. This depends on the
                 // delegate executor never running the task on the calling thread: today that holds
                 // (AbortPolicy on CPU, rejectTasksWhenLimitReached on IO — see MohsExecutors), and
@@ -192,7 +203,10 @@ public final class RunnerRegistry implements AutoCloseable {
         int running() {
             int current = running.get();
             if (current < 0) {
-                log.warn("runner occupancy counter went negative ({}) — reporting 0; this is a bug in CountingExecutor", current);
+                log.warn(
+                        "runner occupancy counter went negative ({}) — reporting 0; this is a bug in CountingExecutor",
+                        current
+                );
                 return 0;
             }
             return current;
@@ -215,7 +229,29 @@ public final class RunnerRegistry implements AutoCloseable {
                 .toList();
     }
 
-    /** The declared ceiling lives in a different field per mode — {@code maxConcurrent} on IO, {@code maxSize} on CPU (see {@code RunnerSnapshot}). */
+    /**
+     * Samples active and queued work for the runners on this node.
+     *
+     * @return local per-runner capacity readings
+     */
+    public List<NodeCapacity.Runner> capacity() {
+        return executors.values().stream().map(runner -> {
+            var spec = runner.spec();
+            var executor = runner.executor();
+            int queued = executor.delegate instanceof ThreadPoolTaskExecutor pool ? pool.getQueueSize() : 0;
+            return new NodeCapacity.Runner(
+                    spec.name(),
+                    spec.mode(),
+                    maxOf(spec),
+                    executor.active.get(),
+                    queued
+            );
+        }).sorted(Comparator.comparing(NodeCapacity.Runner::name)).toList();
+    }
+
+    /**
+     * The declared ceiling lives in a different field per mode — {@code maxConcurrent} on IO, {@code maxSize} on CPU (see {@code RunnerSnapshot}).
+     */
     private static int maxOf(MohsRunner spec) {
         return switch (spec.mode()) {
             case IO -> spec.maxConcurrent();

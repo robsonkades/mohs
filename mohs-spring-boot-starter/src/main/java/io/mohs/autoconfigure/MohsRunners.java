@@ -22,7 +22,6 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.resource.RunnerMode;
 import io.mohs.engine.RunnerRegistry;
@@ -41,7 +40,9 @@ final class MohsRunners {
     private MohsRunners() {
     }
 
-    /** A runner alongside the source that declared it — one map carries both, instead of two parallel maps sharing a key. */
+    /**
+     * A runner alongside the source that declared it — one map carries both, instead of two parallel maps sharing a key.
+     */
     private record SourcedRunner(MohsRunner runner, String source) {
     }
 
@@ -83,13 +84,16 @@ final class MohsRunners {
      * eliminated. A WARN rather than a boot error: capping {@code io} is a legitimate operational
      * choice and the recovery path exists — the warning hands the consequence back to the operator.
      */
-    private static void warnWhenIoRunnerIsSmallerThanTheClaimBound(Map<String, SourcedRunner> byName, int dispatchConcurrency) {
+    private static void warnWhenIoRunnerIsSmallerThanTheClaimBound(Map<String, SourcedRunner> byName,
+            int dispatchConcurrency) {
         MohsRunner ioRunner = byName.get(RunnerRegistry.DEFAULT_RUNNER).runner();
         if (ioRunner.mode() == RunnerMode.IO && ioRunner.maxConcurrent() < dispatchConcurrency) {
-            log.warn("runner 'io' overridden with max-concurrent {} below mohs.engine.dispatch-concurrency {} — "
-                    + "the claim bound follows dispatch-concurrency, so the excess will be rejected by the "
-                    + "executor and sit RUNNING until the reaper reclaims it; align the two values",
-                    ioRunner.maxConcurrent(), dispatchConcurrency);
+            log.warn(
+                    "runner 'io' overridden with max-concurrent {} below mohs.engine.dispatch-concurrency {} — "
+                            + "the claim bound follows dispatch-concurrency, so the excess will be rejected by the "
+                            + "executor and sit RUNNING until the reaper reclaims it; align the two values",
+                    ioRunner.maxConcurrent(), dispatchConcurrency
+            );
         }
     }
 

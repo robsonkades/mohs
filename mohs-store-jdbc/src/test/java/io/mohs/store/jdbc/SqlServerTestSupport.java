@@ -18,7 +18,6 @@ package io.mohs.store.jdbc;
 import javax.sql.DataSource;
 
 import com.microsoft.sqlserver.jdbc.SQLServerDataSource;
-
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -38,7 +37,8 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
 final class SqlServerTestSupport {
 
     // The tag is duplicated in .github/workflows/maven.yml, which pre-pulls it while Maven compiles.
-    private static final MSSQLServerContainer CONTAINER = new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2025-latest")
+    private static final MSSQLServerContainer CONTAINER = new MSSQLServerContainer(
+            "mcr.microsoft.com/mssql/server:2025-latest")
             .acceptLicense();
 
     static {
@@ -77,19 +77,22 @@ final class SqlServerTestSupport {
         return dataSourceFor(name);
     }
 
-    /** Clears every table — the schema was applied once, when the container started. */
+    /**
+     * Clears every table — the schema was applied once, when the container started.
+     */
     static DataSource freshSchema() {
         DataSource dataSource = dataSource();
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        jdbcTemplate.execute("UPDATE mohs_job_definitions SET executable_key = job_key, recurring_payload = NULL");
         jdbcTemplate.execute("DELETE FROM mohs_job_definitions");
         jdbcTemplate.execute("DELETE FROM mohs_batches");
         jdbcTemplate.execute("DELETE FROM mohs_rate_limits");
         jdbcTemplate.execute("DELETE FROM mohs_nodes");
-        jdbcTemplate.execute("DELETE FROM mohs_ready");
-        jdbcTemplate.execute("DELETE FROM mohs_lease");
-        jdbcTemplate.execute("DELETE FROM mohs_attempt");
+        jdbcTemplate.execute("DELETE FROM mohs_work WHERE work_state = 'READY'");
+        jdbcTemplate.execute("DELETE FROM mohs_work WHERE work_state = 'LEASED'");
         jdbcTemplate.execute("DELETE FROM mohs_execution");
         jdbcTemplate.execute("DELETE FROM mohs_idempotency");
+        new JdbcTemplate(dataSource).update("UPDATE mohs_catalog SET fingerprint = NULL WHERE singleton = 1");
         return dataSource;
     }
 }

@@ -19,36 +19,50 @@ import java.time.Instant;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
-
+import io.mohs.core.TimePrecision;
 import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.JobExecutionStart;
 
 /**
- * A {@link JobDefinition} plus the operational state kept distinct from the definitional one —
- * {@code orphaned}/{@code paused} are deliberately not fields of {@link JobDefinition} (an upsert
- * never touches them); this type exists only for a combined read in {@link JobStore}.
+ * A retained active definition and its authoritative trigger state. Null nextFireAt means disarmed.
  *
- * <p>{@code nextFireAt} is the trigger's state: {@code null} means nothing to fire — on-demand, or
- * fixed-delay awaiting the end of the previous execution. The per-job mutex counter of an earlier
- * era is gone: the cap now derives from {@code mohs_lease} ({@link LeaseStore#countByJob}) — a live
- * ownership IS the occupied slot.
- *
- * @param definition the registered job definition
- * @param orphaned whether an annotation-sourced job is absent from the local code
- * @param paused whether automatic firing is suspended
- * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
+ * @param definition       persisted job configuration
+ * @param paused           whether automatic firing is suspended
+ * @param nextFireAt       the next automatic firing instant, or {@code null} when disarmed
+ * @param scheduleRevision the current series generation
+ * @param lastExecution    latest recorded attempt start for this job, or null if unavailable
  */
-public record StoredJob(JobDefinition definition, boolean orphaned, boolean paused,
-        @Nullable Instant nextFireAt) {
+public record StoredJob(JobDefinition definition, boolean paused,
+                        @Nullable Instant nextFireAt, long scheduleRevision,
+                        @Nullable JobExecutionStart lastExecution) {
 
     /**
-     * Creates a {@code StoredJob} with the supplied values.
+     * Represents a retained definition when its latest execution start is unavailable.
      *
-     * @param definition the registered job definition
-     * @param orphaned whether an annotation-sourced job is absent from the local code
-     * @param paused whether automatic firing is suspended
-     * @param nextFireAt the next automatic firing instant, or {@code null} when disarmed
+     * @param definition       retained job definition
+     * @param paused           whether automatic firing is suspended
+     * @param nextFireAt       the next automatic firing instant, or {@code null} when disarmed
+     * @param scheduleRevision the current series generation
+     */
+    public StoredJob(JobDefinition definition, boolean paused, @Nullable Instant nextFireAt, long scheduleRevision) {
+        this(definition, paused, nextFireAt, scheduleRevision, null);
+    }
+
+    /**
+     * Normalizes a present next firing time to the precision used for queue eligibility.
+     *
+     * @param definition       the registered job definition
+     * @param paused           whether automatic firing is suspended
+     * @param nextFireAt       the next automatic firing instant, or {@code null} when disarmed
+     * @param scheduleRevision the current series generation
      */
     public StoredJob {
         Objects.requireNonNull(definition, "definition");
+        if (nextFireAt != null) {
+            nextFireAt = TimePrecision.eligible(nextFireAt);
+        }
+        if (scheduleRevision < 1) {
+            throw new IllegalArgumentException("scheduleRevision must be positive");
+        }
     }
 }

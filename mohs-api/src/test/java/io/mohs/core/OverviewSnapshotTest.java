@@ -19,7 +19,6 @@ import java.time.Duration;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.execution.ExecutionState;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,10 +42,13 @@ class OverviewSnapshotTest {
         assertThat(snapshot.executionCountsByState()).containsExactly(
                 entry(ExecutionState.ENQUEUED, 0L),
                 entry(ExecutionState.RUNNING, 3L),
-                entry(ExecutionState.RETRY_WAITING, 0L));
+                entry(ExecutionState.RETRY_WAITING, 0L)
+        );
     }
 
-    /** The decision defended in code: an all-time terminal count does not enter — unbounded history on a polling anchor. */
+    /**
+     * The decision defended in code: an all-time terminal count does not enter — unbounded history on a polling anchor.
+     */
     @Test
     void rejectsTerminalStateKeys() {
         assertThatThrownBy(() -> new OverviewSnapshot(Map.of(ExecutionState.SUCCEEDED, 1L), MINUTE, RECENT))
@@ -82,9 +84,18 @@ class OverviewSnapshotTest {
         assertThat(recent.perSecond()).isEqualTo(5.0);
     }
 
-    /** Throughput is successes AND failures: a system that only fails is not idle. */
+    /**
+     * Throughput is successes AND failures: a system that only fails is not idle.
+     */
     @Test
     void theRateCountsFailuresAsWork() {
         assertThat(new ThroughputReading(Duration.ofSeconds(2), 0L, 8L).perSecond()).isEqualTo(4.0);
+    }
+
+    @Test
+    void combinedCountersCanExceedTheRangeOfOneCounter() {
+        var reading = new ThroughputReading(Duration.ofSeconds(2), Long.MAX_VALUE, Long.MAX_VALUE);
+
+        assertThat(reading.perSecond()).isEqualTo((double) Long.MAX_VALUE);
     }
 }

@@ -11,9 +11,9 @@ export function scheduleLabel(schedule: ScheduleView): string {
     case "CRON":
       return schedule.expression;
     case "INTERVAL":
-      return `every ${formatDuration(schedule.interval)}${schedule.afterFinish ? " after finish" : ""}`;
+      return `A cada ${formatDuration(schedule.interval)}${schedule.afterFinish ? " após o término" : ""}`;
     case "ON_DEMAND":
-      return "on demand";
+      return "Sob demanda";
   }
 }
 
@@ -23,8 +23,8 @@ export function scheduleTypeLabel(schedule: ScheduleView): string {
     case "CRON":
       return "cron";
     case "INTERVAL":
-      return schedule.afterFinish ? "fixed delay" : "fixed rate";
+      return schedule.afterFinish ? "Após o término" : "Intervalo fixo";
     case "ON_DEMAND":
-      return "on demand";
+      return "Sob demanda";
   }
 }

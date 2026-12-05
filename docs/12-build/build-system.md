@@ -10,7 +10,8 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`pom
 | Root | `io.github.robsonkades:mohs-parent:0.0.1-SNAPSHOT`, packaging `pom` |
 | Modules | 11 |
 | Java release | **25** |
-| Spring Boot | 4.1.1, **imported as a BOM**, not inherited as a parent |
+| Spring Boot | 4.1.2, **imported as a BOM**, not inherited as a parent |
+| Jackson | 3.1.8 BOM imported before Boot's BOM to include the CVE-2026-110879 fix |
 | Encoding | UTF-8 |
 | License | Apache 2.0, declared in the POM |
 
@@ -38,7 +39,7 @@ Two consequences that had to be handled explicitly:
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-dependencies</artifactId>
-      <version>4.1.1</version>
+      <version>4.1.2</version>
       <type>pom</type><scope>import</scope>
     </dependency>
     <!-- every io.mohs module at ${project.version} -->
@@ -99,8 +100,8 @@ notices. `NOTICE` names the adaptation and its one functional divergence from up
 | `maven-compiler-plugin` | 3.15.0 | Managed | Release 25, `-parameters` |
 | `maven-surefire-plugin` | 3.6.0 | Managed | Tests. Its default include pattern is what keeps `*Scenario` classes out of the normal run |
 | `maven-jar-plugin` | 3.5.1 | Managed; used by four modules | Stamps `Automatic-Module-Name` |
-| `spring-boot-maven-plugin` | 4.1.1 | Managed; used by `mohs-demo` | Repackage |
-| `frontend-maven-plugin` | 2.0.2 | `mohs-ui` | Installs Node v22.12.0, runs `npm ci` and `npm run build` |
+| `spring-boot-maven-plugin` | 4.1.2 | Managed; used by `mohs-demo` | Repackage |
+| `frontend-maven-plugin` | 2.0.2 | `mohs-ui` | Installs Node v22.23.5, runs `npm ci`, `npm test` and `npm run build` |
 | `maven-resources-plugin` | 3.5.0 | `mohs-ui` | Copies `frontend/dist` to `target/classes/mohs-ui-webapp` |
 | `spring-boot-configuration-processor` | Managed | `mohs-spring-boot-starter` | IDE metadata for `mohs.*` |
 
@@ -136,26 +137,28 @@ backend-only build would be hostage to whether the dev server happens to be runn
 
 `mohs-ui` has **no Java source at all**. The chain, all in `generate-resources`:
 
-1. `frontend-maven-plugin:install-node-and-npm` — Node v22.12.0, pinned.
+1. `frontend-maven-plugin:install-node-and-npm` — Node v22.23.5, pinned, installed under `target/frontend/${frontend.node.version}`. Each upgrade gets a separate directory to avoid mixing bundled npm dependencies.
 2. `npm ci` — the reproducible install.
-3. `npm run build` — `tsc -b && vite build`, output to `frontend/dist`.
-4. `maven-resources-plugin` copies `dist` to `target/classes/mohs-ui-webapp`.
+3. `npm test` — the API, dashboard state and live query contract tests.
+4. `npm run build` — `tsc -b && vite build`, output to `frontend/dist`.
+5. `maven-resources-plugin` copies `dist` to `target/classes/mohs-ui-webapp`, including third-party license notices.
 
 The output goes to a dedicated classpath location and **deliberately not to
 `classpath:/static`**, which Spring Boot serves at `/`: the dashboard is served only under
 `/mohs-ui`, so it never collides with what the host application already serves at the root.
 
-Only `frontend/` (the source) is in git; `node/`, `node_modules/` and `dist/` are build output.
+Only frontend source is in git; `target/frontend/`, `frontend/node_modules/` and `frontend/dist/`
+are build output. CI caches npm downloads, not installed Node/npm directories.
 
 ## Build reproducibility
 
 | Property | Status |
 | --- | --- |
 | Plugin versions pinned | **Yes** — including `maven-jar-plugin`, specifically so a published jar does not vary by build machine |
-| Node version pinned | Yes, v22.12.0 |
+| Node version pinned | Yes, v22.23.5 |
 | npm lockfile | Yes, `package-lock.json` with `npm ci` |
-| Dependency versions | Managed by the Spring Boot BOM plus three explicit pins |
-| Maven Wrapper | Yes |
+| Dependency versions | Managed by Spring Boot and Jackson BOMs plus explicit pins |
+| Maven Wrapper | Yes, with a pinned distribution SHA-256 |
 | `maven-enforcer-plugin` | **Not present** — no dependency-convergence check |
 | Reproducible-build timestamp | Configured through `project.build.outputTimestamp` |
 

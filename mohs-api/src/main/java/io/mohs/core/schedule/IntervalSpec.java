@@ -15,6 +15,8 @@
  */
 package io.mohs.core.schedule;
 
+import io.mohs.core.TimePrecision;
+
 import java.time.Duration;
 import java.util.Objects;
 
@@ -23,19 +25,20 @@ import java.util.Objects;
  * scheduled firing time), fixed-delay when {@code true} (anchored to the end of the previous
  * execution).
  *
- * @param interval the positive interval between firings
+ * @param interval    the positive interval between firings
  * @param afterFinish whether the interval starts at completion rather than the scheduled firing instant
  */
 public record IntervalSpec(Duration interval, boolean afterFinish) implements Schedule {
 
     /**
-     * Creates a {@code IntervalSpec} with the supplied values.
+     * Requires a positive interval representable in whole microseconds.
      *
-     * @param interval the positive interval between firings
+     * @param interval    the positive interval between firings
      * @param afterFinish whether the interval starts at completion rather than the scheduled firing instant
      */
     public IntervalSpec {
         Objects.requireNonNull(interval, "interval");
+        TimePrecision.micros(interval);
         if (interval.isZero() || interval.isNegative()) {
             throw new IllegalArgumentException("interval must be positive");
         }

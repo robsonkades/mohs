@@ -19,15 +19,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
-
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.EngineSettings;
 import io.mohs.engine.JobHandler;
@@ -54,11 +53,17 @@ class NodeChurnScenario {
 
     private static final int SEED = 8_000;
     private static final Duration OBSERVATION = Duration.ofMinutes(2);
-    /** Deliberately slow handler: with no work in flight at the moment of exit, the scenario would not test the drain at all. */
+    /**
+     * Deliberately slow handler: with no work in flight at the moment of exit, the scenario would not test the drain at all.
+     */
     private static final Duration HANDLER_WORK = Duration.ofMillis(60);
-    /** Minimum ownership before killing the node: leaving empty-handed would measure a two-node cluster and call it churn. */
+    /**
+     * Minimum ownership before killing the node: leaving empty-handed would measure a two-node cluster and call it churn.
+     */
     private static final int IN_FLIGHT_BEFORE_EXIT = 20;
-    /** The grace between drain and stop: the experiment's independent variable, not lazy synchronisation. */
+    /**
+     * The grace between drain and stop: the experiment's independent variable, not lazy synchronisation.
+     */
     private static final Duration SETTLE_BEFORE_STOP = Duration.ofSeconds(1);
     /**
      * One retry beyond the first attempt. It is what separates the two possible readings of the
@@ -84,7 +89,7 @@ class NodeChurnScenario {
         };
 
         try (ScenarioCluster cluster = new ScenarioCluster(dataSource, clock, backend.delegate())) {
-            cluster.defineJob("churn", spec -> spec.retries(RETRIES));
+            cluster.defineJob("churn", spec -> spec.withRetries(RETRIES));
             for (int i = 0; i < 3; i++) {
                 cluster.addNode(settings(), List.of());
             }
@@ -94,8 +99,10 @@ class NodeChurnScenario {
             cluster.startAll();
 
             // The node must leave with work IN HAND: wait for ownership to fill up
-            ScenarioCluster.awaitUntil(Duration.ofSeconds(30),
-                    () -> cluster.countLease() >= IN_FLIGHT_BEFORE_EXIT);
+            ScenarioCluster.awaitUntil(
+                    Duration.ofSeconds(30),
+                    () -> cluster.countLease() >= IN_FLIGHT_BEFORE_EXIT
+            );
             int inFlightAtExit = cluster.countLease();
 
             // Per-NODE ownership taken before the exit: the re-execution bound is about what the
@@ -111,7 +118,7 @@ class NodeChurnScenario {
             int heldByLeavingNode = leasesByNodeAtExit.getOrDefault(leftNodeId, 0);
 
             ScenarioCluster.Node joining = cluster.addNode(settings(), List.of());
-            joining.handlers().register(JobKey.of("churn"), handler);
+            joining.handlers().register(JobKey.of("churn"), handler, Object.class);
             joining.engine().start();
 
             boolean settled = ScenarioCluster.awaitUntil(OBSERVATION, cluster::isDrained);
@@ -120,25 +127,33 @@ class NodeChurnScenario {
             int failed = cluster.countTerminal("FAILED");
             long reExecuted = invocationsPerExecution.values().stream().filter(count -> count > 1).count();
 
-            report(settled, inFlightAtExit, exitNanos, invocations.get(), invocationsPerExecution.size(), succeeded,
-                    failed, reExecuted, cluster.failureKinds());
+            report(
+                    settled, inFlightAtExit, exitNanos, invocations.get(), invocationsPerExecution.size(), succeeded,
+                    failed, reExecuted, cluster.failureKinds()
+            );
             if (failed > 0) {
                 dumpLostWork(cluster);
             }
 
-            assertThat(settled).as("the leaving node's shards must be re-claimed — a stalled queue means the assignment did not react").isTrue();
-            // With a retry budget, a reclaimed orphan is REBORN in the queue: the synthetic attempt
-            // shows up in failureKinds (which is why that is not required to be empty), but the
-            // EXECUTION must end well. The cause goes into the message so that a red build arrives
+            assertThat(settled).as(
+                    "the leaving node's shards must be re-claimed — a stalled queue means the assignment did not react").isTrue();
+            // With a retry budget, a reclaimed orphan is REBORN in the queue; a later success
+            // replaces the synthetic failure's stored diagnostics. The EXECUTION must end well.
+            // Any remaining latest failure goes into the message so that a red build arrives
             // already attributed, without anyone having to read stdout.
             assertThat(failed)
-                    .as("a graceful exit must not lose work — with retries=%d a reclaimed orphan is redelivered, "
-                            + "not failed. Causes seen: %s", RETRIES, cluster.failureKinds())
+                    .as(
+                            "a graceful exit must not lose work — with retries=%d a reclaimed orphan is redelivered, "
+                                    + "not failed. Causes seen: %s", RETRIES, cluster.failureKinds()
+                    )
                     .isZero();
             assertThat(succeeded).as("every seeded execution must end SUCCEEDED").isEqualTo(SEED);
             assertThat(reExecuted)
-                    .as("re-execution must be bounded by what the LEAVING node held (%d) — that is the at-least-once "
-                            + "at-least-once contract; a graceful drain should leave zero", heldByLeavingNode)
+                    .as(
+                            "re-execution must be bounded by what the LEAVING node held (%d) — that is the at-least-once "
+                                    + "at-least-once contract; a graceful drain should leave zero",
+                            heldByLeavingNode
+                    )
                     .isLessThanOrEqualTo(heldByLeavingNode);
         }
     }
@@ -169,7 +184,7 @@ class NodeChurnScenario {
         };
 
         try (ScenarioCluster cluster = new ScenarioCluster(dataSource, clock, backend.delegate())) {
-            cluster.defineJob("churn", spec -> spec.retries(RETRIES));
+            cluster.defineJob("churn", spec -> spec.withRetries(RETRIES));
             for (int i = 0; i < 3; i++) {
                 cluster.addNode(settings(), List.of());
             }
@@ -177,30 +192,40 @@ class NodeChurnScenario {
             cluster.seedReady("churn", SEED, 20);
             cluster.startAll();
 
-            ScenarioCluster.awaitUntil(Duration.ofSeconds(30),
-                    () -> cluster.countLease() >= IN_FLIGHT_BEFORE_EXIT);
+            ScenarioCluster.awaitUntil(
+                    Duration.ofSeconds(30),
+                    () -> cluster.countLease() >= IN_FLIGHT_BEFORE_EXIT
+            );
             ScenarioCluster.Node leaving = cluster.nodes().get(2);
             leaving.engine().drain(Duration.ofSeconds(20));
             Thread.sleep(SETTLE_BEFORE_STOP.toMillis()); // the slack the hypothesis says is missing inside the stop
             leaving.engine().stop(Duration.ofSeconds(20));
 
             ScenarioCluster.Node joining = cluster.addNode(settings(), List.of());
-            joining.handlers().register(JobKey.of("churn"), handler);
+            joining.handlers().register(JobKey.of("churn"), handler, Object.class);
             joining.engine().start();
 
             boolean settled = ScenarioCluster.awaitUntil(OBSERVATION, cluster::isDrained);
             int succeeded = cluster.countTerminal("SUCCEEDED");
             int failed = cluster.countTerminal("FAILED");
 
-            System.out.printf("""
+            System.out.printf(
+                    """
 
-                    === Node churn — drain, settle, then stop (seed %d) ===
-                    queue settled        : %s
-                    handler invocations  : %d
-                    terminal SUCCEEDED   : %d
-                    terminal FAILED      : %d
-                    failure kinds        : %s
-                    """, SEED, settled ? "yes" : "NO", invocations.get(), succeeded, failed, cluster.failureKinds());
+                            === Node churn — drain, settle, then stop (seed %d) ===
+                            queue settled        : %s
+                            handler invocations  : %d
+                            terminal SUCCEEDED   : %d
+                            terminal FAILED      : %d
+                            failure kinds        : %s
+                            """,
+                    SEED,
+                    settled ? "yes" : "NO",
+                    invocations.get(),
+                    succeeded,
+                    failed,
+                    cluster.failureKinds()
+            );
 
             assertThat(settled).as("the queue must drain — a stall is a different bug from a loss").isTrue();
             assertThat(failed).as("a drain that is allowed to settle must lose nothing").isZero();
@@ -240,7 +265,7 @@ class NodeChurnScenario {
             // Zero budget DECLARED: it is this pair's independent variable — inheriting it from
             // the product default would make both tests measure the same thing the day that
             // default changed
-            cluster.defineJob("churn", spec -> spec.retries(0));
+            cluster.defineJob("churn", spec -> spec.withRetries(0));
             for (int i = 0; i < 3; i++) {
                 cluster.addNode(settings(), List.of());
             }
@@ -248,31 +273,35 @@ class NodeChurnScenario {
             cluster.seedReady("churn", SEED, 20);
             cluster.startAll();
 
-            ScenarioCluster.awaitUntil(Duration.ofSeconds(30),
-                    () -> cluster.countLease() >= IN_FLIGHT_BEFORE_EXIT);
+            ScenarioCluster.awaitUntil(
+                    Duration.ofSeconds(30),
+                    () -> cluster.countLease() >= IN_FLIGHT_BEFORE_EXIT
+            );
             Map<String, Integer> leasesByNodeAtExit = leasesByNode(cluster);
             cluster.nodes().get(2).engine().stop(Duration.ofSeconds(20));
             int heldByLeavingNode = leasesByNodeAtExit.getOrDefault(stoppedNodeId(cluster), 0);
 
             ScenarioCluster.Node joining = cluster.addNode(settings(), List.of());
-            joining.handlers().register(JobKey.of("churn"), handler);
+            joining.handlers().register(JobKey.of("churn"), handler, Object.class);
             joining.engine().start();
 
             boolean settled = ScenarioCluster.awaitUntil(OBSERVATION, cluster::isDrained);
             int failed = cluster.countTerminal("FAILED");
             int succeeded = cluster.countTerminal("SUCCEEDED");
 
-            System.out.printf("""
+            System.out.printf(
+                    """
 
-                    === Node churn — graceful stop with retries=0 (seed %d) ===
-                    queue settled        : %s
-                    handler invocations  : %d
-                    held by leaving node : %d
-                    terminal SUCCEEDED   : %d
-                    terminal FAILED      : %d   <- work lost, bounded by what the node held
-                    failure kinds        : %s
-                    """, SEED, settled ? "yes" : "NO", invocations.get(), heldByLeavingNode, succeeded, failed,
-                    cluster.failureKinds());
+                            === Node churn — graceful stop with retries=0 (seed %d) ===
+                            queue settled        : %s
+                            handler invocations  : %d
+                            held by leaving node : %d
+                            terminal SUCCEEDED   : %d
+                            terminal FAILED      : %d   <- work lost, bounded by what the node held
+                            failure kinds        : %s
+                            """, SEED, settled ? "yes" : "NO", invocations.get(), heldByLeavingNode, succeeded, failed,
+                    cluster.failureKinds()
+            );
 
             assertThat(settled).as("the queue must drain even when the exit costs work").isTrue();
             // Conservation BEFORE the ceiling: `isDrained` only looks at an empty queue and empty
@@ -281,25 +310,31 @@ class NodeChurnScenario {
             // interval is [0, 32] over a universe of unknown size.
             assertThat(succeeded + failed)
                     .as("conservation: every seeded execution must reach a terminal state — one that leaves "
-                            + "mohs_ready without one is a loss the FAILED ceiling cannot see")
+                            + "mohs_work without one is a loss the FAILED ceiling cannot see")
                     .isEqualTo(SEED);
             assertThat(failed)
-                    .as("KNOWN EDGE: with retries=0 a reclaimed orphan has nowhere to be rescheduled and becomes a "
-                            + "terminal FAILED. The damage must stay bounded by what the leaving node held (%d) — "
-                            + "more than that means the loss is not the shutdown window", heldByLeavingNode)
+                    .as(
+                            "KNOWN EDGE: with retries=0 a reclaimed orphan has nowhere to be rescheduled and becomes a "
+                                    + "terminal FAILED. The damage must stay bounded by what the leaving node held (%d) — "
+                                    + "more than that means the loss is not the shutdown window", heldByLeavingNode
+                    )
                     .isLessThanOrEqualTo(heldByLeavingNode);
         }
     }
 
-    /** How many leases each node holds RIGHT NOW — the snapshot the re-execution bound uses. */
+    /**
+     * How many leases each node holds RIGHT NOW — the snapshot the re-execution bound uses.
+     */
     private static Map<String, Integer> leasesByNode(ScenarioCluster cluster) {
-        return cluster.jdbc().query("SELECT node_id, count(*) AS held FROM mohs_lease GROUP BY node_id", rs -> {
-            Map<String, Integer> held = new java.util.LinkedHashMap<>();
-            while (rs.next()) {
-                held.put(rs.getString("node_id"), rs.getInt("held"));
-            }
-            return held;
-        });
+        return cluster.jdbc().query(
+                "SELECT node_id, count(*) AS held FROM mohs_work WHERE work_state = 'LEASED' GROUP BY node_id", rs -> {
+                    Map<String, Integer> held = new LinkedHashMap<>();
+                    while (rs.next()) {
+                        held.put(rs.getString("node_id"), rs.getInt("held"));
+                    }
+                    return held;
+                }
+        );
     }
 
     /**
@@ -321,31 +356,47 @@ class NodeChurnScenario {
     }
 
     private static EngineSettings settings() {
-        return new EngineSettings(Duration.ofMillis(25), Duration.ofMillis(200), 64, 32, 3,
-                Duration.ofSeconds(30), Duration.ofSeconds(15), null, Duration.ofSeconds(60));
+        return new EngineSettings(
+                Duration.ofMillis(25),
+                Duration.ofMillis(200),
+                64,
+                32,
+                3,
+                Duration.ofSeconds(15),
+                null,
+                Duration.ofSeconds(60),
+                Duration.ZERO,
+                Duration.ZERO
+        );
     }
 
-    /** What is left when something was lost: who owned it, and the full history of a few dead executions. */
+    /**
+     * What is left when something was lost: who owned the latest attempt of a few failed executions.
+     */
     private static void dumpLostWork(ScenarioCluster cluster) {
         System.out.println("nodes at the end (the leaving one is the STOPPED row):");
         printRows(cluster, "SELECT node_id, state, last_heartbeat_at, expires_at FROM mohs_nodes");
         System.out.println("who owned the lost work:");
-        printRows(cluster, """
-                SELECT a.node_id, count(*) AS lost
-                  FROM mohs_execution e JOIN mohs_attempt a ON a.execution_id = e.execution_id
-                 WHERE e.state = 'FAILED'
-                 GROUP BY a.node_id
-                """);
-        System.out.println("failed executions (up to 5, with every attempt):");
-        printRows(cluster, """
-                SELECT e.execution_id, e.state, e.scheduled_at, a.number, a.outcome, a.error_type, a.error,
-                       a.started_at, a.finished_at, a.node_id
-                  FROM mohs_execution e
-                  JOIN mohs_attempt a ON a.execution_id = e.execution_id
-                 WHERE e.state = 'FAILED'
-                   AND e.execution_id IN (SELECT execution_id FROM mohs_execution WHERE state = 'FAILED' LIMIT 5)
-                 ORDER BY e.execution_id, a.number
-                """);
+        printRows(
+                cluster, """
+                        SELECT e.last_attempt_node_id, count(*) AS lost
+                          FROM mohs_execution e
+                         WHERE e.state = 'FAILED'
+                         GROUP BY e.last_attempt_node_id
+                        """
+        );
+        System.out.println("failed executions (up to 5, latest attempt only):");
+        printRows(
+                cluster, """
+                        SELECT e.execution_id, e.state, e.scheduled_at, e.last_attempt_number, e.last_attempt_outcome,
+                               e.last_attempt_error_type, e.last_attempt_error, e.last_attempt_started_at,
+                               e.last_attempt_finished_at, e.last_attempt_node_id
+                          FROM mohs_execution e
+                         WHERE e.state = 'FAILED'
+                           AND e.execution_id IN (SELECT execution_id FROM mohs_execution WHERE state = 'FAILED' LIMIT 5)
+                         ORDER BY e.execution_id
+                        """
+        );
     }
 
     private static void printRows(ScenarioCluster cluster, String sql) {
@@ -354,18 +405,29 @@ class NodeChurnScenario {
 
     private static void report(boolean settled, int inFlightAtExit, long exitNanos, int invocations, int distinct,
             int succeeded, int failed, long reExecuted, Map<String, Integer> failureKinds) {
-        System.out.printf("""
+        System.out.printf(
+                """
 
-                === Node churn — one node leaves gracefully, one joins mid-drain (seed %d) ===
-                queue settled        : %s
-                in flight at exit    : %d
-                graceful stop took   : %.2fs
-                handler invocations  : %d over %d distinct executions
-                re-executed          : %d
-                terminal SUCCEEDED   : %d
-                terminal FAILED      : %d
-                failure kinds        : %s
-                """, SEED, settled ? "yes" : "NO — still draining at the timeout", inFlightAtExit, exitNanos / 1e9,
-                invocations, distinct, reExecuted, succeeded, failed, failureKinds);
+                        === Node churn — one node leaves gracefully, one joins mid-drain (seed %d) ===
+                        queue settled        : %s
+                        in flight at exit    : %d
+                        graceful stop took   : %.2fs
+                        handler invocations  : %d over %d distinct executions
+                        re-executed          : %d
+                        terminal SUCCEEDED   : %d
+                        terminal FAILED      : %d
+                        failure kinds        : %s
+                        """,
+                SEED,
+                settled ? "yes" : "NO — still draining at the timeout",
+                inFlightAtExit,
+                exitNanos / 1e9,
+                invocations,
+                distinct,
+                reExecuted,
+                succeeded,
+                failed,
+                failureKinds
+        );
     }
 }

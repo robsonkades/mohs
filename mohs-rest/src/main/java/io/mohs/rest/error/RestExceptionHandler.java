@@ -33,9 +33,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
-
 import tools.jackson.databind.exc.ValueInstantiationException;
-
+import io.mohs.core.ExecutionBrowseChangedException;
 import io.mohs.core.job.JobKey;
 
 /**
@@ -83,9 +82,11 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(RateLimitNotFoundException.class)
     public ProblemDetail handleRateLimitNotFound(RateLimitNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, "Rate limit not found",
+        return problem(
+                HttpStatus.NOT_FOUND, "Rate limit not found",
                 "Declare the rate limit with mohs.rate-limits.<name>.max/.window (or a @Bean RateLimit) "
-                        + "and restart; PATCH only adjusts what boot declared");
+                        + "and restart; PATCH only adjusts what boot declared"
+        );
     }
 
     /**
@@ -137,6 +138,17 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
+     * Continuations must be refreshed after retention, a membership/state change or expiry.
+     *
+     * @param ex the exception being translated
+     * @return HTTP 409 problem indicating that the search must be restarted
+     */
+    @ExceptionHandler(ExecutionBrowseChangedException.class)
+    public ProblemDetail handleExecutionBrowseChanged(ExecutionBrowseChangedException ex) {
+        return problem(HttpStatus.CONFLICT, "Execution list changed", ex.getMessage());
+    }
+
+    /**
      * Translates this exception into an HTTP problem response.
      *
      * @param ex the exception being translated
@@ -181,7 +193,11 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         if (validation == null) {
             return super.handleHttpMessageNotReadable(ex, headers, status, request);
         }
-        ProblemDetail problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "Request validation failed", validation.getMessage());
+        ProblemDetail problem = problem(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Request validation failed",
+                validation.getMessage()
+        );
         return new ResponseEntity<>(problem, HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
@@ -202,23 +218,20 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * A row contended by the engine's hot path — today only the {@code mohs_rate_limits} bucket,
-     * whose lock has a time ceiling ({@code JdbcRateLimitStore#BUCKET_LOCK_TIMEOUT}).
-     *
-     * <p>A 503 meaning "nothing changed", not a generic 500: under contention the {@code PATCH} is
-     * precisely the emergency lever the operator is pulling, and "unexpected error" would leave them
-     * unsure whether it applied — retrying on top of an already saturated row. Transient by
-     * definition ({@code TransientDataAccessException}): the same request repeated later tends to
-     * succeed.
+     * A transient database failure may occur during a write or the read that builds its response.
+     * The latter can fail after commit, so this boundary cannot promise rollback or safe replay.
      *
      * @param ex the exception being translated
      * @return the HTTP problem describing this failure
      */
     @ExceptionHandler({QueryTimeoutException.class, PessimisticLockingFailureException.class})
     public ProblemDetail handleContention(TransientDataAccessException ex) {
-        log.warn("a database row is under contention — the requested change did not apply", ex);
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Resource busy",
-                "A database row is under contention and nothing changed — retry in a few seconds");
+        log.warn("database request timed out or encountered contention; operation outcome may be unknown", ex);
+        return problem(
+                HttpStatus.SERVICE_UNAVAILABLE, "Resource busy",
+                "The database is temporarily busy. A requested change may already have applied; check the resource"
+                        + " before retrying, and reuse the same Idempotency-Key for a submission"
+        );
     }
 
     /**
@@ -233,8 +246,10 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(UnsupportedOperationException.class)
     public ProblemDetail handleNotImplemented(UnsupportedOperationException ex) {
-        return problem(HttpStatus.NOT_IMPLEMENTED, "Not implemented",
-                "This operation is part of the v1 contract but is not implemented yet");
+        return problem(
+                HttpStatus.NOT_IMPLEMENTED, "Not implemented",
+                "This operation is part of the v1 contract but is not implemented yet"
+        );
     }
 
     /**
@@ -252,7 +267,9 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 
-    /** The shape the 4xx/5xx translations above share: a status, a title naming the problem and a detail that teaches — {@link #handleUnexpected} alone keeps the status's reason phrase as its title, on purpose. */
+    /**
+     * The shape the 4xx/5xx translations above share: a status, a title naming the problem and a detail that teaches — {@link #handleUnexpected} alone keeps the status's reason phrase as its title, on purpose.
+     */
     private static ProblemDetail problem(HttpStatus status, String title, @Nullable String detail) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);

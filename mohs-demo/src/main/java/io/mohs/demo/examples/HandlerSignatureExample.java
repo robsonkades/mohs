@@ -17,10 +17,10 @@ package io.mohs.demo.examples;
 
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.definition.RecurringJob;
 import io.mohs.core.execution.JobContext;
@@ -64,13 +64,17 @@ public class HandlerSignatureExample {
 
     private static final Logger log = LoggerFactory.getLogger(HandlerSignatureExample.class);
 
-    /** The whole job, when the work needs nothing from its invocation. */
+    /**
+     * The whole job, when the work needs nothing from its invocation.
+     */
     @RecurringJob(id = "example-signature-none", every = "PT6H")
     void noParameters() {
         log.info("nothing needed from the invocation");
     }
 
-    /** The payload, typed. Only an on-demand job may demand one — an automatic occurrence has no data to give. */
+    /**
+     * The payload, typed. Only an on-demand job may demand one — an automatic occurrence has no data to give.
+     */
     @OnDemandJob(id = "example-signature-payload")
     void payloadOnly(ExportRequest request) {
         log.info("exporting {} rows of {}", request.rowCount(), request.table());
@@ -89,21 +93,24 @@ public class HandlerSignatureExample {
      * Both — and this is where {@link JobContext} earns its place:
      *
      * <ul>
-     * <li>{@link JobContext#attempt()} is 1-based and increments on a retry, while
-     *     {@link JobContext#executionId()} stays the same. "Am I a retry?" is {@code attempt() > 1},
-     *     which is how a handler makes itself idempotent about the part it already did.</li>
+     * <li>{@link JobContext#attempt()} is 1-based and increments on a retry. The stable
+     *     {@link JobContext#executionId()} can identify a saved checkpoint when resuming an export.</li>
      * <li>{@link JobContext#scheduledAt()} against {@link JobContext#firedAt()} is lateness: when
      *     this was due versus when it actually started. A growing gap is backlog.</li>
      * <li>{@link JobContext#cancellationRequested()} is <b>cooperative</b>: it turns true on a
      *     timeout, on shutdown once the drain grace expires, or when someone cancels the execution.
-     *     Long work must poll it — nothing kills a thread on your behalf. Returning normally after
-     *     seeing it records SUCCEEDED (finished work counts); throwing records CANCELLED.</li>
+     *     A normal return records success. An exception after a manual cancellation records
+     *     cancellation. An exception after a timeout or shutdown follows the retry policy.</li>
      * </ul>
      */
     @OnDemandJob(id = "example-signature-both", retries = 2, timeout = "PT10M")
     void payloadAndContext(ExportRequest request, JobContext ctx) {
         if (ctx.attempt() > 1) {
-            log.info("attempt {} of execution {} — resuming, not restarting", ctx.attempt(), ctx.executionId().value());
+            log.info(
+                    "attempt {} of execution {} — resuming, not restarting",
+                    ctx.attempt(),
+                    ctx.executionId().value()
+            );
         }
         for (int row = 0; row < request.rowCount(); row++) {
             if (ctx.cancellationRequested()) {
@@ -118,10 +125,10 @@ public class HandlerSignatureExample {
      * genuinely dynamic — but a record documents the contract, and a typo in a key becomes a
      * compilation error instead of a {@code null}.
      *
-     * @param table the database table name
-     * @param rowCount the number of rows included in the statement
-     * @param filters the enabled execution-page predicates
+     * @param table    the source table named in the export log
+     * @param rowCount the requested number of rows to process
+     * @param filters  optional export criteria keyed by field name. The sample handlers ignore this map.
      */
-    public record ExportRequest(String table, int rowCount, Map<String, String> filters) {
+    public record ExportRequest(String table, int rowCount, @Nullable Map<String, String> filters) {
     }
 }
