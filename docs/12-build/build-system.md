@@ -11,7 +11,7 @@ Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`pom
 | Modules | 11 |
 | Java release | **25** |
 | Spring Boot | 4.1.2, **imported as a BOM**, not inherited as a parent |
-| Jackson | 3.1.8 BOM imported before Boot's BOM to include the CVE-2026-110879 fix |
+| Jackson | 3.3.0 BOM imported before the Spring Boot BOM |
 | Encoding | UTF-8 |
 | License | Apache 2.0, declared in the POM |
 

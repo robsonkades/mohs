@@ -74,8 +74,7 @@
 
     <dependencyManagement>
         <dependencies>
-            <!-- Boot 4.1.2 manages Jackson 3.1.7; 3.1.8 also fixes CVE-2026-110879.
-                 Import first because this project imports Boot instead of inheriting its parent. -->
+            <!-- Import the Jackson BOM first so its versions take precedence over the Spring Boot BOM. -->
             <dependency>
                 <groupId>tools.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
