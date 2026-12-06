@@ -51,17 +51,22 @@ final class JdbcExecutionTransitions {
         ).stream().findFirst();
     }
 
-    void lockJobs(Collection<JobKey> keys) {
-        for (String key : keys.stream().map(JobKey::value).distinct().sorted().toList()) {
+    /** Locks definitions in canonical order and reports which of the locked jobs have retired. */
+    Set<JobKey> lockJobs(Collection<JobKey> keys) {
+        Set<JobKey> retired = new LinkedHashSet<>();
+        List<JobKey> ordered = keys.stream().distinct().sorted(Comparator.comparing(JobKey::value)).toList();
+        for (JobKey key : ordered) {
             jdbc.query(
-                    dialect.lockBindingOwner(), new MapSqlParameterSource("jobKey", key), rs -> {
-                        while (rs.next()) {
-                            // Exhaust the locking projection; the row values are read after acquiring the lock.
+                    dialect.lockBindingOwner(),
+                    new MapSqlParameterSource("jobKey", key.value()),
+                    rs -> {
+                        if (rs.getBoolean("retired")) {
+                            retired.add(key);
                         }
-                        return Boolean.TRUE;
                     }
             );
         }
+        return retired;
     }
 
     Set<ExecutionId> cancellationRequests(Collection<ExecutionId> ids) {
@@ -155,21 +160,6 @@ final class JdbcExecutionTransitions {
 
     record Metadata(JobKey jobKey, @Nullable String batchId, int shard, int priority,
                     boolean scheduled) {
-    }
-
-    /**
-     * Read only after locking the definitions; retirement then cannot race the chosen transition.
-     */
-    Set<JobKey> retiredJobs(Collection<JobKey> keys) {
-        Set<JobKey> retired = new LinkedHashSet<>();
-        for (var chunk : JdbcSupport.chunksOf(keys.stream().map(JobKey::value).distinct().toList())) {
-            retired.addAll(jdbc.query(
-                    "SELECT job_key FROM mohs_job_definitions WHERE job_key IN (:keys) AND retired = :retired",
-                    new MapSqlParameterSource("keys", chunk).addValue("retired", true),
-                    (rs, _) -> JobKey.of(rs.getString("job_key"))
-            ));
-        }
-        return retired;
     }
 
     void rearmTerminal(ExecutionId id, Instant finishedAt) {

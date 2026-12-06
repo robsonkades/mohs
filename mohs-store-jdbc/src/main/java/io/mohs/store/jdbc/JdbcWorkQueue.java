@@ -228,8 +228,8 @@ public final class JdbcWorkQueue implements WorkQueue {
             }
             var transitions = new JdbcExecutionTransitions(tickTemplate, delegate);
             var metadata = transitions.metadata(ordered.stream().map(Requeue::executionId).toList());
-            transitions.lockJobs(metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList());
-            var retired = transitions.retiredJobs(metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList());
+            var jobKeys = metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList();
+            var retired = transitions.lockJobs(jobKeys);
             var cancelled = transitions.cancellationRequests(ordered.stream().map(Requeue::executionId).toList());
             Map<ExecutionId, Instant> finishedCancellations = new LinkedHashMap<>();
             int requeued = 0;

@@ -21,6 +21,7 @@ import io.mohs.engine.SubmissionStore;
 import io.mohs.engine.WorkQueue;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.test.InputFixtures;
+import io.mohs.test.TestIds;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -94,5 +95,27 @@ abstract class JdbcWorkQueueContract {
 
         ready(shardedEntry("01991337-0000-7000-8000-000000000029", 8, NOW.minusSeconds(1)));
         assertThat(queue.hasVisibleWork(owned, NOW)).isTrue();
+    }
+
+    @Test
+    void aMixedClaimKeepsUnlimitedJobsEligibleWhenACappedJobIsFull() {
+        String nodeId = TestIds.value("mixed-cap-worker");
+        TestSessions.seed(dataSource, dialect, nodeId, EngineState.RUNNING, Duration.ofMinutes(5));
+        JobKey capped = JobKey.of("capped");
+        JobKey unlimited = JobKey.of("unlimited");
+        ready(
+                entry(TestIds.value("capped-a"), capped.value(), 10, 1, NOW),
+                entry(TestIds.value("capped-b"), capped.value(), 10, 1, NOW),
+                entry(TestIds.value("unlimited-a"), unlimited.value(), 20, 1, NOW),
+                entry(TestIds.value("unlimited-b"), unlimited.value(), 20, 1, NOW)
+        );
+        rawJdbcTemplate.update(
+                "UPDATE mohs_job_definitions SET max_concurrent_executions = 1 WHERE job_key = ?",
+                capped.value()
+        );
+
+        assertThat(queue.claim(0, nodeId, 1, List.of(capped), NOW)).hasSize(1);
+        var claimed = queue.claim(0, nodeId, 4, List.of(capped, unlimited), NOW);
+        assertThat(claimed).extracting(WorkQueue.ClaimedWork::jobKey).containsExactly(unlimited, unlimited);
     }
 }

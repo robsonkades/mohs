@@ -41,23 +41,33 @@ final class JdbcAdmission {
         Map<String, Long> capacity = new HashMap<>();
         for (var chunk : JdbcSupport.chunksOf(keys)) {
             var parameters = new MapSqlParameterSource("jobKeys", chunk);
+            List<String> cappedJobs = new ArrayList<>();
             jdbc.query(
                     """
-                            SELECT job_key, max_concurrent_executions, paused, retired
+                            SELECT job_key, max_concurrent_executions, retired
                             FROM mohs_job_definitions WHERE job_key IN (:jobKeys)
                             """, parameters, rs -> {
-                        boolean active = !rs.getBoolean("retired");
-                        long cap = rs.getLong("max_concurrent_executions") == 0 ? Long.MAX_VALUE : rs.getLong(
-                                "max_concurrent_executions");
-                        capacity.put(rs.getString("job_key"), active ? cap : 0L);
+                        if (rs.getBoolean("retired")) {
+                            return;
+                        }
+                        String key = rs.getString("job_key");
+                        long cap = rs.getLong("max_concurrent_executions");
+                        capacity.put(key, cap == 0 ? Long.MAX_VALUE : cap);
+                        if (cap > 0) {
+                            cappedJobs.add(key);
+                        }
                     }
             );
-            jdbc.query(
-                    dialect.countLeasesByJob(), parameters, rs -> {
-                        long occupied = rs.getLong("leases");
-                        capacity.computeIfPresent(rs.getString("job_key"), (_, cap) -> Math.max(0, cap - occupied));
-                    }
-            );
+            if (!cappedJobs.isEmpty()) {
+                jdbc.query(
+                        dialect.countLeasesByJob(),
+                        new MapSqlParameterSource("jobKeys", cappedJobs),
+                        rs -> {
+                            long occupied = rs.getLong("leases");
+                            capacity.computeIfPresent(rs.getString("job_key"), (_, cap) -> Math.max(0, cap - occupied));
+                        }
+                );
+            }
         }
         List<String> selected = new ArrayList<>();
         for (var candidate : candidates) {

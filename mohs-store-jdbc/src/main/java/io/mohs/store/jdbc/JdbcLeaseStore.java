@@ -178,8 +178,8 @@ public final class JdbcLeaseStore implements LeaseStore {
                 .toList();
         var transitions = new JdbcExecutionTransitions(jdbcTemplate, delegate);
         var metadata = transitions.metadata(ordered.stream().map(CompletionResult::executionId).toList());
-        transitions.lockJobs(metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList());
-        var retired = transitions.retiredJobs(metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList());
+        var jobKeys = metadata.values().stream().map(JdbcExecutionTransitions.Metadata::jobKey).toList();
+        var retired = transitions.lockJobs(jobKeys);
         var cancelled = transitions.cancellationRequests(ordered.stream().map(CompletionResult::executionId).toList());
         ordered = ordered.stream().map(result -> cancelled.contains(result.executionId()) ? result.honourCancellation()
                 : retired.contains(result.jobKey()) ? result.honourRetirement() : result).toList();
