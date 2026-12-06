@@ -54,9 +54,9 @@ Measure those resources before changing their limits; virtual threads do not add
 So a longer poll with more rounds recovers most of the throughput of a short poll — useful when you
 want fewer, larger interactions with the database.
 
-**The rounds are bounded**, and knowing why matters: the tick emits its heartbeat **once, before** the
-rounds, so `claimRounds × claim-latency` approaching `node-lease-ttl` would let the node's lease
-expire mid-round and have a peer's reaper duplicate everything in flight. The budget is
+Each tick checks the session before starting its rounds. The built-in JDBC dialects use a read between renewals.
+The renewal deadline is one third of the node lease TTL and includes time spent in database calls.
+Long claim rounds can delay renewal and allow the session to expire while work is in flight. The budget is
 `node-lease-ttl / 4`, checked at each lap boundary **and at each shard probe**. A longer tick also
 delays the timeout and cancel signals — one more reason for rounds to be few.
 
@@ -68,13 +68,11 @@ delays the timeout and cancel signals — one more reason for rounds to be few.
 | Lowest idle cost | High `max-poll-interval` |
 | **Lowest cross-node dispatch latency** | **Low `max-poll-interval`** — this is the knob for it |
 
-The last row is the important one. The local hand-off wakes only the JVM that enqueued; any other
-node discovers work through its poll. Measured on an idle four-node cluster: the node that received
-the POST dispatched at p50 25 ms, the other three at 504 / 612 / 844 ms — bounded by
-`max-poll-interval`.
-
-Remember the two caps on the actual sleep: the nearest armed trigger shortens it (floored at
-`poll-interval`), and `node-lease-ttl / 3` overrides both.
+An enqueue wakes the local JVM. Other nodes discover the job when they poll. In an idle four-node
+benchmark, the node that received the POST dispatched at p50 25 ms. The other three recorded
+p50s of 504, 612 and 844 ms. `max-poll-interval` caps the sleep between ticks. Dispatch also
+includes time spent running the tick, acquiring the job and handing it off. An upcoming trigger
+can shorten the sleep to the poll floor, and the node's renewal deadline can shorten it further.
 
 ### 4. The connection pool
 
@@ -158,16 +156,30 @@ Increase dispatch and pool capacity independently and keep only changes supporte
 
 ### Cross-node latency experiment
 
+For a latency-sensitive two-worker SQL Server deployment, start with a 100 ms ceiling on both workers.
+
 ```yaml
 mohs:
   engine:
     poll-interval: 25ms
-    max-poll-interval: 250ms     # the knob for CROSS-NODE latency
-    batch-size: 50
-    dispatch-concurrency: 64
+    max-poll-interval: 100ms
 ```
 
-Accept a higher idle query rate in exchange.
+A SQL Server benchmark submitted 18 jobs/s to one worker at a time, with 16 dispatch slots
+and 14 connections per worker. The table shows p95 from scheduled time to recorded attempt start
+for manual `slow-job` executions on the **other** worker. Each block used a different HTTP receiver.
+The last column counts shard visibility queries across both workers while the queue was empty
+and scheduled triggers were paused.
+
+| Poll ceiling | p95 with POSTs to worker 1 | p95 with POSTs to worker 2 | Idle visibility queries/s |
+| --- | ---: | ---: | ---: |
+| 2 s (default) | 199 ms | 206 ms | 1.2 |
+| 200 ms | 146 ms | 201 ms | 10.0 |
+| 100 ms | 153 ms | 157 ms | 18.8 |
+
+Keep the 2 s default when idle database traffic is the priority. At 100 ms, the two workers
+together issued an additional 1.5–1.7 visibility queries/s under load and about 17.6/s when idle.
+At 200 ms the idle cost was about half that of 100 ms, and the latency benefit varied across runs.
 
 ### CPU-bound work
 
@@ -203,7 +215,7 @@ mohs:
     dispatch-concurrency: 16
 ```
 
-Idle cost approaches one existence probe per 30 s per node, thanks to the idle gate.
+Once idle, each worker issues one shard visibility query per claim round. Its sleep interval is bounded by both `max-poll-interval` and one third of the node lease TTL.
 
 ## Database-side tuning
 

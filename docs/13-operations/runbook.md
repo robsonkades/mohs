@@ -241,8 +241,9 @@ SELECT node_id, state, last_heartbeat_at, revoked, expires_at,
   FROM mohs_nodes ORDER BY last_heartbeat_at DESC;
 ```
 
-Rows older than `node-lease-ttl × 10` should not be there — the purge collects them. Their presence
-means the purge step is failing (check `mohs.tick.failed{step="stale-node-purge"}`).
+Once per node lease TTL, each worker can collect revoked rows whose last heartbeat is older than
+ten lease TTLs and which have no outstanding ownership. If eligible rows persist across cleanup
+intervals, check `mohs.tick.failed{step="stale-node-purge"}`.
 
 ## Capacity changes
 

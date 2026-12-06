@@ -63,7 +63,7 @@ open connections before accepting work.
 
 ### Initial membership and processing
 
-After startup delay, the node registers its immutable executable catalog and fresh session. A catalog mismatch refuses entry before claim. Each tick renews a valid session, then rotates bounded recovery, firing, acquisition and maintenance stages. Candidate policies are bulk-loaded per page; there is no full definitions snapshot on every tick. Initial queue state is unknown, so the node probes for work.
+After startup delay, the node registers its immutable executable catalog and fresh session. A catalog mismatch refuses entry before claim. With a built-in JDBC dialect, the worker checks the session and database time on each tick. It renews its session after one third of its TTL or when its lifecycle state changes. Pause, resume and drain wake the loop to publish the change. Recovery, firing, acquisition and maintenance share the tick budget. The worker loads candidate policies per page and probes the queue on startup.
 
 ## Shutdown
 

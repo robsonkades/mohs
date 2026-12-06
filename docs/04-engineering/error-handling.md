@@ -49,7 +49,7 @@ The governing principle, stated in `Engine#runMaintenance`:
 | Scope | Failure isolation |
 | --- | --- |
 | One tick step (`signalJobTimeouts`, `pollCancelRequests`, `signalWatchdogOverruns`, `reapOrphanedLeases`, `reconcileOwnStrayLeases`, `purgeStaleNodeRows`) | Isolated individually. A failure logs a WARN, increments `mohs.tick.failed{step}`, and **claim and dispatch continue this tick** |
-| The heartbeat | **Deliberately not isolated** — with no heartbeat the node is already dead to its peers, so continuing the tick would help nobody |
+| Session observation or renewal | A database error ends this tick. The next tick uses the locking renewal path before it resumes work. The database still enforces the session's persisted expiry. |
 | One due trigger | Isolated. One job's failure does not take down the sweep of the others, nor the tick's claim |
 | One claimed execution's dispatch | Isolated. Without it, a single executor rejection mid-batch would abort the loop and leave the following, already-owned executions orphaned |
 | One listener | Isolated. A throwing listener never affects the job, nor the other listeners |

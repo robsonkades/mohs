@@ -6,6 +6,8 @@ The configured dialect is explicit: `mohs.jdbc.dialect` accepts `postgresql`, `m
 
 `JdbcDelegate` supplies common statements. Concrete delegates override syntax or execution shape only where necessary. Named-parameter drift checks complement real protocol tests; text equality alone does not prove locking correctness. Complete transactions also contain SQL in their cohesive operation implementations, such as catalog publication and acceptance.
 
+External delegates can opt into two polling queries independently. With the default implementations, the engine renews the session under its lock and calls the existing visibility query for the owned shards. A delegate that supplies `liveSessionObservation()` returns its database clock projection and `expires_at` in one row. A delegate that supplies `visibleShardSample()` chooses the row-limit syntax for its database.
+
 | Concern | PostgreSQL | MySQL | SQL Server | H2 |
 |---|---|---|---|---|
 | Operational timestamp | TIMESTAMP(6) | DATETIME(6) | DATETIME2(6) | TIMESTAMP(6) |

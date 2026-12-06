@@ -111,7 +111,7 @@ attempt.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `Could not initialize class *TestSupport` in tests | **Docker is not running** | Start Docker. An environment failure, not a regression |
-| Deadlocks on SQL Server | Every node issues the same purge `DELETE` each tick | It is isolated by `runMaintenance` and does not stop the claim. Watch `mohs.tick.failed{step="stale-node-purge"}` |
+| Deadlocks involving `mohs_nodes` on SQL Server | Stale-node cleanup can contend with transactions that lock a node session | Check the deadlock graph and `mohs.tick.failed{step="stale-node-purge"}`. Each worker attempts cleanup on its first eligible tick and then at most once per node lease TTL. |
 | Boot refuses with `READ_COMMITTED_SNAPSHOT is OFF` on SQL Server | RCSI is a requirement of the dialect — without it reads block against the claim's locks | Enable RCSI during a planned database maintenance window, following your platform's connection-drain procedure, then restart the application |
 | `Msg 1946 ... exceeds the maximum length of 900 bytes` on SQL Server enqueue | The `mohs_idempotency` clustered-key limit | Compare the deployed primary key with `schema-sqlserver.sql`, which declares `pk_mohs_idempotency` as `NONCLUSTERED`. Plan any correction against the actual database layout |
 | Slow `GET /overview` | The backlog `COUNT(*)`, not history | Measured ~13.2 ms at a 500 k backlog. Reduce the backlog |

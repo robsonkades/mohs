@@ -2,7 +2,7 @@
 
 The coordinator reads a keyset page of up to 128 visible job identities per shard, then bulk-loads those policies. It advances past excluded pages, so a large closed-window prefix cannot monopolize candidate selection. A nonempty positive job-key filter reaches the claim transaction; the engine never uses the store's explicitly unrestricted empty filter.
 
-The claim locks the process session, observes database time, locks candidate jobs in canonical order, verifies active definitions and computes positive per-job concurrency headroom from current grants. Zero cap is unlimited. A fresh observation after admission locks validates the session again and supplies claimed_at. The caller's horizon can restrict eligibility but cannot move it beyond database time.
+The claim locks the process session, observes database time and locks candidate jobs in canonical order. After locking the definitions, it queries current grant counts only for active jobs with a positive concurrency cap. A zero cap allows any number of grants for that job, subject to the worker's available capacity. A fresh observation after admission locks validates the session again and supplies claimed_at. The caller's horizon can restrict eligibility but cannot move it beyond database time.
 
 The work row changes atomically from READY to LEASED. PostgreSQL uses a picked CTE and UPDATE RETURNING; SQL Server uses UPDATE OUTPUT; MySQL/H2 use a locking pick and guarded UPDATE in the same READ_COMMITTED transaction. There is no queue-delete/lease-insert transition. See the [dialects](../06-data/dialects.md) for actual differences and [transactions](../04-engineering/transactions.md) for lock order.
 
@@ -24,6 +24,8 @@ Window and availability checks are cached per resource within their admission ph
 
 Priority, visibility and execution ID order the selected candidate set. Pages and shard rotation do not provide global FIFO or global priority. Repeatedly closed windows and exhausted rates can defer work indefinitely. Retired definitions cannot acquire more work; a grant already acquired may finish against its snapshot.
 
-One TTL/4 monotonic budget covers the entire round, with a rotating stage cursor. SQL deadlines are separate and cannot interrupt every pool/driver operation precisely at a checkpoint. max-poll-interval bounds sleep, not queue or dispatch latency. Idle existence checks avoid redundant shard laps once emptiness is established.
+One TTL/4 monotonic budget covers the entire round, with a rotating stage cursor. SQL deadlines are separate and cannot interrupt every pool/driver operation precisely at a checkpoint. max-poll-interval bounds sleep, not queue or dispatch latency.
+
+After a complete lap leaves claim capacity unused, the built-in JDBC dialects sample up to 64 visible READY entries across the worker's shards. A shorter sample identifies every shard with visible work at the time of the query. The worker visits those shards in its usual rotation on the same tick. A full sample or a failed query leaves all owned shards eligible, so a backlog on one shard cannot hide another shard. The limit bounds the number of entries returned. A large queue of future jobs can still increase index reads while the database checks visibility.
 
 Candidate pagination bounds returned policy metadata. DISTINCT over a deep backlog can still inspect many index entries. Use actual plans and arrival/backlog measurements before claiming bounded database work or capacity.
