@@ -34,7 +34,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * deployment actually has, not the container's locking default. {@code master}, which cannot enable
  * the setting, stays reachable through {@link #dataSourceFor(String)} as the permanent negative case.
  */
-final class SqlServerTestSupport {
+public final class SqlServerTestSupport {
 
     // The tag is duplicated in .github/workflows/maven.yml, which pre-pulls it while Maven compiles.
     private static final MSSQLServerContainer CONTAINER = new MSSQLServerContainer(
@@ -80,7 +80,7 @@ final class SqlServerTestSupport {
     /**
      * Clears every table — the schema was applied once, when the container started.
      */
-    static DataSource freshSchema() {
+    public static DataSource freshSchema() {
         DataSource dataSource = dataSource();
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.execute("UPDATE mohs_job_definitions SET executable_key = job_key, recurring_payload = NULL");

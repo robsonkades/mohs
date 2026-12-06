@@ -214,6 +214,17 @@ public interface JdbcDelegate {
     String nowQuery();
 
     /**
+     * Optional read of the live session matching {@code :nodeId}, {@code :state} and {@code :revoked}.
+     * Its row must expose the clock projection expected by {@link #readNow(ResultSet)} and
+     * the session's {@code expires_at}. Existing delegates keep renewing under the session lock.
+     *
+     * @return the observation query, or {@code null} to use the locking renewal path
+     */
+    default @Nullable String liveSessionObservation() {
+        return null;
+    }
+
+    /**
      * Exclusive session lock shared by claim, completion, renewal and revocation.
      *
      * @return SQL that locks and reads the node session
@@ -522,6 +533,14 @@ public interface JdbcDelegate {
                     SELECT 1 FROM mohs_work WHERE work_state = 'READY' AND shard IN (:shards) AND visible_at <= :now
                 ) THEN 1 ELSE 0 END
                 """;
+    }
+
+    /**
+     * @return SQL projecting up to {@code :limit} shard ids visible at {@code :now} within
+     * {@code :shards}, or {@code null} to use {@link #visibleWorkExists()}
+     */
+    default @Nullable String visibleShardSample() {
+        return null;
     }
 
     /**

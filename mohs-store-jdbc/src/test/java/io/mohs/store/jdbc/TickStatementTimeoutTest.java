@@ -115,6 +115,7 @@ class TickStatementTimeoutTest {
     @Test
     void theHeartbeatAndThePeersReadAreBounded() {
         nodeStore.renew(NODE, EngineState.RUNNING, Duration.ofSeconds(15));
+        nodeStore.observeLiveSession(NODE, EngineState.RUNNING);
         nodeStore.findAll();
 
         assertEveryStatementIsBounded();
@@ -251,6 +252,7 @@ class TickStatementTimeoutTest {
         forgetSetupStatements();
 
         workQueue.hasVisibleWork(List.of(0), NOW);
+        workQueue.visibleShards(List.of(0), NOW);
         List<WorkQueue.ClaimedWork> claimed = workQueue.claim(0, NODE, 10, List.of(), NOW);
         int requeued = workQueue.requeue(List.of(new WorkQueue.Requeue(
                 ExecutionId.of("01991337-0000-7000-8000-00000000001b"),

@@ -74,7 +74,8 @@ final class CommunityDelegate implements JdbcDelegate {
 
     @Override
     public String nowQuery() {
-        return delegate.nowQuery();
+        // A valid standalone statement need not be embeddable in another SELECT.
+        return delegate.nowQuery() + ";";
     }
 
     @Override

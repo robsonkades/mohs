@@ -173,6 +173,7 @@ public final class Engine implements MohsLifecycle {
      * Expiration lives on each receipt; full batches resume shortly without blocking a heartbeat.
      */
     private final Cadence idempotencyPrune;
+    private final Cadence staleNodePurge;
     private final @Nullable Cadence historyPrune;
 
     private final AtomicReference<EngineState> state = new AtomicReference<>(EngineState.CREATED);
@@ -206,9 +207,8 @@ public final class Engine implements MohsLifecycle {
     private int stageCursor;
     private static final RoundStage[] ROUND_STAGES = RoundStage.values();
     /**
-     * Did the last COMPLETE lap leave claim capacity unused? That arms the existence check before
-     * another lap (see {@link #claimAndDispatch}). It does not assert that the queue is empty: a fresh
-     * probe still decides. Saturation and incomplete budget-limited laps do not arm this gate.
+     * A complete lap with unused claim capacity arms a fresh shard visibility query before
+     * the next lap. Saturation and incomplete budget-limited laps keep the direct claim path.
      *
      * <p>Touched only by the tick's thread (JCIP 3.3). It starts {@code false}: the first tick of an
      * engine that has just come up has not observed an underfilled lap.
@@ -335,6 +335,7 @@ public final class Engine implements MohsLifecycle {
         metrics.bindNodeGauges(inFlightAttempts::size, settings.dispatchConcurrency());
         metrics.bindQueueDepthGauge(queueDepth::get);
         this.idempotencyPrune = new Cadence(IDEMPOTENCY_PRUNE_INTERVAL);
+        this.staleNodePurge = new Cadence(settings.nodeLeaseTtl());
         this.historyPrune = settings.historyRetention().isPositive() ? new Cadence(HISTORY_PRUNE_INTERVAL) : null;
     }
 
@@ -412,7 +413,7 @@ public final class Engine implements MohsLifecycle {
         if (settings.pollInterval().compareTo(heartbeatCadence) > 0) {
             log.warn(
                     "effective tick cadence is capped at node-lease-ttl/3 ({}) — mohs.engine.poll-interval ({}) "
-                            + "exceeds it; the heartbeat each tick carries is what keeps this node alive to its peers",
+                            + "exceeds the session renewal interval",
                     heartbeatCadence, settings.pollInterval()
             );
         }
@@ -430,6 +431,7 @@ public final class Engine implements MohsLifecycle {
         if (!state.compareAndSet(EngineState.RUNNING, EngineState.PAUSED)) {
             throw new IllegalStateException("pause() only valid from RUNNING, was " + state.get());
         }
+        wake();
     }
 
     @Override
@@ -455,6 +457,7 @@ public final class Engine implements MohsLifecycle {
         if (!state.compareAndSet(current, EngineState.DRAINING)) {
             throw new IllegalStateException("concurrent state change during drain(), was " + state.get());
         }
+        wake();
         // The INFO exists because this wait is the MOST EXPENSIVE stretch of the shutdown and was the
         // only one with no trace: whoever read the log saw the web server's graceful shutdown (which
         // runs afterwards) and blamed it for the whole time. The "at least" is literal, not modesty:
@@ -658,6 +661,9 @@ public final class Engine implements MohsLifecycle {
      * the table would grow forever.
      */
     private void purgeStaleNodeRows() {
+        if (!staleNodePurge.due()) {
+            return;
+        }
         // The store also requires revocation and no outstanding ownership before deleting a session.
         Instant cutoff = membership.observedAt().minus(settings.nodeLeaseTtl().multipliedBy(STALE_NODE_RETENTION_LEASES));
         int purged = nodeStore.deleteHeartbeatsBefore(cutoff);
@@ -776,9 +782,7 @@ public final class Engine implements MohsLifecycle {
      * timestamp even after commit; one follow-up at the floor avoids resuming a long idle backoff.
      *
      * <p>The sleep is interruptible by {@link #wake} (a local enqueue; and stop/resume) and is ALWAYS
-     * bounded by {@code nodeLeaseTtl/3}: the heartbeat runs once per tick, so the tick's cadence is the
-     * liveness promise's cadence — a badly configured backoff ceiling must not let an idle node be
-     * declared dead by its peers' reaper.
+     * bounded by the time remaining until session renewal, including time already spent on the tick.
      *
      * <p>On top of that, the per-trigger cap ({@link #cappedByNextFire}): the backoff is blind to
      * deadlines, and a recurring job has a known one — {@code next_fire_at}. Both caps shorten the
@@ -864,7 +868,7 @@ public final class Engine implements MohsLifecycle {
      * Returns whether an explicit signal was consumed; timeouts and spurious wakes keep backing off.
      */
     private boolean awaitWork(Duration delay) {
-        Duration heartbeatCadence = heartbeatCadence();
+        Duration heartbeatCadence = membership.untilRenewal();
         Duration bounded = delay.compareTo(heartbeatCadence) > 0 ? heartbeatCadence : delay;
         Duration untilCleanup = idempotencyPrune.untilDue();
         if (untilCleanup.compareTo(settings.pollInterval()) < 0) {
@@ -921,9 +925,8 @@ public final class Engine implements MohsLifecycle {
     }
 
     /**
-     * It always publishes a heartbeat reflecting the current state — even outside {@code RUNNING}
-     * (useful for {@code GET /nodes} to show "paused" or "draining"). Claim and reclaim only run in
-     * {@code RUNNING}.
+     * It observes the live session or renews it when its deadline or a state change requires a write.
+     * Claim and reclaim only run in {@code RUNNING}.
      *
      * @return what the loop needs to know in order to decide the next sleep ({@link TickOutcome})
      */
@@ -1384,10 +1387,8 @@ public final class Engine implements MohsLifecycle {
     }
 
     /**
-     * The tick's "acquisition to dispatch" step, with the idle gate in front: after a complete round
-     * leaves claim capacity unused, an existence probe answers for the whole lap — 1 statement in place of
-     * {@link Shards#SHARD_COUNT}, which was measured at 96% of an idle node's query cost. When the
-     * probe finds work, the lap runs on THIS same tick: a saving, never added latency.
+     * After an underfilled lap, asks the store which owned shards to visit. Candidates from that
+     * snapshot are checked on the same tick using the normal rotation and transactional claim.
      */
     private int claimAndDispatch(Map<JobKey, StoredJob> definitions, List<Integer> ownedShards, TickBudget budget) {
         if (ownedShards.isEmpty()) {
@@ -1395,14 +1396,15 @@ public final class Engine implements MohsLifecycle {
             return 0;
         }
         warnedAboutOwningNoShard = false;
-        if (probeBeforeClaim && !probeSaysThereIsWork(ownedShards)) {
+        Set<Integer> visible = probeBeforeClaim ? probeVisibleShards(ownedShards) : null;
+        if (visible != null && visible.isEmpty()) {
             return 0;
         }
-        LapOutcome outcome = claimLaps(definitions, ownedShards, budget);
+        LapOutcome outcome = claimLaps(definitions, ownedShards, visible, budget);
         // A complete underfilled lap can have claimed work. Probe before paying for another empty
         // shard pass; the fresh query also sees arrivals, deferred work and remaining candidate pages.
         // Saturation, a full batch and an exhausted time budget retain the direct claim path.
-        probeBeforeClaim = outcome.sweptEveryOwnedShard();
+        probeBeforeClaim = outcome.completedUnderfilledLap();
         return outcome.claimed();
     }
 
@@ -1429,37 +1431,37 @@ public final class Engine implements MohsLifecycle {
     }
 
     /**
-     * The gate's probe, made proof against itself: it is a saving, never an authority — a probe that
-     * fails returns the tick to the lap. Without this, a PERSISTENT failure of it would leave this node
-     * alive, heartbeating and owning 1/n of the shards while never claiming anything — and nobody would
-     * reap it, because it is not dead.
+     * A failed advisory query leaves all owned shards eligible for this tick.
      */
-    private boolean probeSaysThereIsWork(List<Integer> ownedShards) {
+    private @Nullable Set<Integer> probeVisibleShards(List<Integer> ownedShards) {
         try {
-            return workQueue.hasVisibleWork(ownedShards, clock.instant());
+            return workQueue.visibleShards(ownedShards, clock.instant());
         } catch (RuntimeException e) {
             log.warn("idle-gate probe failed — falling back to the full claim lap this tick", e);
-            return true;
+            return null;
         }
     }
 
     /**
-     * One claim round's result: how much came back, and whether the pass over the node's own shards was
-     * COMPLETE with unused claim capacity. Such a pass permits an existence check on the next tick;
-     * it is not proof of an empty queue. Early exits (dispatch headroom exhausted, time budget,
-     * leaving {@code RUNNING}) do not establish an underfilled complete pass.
+     * Number of claims and whether the worker visited all eligible shards with capacity to spare.
+     * A complete underfilled lap enables the visibility query on the next tick.
      *
      * <p>Exhausting {@code claimRounds} returns {@code false}: every lap filled its budget. Full batches
      * should continue without an extra probe.
      */
-    private record LapOutcome(int claimed, boolean sweptEveryOwnedShard) {
+    private record LapOutcome(int claimed, boolean completedUnderfilledLap) {
     }
 
     /**
      * Probe bounded job-key pages in owned shards. Cursors advance even through rejected pages;
      * global capacity remains inside the claim transaction. All rounds share the coordinator deadline.
      */
-    private LapOutcome claimLaps(Map<JobKey, StoredJob> definitions, List<Integer> ownedShards, TickBudget budget) {
+    private LapOutcome claimLaps(
+            Map<JobKey, StoredJob> definitions,
+            List<Integer> ownedShards,
+            @Nullable Set<Integer> visible,
+            TickBudget budget
+    ) {
 
         int totalClaimed = 0;
         for (int lap = 0; lap < settings.claimRounds(); lap++) {
@@ -1473,9 +1475,7 @@ public final class Engine implements MohsLifecycle {
             Instant now = clock.instant();
             // Policies are loaded per candidate page; authoritative caps are checked inside claim.
 
-            // The LAP: one OWN shard per statement, round-robin with a cursor that persists between
-            // ticks — a multi-shard predicate would kill the index's ordering (a measured lesson); a complete
-            // empty pass ends it
+            // Candidate pages use the index order within one shard. The cursor survives across ticks.
             int remaining = lapBudget;
             for (int probe = 0; probe < ownedShards.size() && remaining > 0; probe++) {
                 // The same lap-boundary guard, PER PROBE: one lap is up to 64 statements, and a time
@@ -1485,6 +1485,11 @@ public final class Engine implements MohsLifecycle {
                     return new LapOutcome(totalClaimed, false);
                 }
                 int shard = ownedShards.get(Math.floorMod(shardCursor++, ownedShards.size()));
+                // Keep the rotation in ownership order even when the visible set changes between ticks.
+                // A full first lap earns another unrestricted round with a fresh visibility horizon.
+                if (lap == 0 && visible != null && !visible.contains(shard)) {
+                    continue;
+                }
                 List<JobKey> page = workQueue.findCandidateJobs(
                         shard,
                         candidateCursors[shard],
@@ -1527,10 +1532,7 @@ public final class Engine implements MohsLifecycle {
                 }
             }
             if (remaining > 0) {
-                // The lap did not fill the budget — the queue has drained enough; one more lap would be a
-                // pass of SELECTs over already empty queues. Reaching here requires the inner loop to
-                // have exhausted the node's own shards. A fresh existence check on the next tick is
-                // cheaper than an unconditional extra pass, including when this pass claimed work.
+                // All eligible shards were visited. Refresh visibility before the next lap.
                 return new LapOutcome(totalClaimed, true);
             }
         }

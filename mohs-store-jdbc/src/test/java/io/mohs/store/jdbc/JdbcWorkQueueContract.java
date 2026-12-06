@@ -80,7 +80,7 @@ abstract class JdbcWorkQueueContract {
      * Each JDBC driver binds the shard list used to probe for visible work.
      */
     @Test
-    void hasVisibleWorkSeesOnlyVisibleEntriesInTheOwnedShards() {
+    void visibilityProbesSeeOnlyDueEntriesInOwnedShards() {
         List<Integer> owned = IntStream.range(0, Shards.SHARD_COUNT)
                 .filter(shard -> shard % 2 == 0)
                 .boxed()
@@ -95,6 +95,21 @@ abstract class JdbcWorkQueueContract {
 
         ready(shardedEntry("01991337-0000-7000-8000-000000000029", 8, NOW.minusSeconds(1)));
         assertThat(queue.hasVisibleWork(owned, NOW)).isTrue();
+        ready(shardedEntry("01991337-0000-7000-8000-000000000032", 8, NOW));
+        ready(shardedEntry("01991337-0000-7000-8000-000000000033", 2, NOW));
+        ready(shardedEntry("01991337-0000-7000-8000-000000000034", 4, NOW.plusSeconds(1)));
+        assertThat(queue.visibleShards(owned, NOW)).containsExactlyInAnyOrder(2, 8);
+        assertThat(queue.visibleShards(List.of(), NOW)).isEmpty();
+    }
+
+    @Test
+    void aFullShardSampleKeepsSparseOwnedShardsEligible() {
+        List<WorkQueue.ReadyEntry> hot = IntStream.range(0, Shards.SHARD_COUNT)
+                .mapToObj(i -> shardedEntry(TestIds.value("hot-" + i), 8, NOW))
+                .toList();
+        TestWork.ready(dataSource, dialect, hot);
+        ready(shardedEntry(TestIds.value("sparse"), 2, NOW));
+        assertThat(queue.visibleShards(List.of(2, 8, 12), NOW)).containsExactlyInAnyOrder(2, 8, 12);
     }
 
     @Test

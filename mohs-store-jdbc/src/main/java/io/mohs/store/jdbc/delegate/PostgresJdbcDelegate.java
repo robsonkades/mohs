@@ -33,7 +33,7 @@ import io.mohs.store.jdbc.JdbcTimestamps;
  * text — plus the one place where the SHAPE, not merely the text, is different: the claim is a single
  * statement here.
  */
-public final class PostgresJdbcDelegate implements JdbcDelegate {
+public final class PostgresJdbcDelegate implements BuiltinPollingDelegate {
     @Override
     public String pruneExpiredIdempotency() {
         return """

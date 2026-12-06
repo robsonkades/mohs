@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -183,6 +184,23 @@ public final class JdbcWorkQueue implements WorkQueue {
                         .addValue("now", delegate.splitTimestamp(now)), Integer.class
         );
         return found != null && found == 1;
+    }
+
+    @Override
+    public Set<Integer> visibleShards(Collection<Integer> shards, Instant now) {
+        if (shards.isEmpty()) {
+            return Set.of();
+        }
+        String sql = delegate.visibleShardSample();
+        if (sql == null) {
+            return WorkQueue.super.visibleShards(shards, now);
+        }
+        var parameters = new MapSqlParameterSource("shards", shards)
+                .addValue("limit", (long) Shards.SHARD_COUNT, Types.BIGINT)
+                .addValue("now", delegate.splitTimestamp(now));
+        List<Integer> sample = tickTemplate.queryForList(sql, parameters, Integer.class);
+        // A full sample can omit a sparse shard behind a hot one. Keep all owned shards eligible in that case.
+        return sample.size() == Shards.SHARD_COUNT ? Set.copyOf(shards) : Set.copyOf(sample);
     }
 
     /**

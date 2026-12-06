@@ -26,7 +26,7 @@ import io.mohs.store.jdbc.JdbcTimestamps;
 /**
  * MySQL's SQL. The rationale for each statement is on {@link JdbcDelegate}; what is here is the text.
  */
-public final class MySqlJdbcDelegate implements JdbcDelegate {
+public final class MySqlJdbcDelegate implements BuiltinPollingDelegate {
     @Override
     public String pruneExpiredIdempotency() {
         return """

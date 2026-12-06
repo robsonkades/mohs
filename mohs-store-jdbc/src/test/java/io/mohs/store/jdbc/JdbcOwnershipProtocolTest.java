@@ -44,6 +44,24 @@ class JdbcOwnershipProtocolTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("backends")
+    void observingALiveSessionAdvancesDatabaseTimeWithoutExtendingItsExpiry(JdbcJobBindingTest.Backend backend) {
+        var fixture = new Fixture(backend);
+        String id = "01991337-0000-7000-8000-000000000006";
+        assertThat(fixture.nodes.observeLiveSession(id, EngineState.RUNNING)).isEmpty();
+        fixture.register(id);
+        var before = fixture.nodes.findAll();
+        Instant observed = fixture.nodes.observeLiveSession(id, EngineState.RUNNING).orElseThrow();
+        assertThat(observed).isBetween(before.getFirst().lastHeartbeatAt(), before.getFirst().expiresAt());
+        assertThat(fixture.nodes.observeLiveSession(id, EngineState.PAUSED)).isEmpty();
+        assertThat(fixture.nodes.findAll()).isEqualTo(before);
+        fixture.expire(id);
+        assertThat(fixture.nodes.observeLiveSession(id, EngineState.RUNNING)).isEmpty();
+        assertThat(fixture.nodes.revokeExpired(id)).isTrue();
+        assertThat(fixture.nodes.observeLiveSession(id, EngineState.RUNNING)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
     void obsoleteAliveSnapshotCannotReclaimFreshOwnership(JdbcJobBindingTest.Backend backend) {
         var fixture = new Fixture(backend);
         fixture.register("01991337-0000-7000-8000-000000000006");

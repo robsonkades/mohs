@@ -24,6 +24,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -74,10 +75,12 @@ import io.mohs.core.resource.ExecutionWindow;
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.HandlerRegistry;
 import io.mohs.engine.JobStore;
 import io.mohs.store.jdbc.DatabaseClock;
 import io.mohs.store.jdbc.JdbcJobStore;
+import io.mohs.store.jdbc.JdbcNodeStore;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.test.MutableClock;
@@ -334,6 +337,18 @@ class MohsAutoConfigurationTest {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(JdbcDelegate.class)).isInstanceOf(CommunityDelegate.class);
                 });
+    }
+
+    @Test
+    void anExistingDelegateKeepsItsStandaloneClockAndLockingRenewal() {
+        var nodes = new JdbcNodeStore(freshH2DataSource(), new CommunityDelegate());
+        String id = "01991337-0000-7000-8000-000000000006";
+        Duration ttl = Duration.ofSeconds(15);
+        var catalog = new ExecutableCatalog(Map.of());
+        nodes.register(id, EngineState.RUNNING, ttl, catalog);
+        assertThat(nodes.observeLiveSession(id, EngineState.RUNNING)).isEmpty();
+        var renewed = nodes.renew(id, EngineState.PAUSED, ttl).orElseThrow();
+        assertThat(renewed.state()).isEqualTo(EngineState.PAUSED);
     }
 
     /**

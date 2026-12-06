@@ -36,7 +36,7 @@ import io.mohs.store.jdbc.JdbcTimestamps;
  * The active-work self-join retains target READPAST and an explicit join direction; verify actual
  * plans under representative cardinalities instead of assuming a particular seek is guaranteed.
  */
-public final class SqlServerJdbcDelegate implements JdbcDelegate {
+public final class SqlServerJdbcDelegate implements BuiltinPollingDelegate {
 
     @Override
     public String lockAttemptStart() {
@@ -102,6 +102,14 @@ public final class SqlServerJdbcDelegate implements JdbcDelegate {
                 FROM mohs_work WHERE work_state = 'LEASED' AND node_id = :nodeId
                   AND (claimed_at > :afterTime OR (claimed_at = :afterTime AND execution_id > :afterId))
                 ORDER BY claimed_at, execution_id
+                """;
+    }
+
+    @Override
+    public String visibleShardSample() {
+        return """
+                SELECT TOP (:limit) shard FROM mohs_work
+                WHERE work_state = 'READY' AND shard IN (:shards) AND visible_at <= :now
                 """;
     }
 

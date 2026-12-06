@@ -27,7 +27,7 @@ import io.mohs.store.jdbc.JdbcTimestamps;
 /**
  * H2's SQL. The rationale for each statement is on {@link JdbcDelegate}; what is here is the text.
  */
-public final class H2JdbcDelegate implements JdbcDelegate {
+public final class H2JdbcDelegate implements BuiltinPollingDelegate {
     @Override
     public String pruneExpiredIdempotency() {
         return """

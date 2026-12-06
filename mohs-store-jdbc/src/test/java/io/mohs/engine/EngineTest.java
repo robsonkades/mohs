@@ -105,6 +105,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class EngineTest {
 
@@ -367,8 +368,13 @@ class EngineTest {
 
             @Override
             public boolean hasVisibleWork(Collection<Integer> shards, Instant now) {
-                boolean found = source.hasVisibleWork(shards, now);
-                trace.add("probe:" + found);
+                return source.hasVisibleWork(shards, now);
+            }
+
+            @Override
+            public Set<Integer> visibleShards(Collection<Integer> shards, Instant now) {
+                Set<Integer> found = source.visibleShards(shards, now);
+                trace.add("probe:" + !found.isEmpty());
                 return found;
             }
 
@@ -1566,12 +1572,14 @@ class EngineTest {
                 "UPDATE mohs_nodes SET last_heartbeat_at = ? WHERE node_id = '01991337-0001-7000-8000-000000000092'",
                 JdbcTimestamps.toUtcLocalDateTime(staleAt)
         );
-        CountingNodeStore counting = new CountingNodeStore(nodeStore, new CountDownLatch(2));
+        NodeStore observed = mock(NodeStore.class, delegatesTo(nodeStore));
+        CountingNodeStore counting = new CountingNodeStore(observed, new CountDownLatch(3));
         Engine engine = newEngine(counting, List.of());
 
         engine.start();
         try {
             assertThat(counting.await(5, TimeUnit.SECONDS)).isTrue();
+            verify(observed).deleteHeartbeatsBefore(any());
             assertThat(nodeStore.findAll()).extracting(StoredNode::nodeId)
                     .doesNotContain("01991337-0001-7000-8000-000000000092")
                     .contains("01991337-0001-7000-8000-000000000093");
@@ -1753,8 +1761,8 @@ class EngineTest {
                     throw new DataAccessResourceFailureException("injected existence probe failure");
                 }
             }
-            return workQueue.hasVisibleWork(invocation.getArgument(0), invocation.getArgument(1));
-        }).when(source).hasVisibleWork(any(), any());
+            return workQueue.visibleShards(invocation.getArgument(0), invocation.getArgument(1));
+        }).when(source).visibleShards(any(), any());
         CountingNodeStore counting = new CountingNodeStore(nodeStore, new CountDownLatch(4));
         Engine engine = newEngineWithTickTrace(
                 trace, counting, List.of(listener),
@@ -1771,7 +1779,7 @@ class EngineTest {
             assertThat(emptyGateProbesInTick(trace, 1)).as("first tick after a complete underfilled pass").isEqualTo(1);
             if (offerMore) {
                 assertThat(claimsPerTick(trace).get(1)).as("fresh work runs without another tick").containsExactly(1);
-                assertThat(entriesInTick(trace, 1, "page:")).isEqualTo(Shards.SHARD_COUNT);
+                assertThat(entriesInTick(trace, 1, "page:")).isEqualTo(failProbe ? Shards.SHARD_COUNT : 1);
             } else {
                 assertThat(entriesInTick(trace, 1, "page:")).as("no redundant empty shard pass").isZero();
             }
@@ -1902,10 +1910,8 @@ class EngineTest {
     }
 
     /**
-     * The phase's number-one risk: the backoff at its ceiling must NOT space the heartbeat beyond
-     * {@code node-lease-ttl/3} — the heartbeat goes out once per tick, so the loop's sleep is bounded by
-     * the liveness promise's cadence; otherwise a merely IDLE node would be declared dead by its peers'
-     * reaper and have future work claimed for nothing.
+     * The idle loop must wake for the renewal deadline even when the poll interval has backed off
+     * beyond {@code node-lease-ttl/3}. Otherwise peers can reclaim work from a healthy idle node.
      *
      * <p>An absurd ceiling (1h) on purpose: without the cap, the second heartbeat would only come in about
      * an hour and the await would time out.
@@ -2042,23 +2048,23 @@ class EngineTest {
         CountDownLatch awakened = new CountDownLatch(1);
         CountDownLatch followUp = new CountDownLatch(1);
         CountDownLatch succeeded = new CountDownLatch(1);
-        AtomicInteger renewals = new AtomicInteger();
+        AtomicInteger observations = new AtomicInteger();
         NodeStore controlled = mock(NodeStore.class, delegatesTo(nodeStore));
         doAnswer(call -> {
-            int renewal = renewals.incrementAndGet();
-            if (renewal == 5) { // sixth empty tick: the next wait would be 1.28 s
+            int observation = observations.incrementAndGet();
+            if (observation == 5) { // sixth empty tick: the next wait would be 1.28 s
                 backedOff.countDown();
                 if (!releaseTick.await(5, TimeUnit.SECONDS)) {
                     throw new IllegalStateException("tick not released");
                 }
-            } else if (renewal == 6) {
+            } else if (observation == 6) {
                 awakened.countDown(); // this entire tick still observes a future queue entry
-            } else if (renewal == 7) {
+            } else if (observation == 7) {
                 clock.setTo(eligible);
                 followUp.countDown();
             }
-            return nodeStore.renew(call.getArgument(0), call.getArgument(1), call.getArgument(2));
-        }).when(controlled).renew(any(), any(), any());
+            return nodeStore.observeLiveSession(call.getArgument(0), call.getArgument(1));
+        }).when(controlled).observeLiveSession(any(), any());
         Engine engine = newEngine(
                 controlled, List.of(event -> {
                     if (event instanceof Succeeded) {

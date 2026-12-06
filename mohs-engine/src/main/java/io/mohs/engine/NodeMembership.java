@@ -23,13 +23,19 @@ import io.mohs.core.EngineState;
 final class NodeMembership {
     private final NodeStore nodes;
     private final Duration ttl;
+    private final Duration renewalInterval;
     private final Supplier<ExecutableCatalog> catalog;
     private volatile String nodeId = UUIDv7.randomUUIDString();
     private @Nullable StoredNode confirmed;
+    private @Nullable Instant observedAt;
+    private long nextRenewalNanos;
+    private boolean renewalScheduled;
+    private boolean registrationUnconfirmed;
 
     NodeMembership(NodeStore nodes, Duration ttl, Supplier<ExecutableCatalog> catalog) {
         this.nodes = Objects.requireNonNull(nodes, "nodes");
         this.ttl = Objects.requireNonNull(ttl, "ttl");
+        this.renewalInterval = ttl.dividedBy(3);
         this.catalog = Objects.requireNonNull(catalog, "catalog");
     }
 
@@ -38,29 +44,76 @@ final class NodeMembership {
     }
 
     Instant observedAt() {
-        return Objects.requireNonNull(confirmed, "session heartbeat has not been confirmed").lastHeartbeatAt();
+        return Objects.requireNonNull(observedAt, "session heartbeat has not been confirmed");
+    }
+
+    Duration untilRenewal() {
+        if (!renewalScheduled) {
+            return renewalInterval;
+        }
+        return Duration.ofNanos(Math.max(0, nextRenewalNanos - System.nanoTime()));
     }
 
     /**
      * Serialized by the engine lifecycle/tick owner. A timeout never fabricates confirmation.
      */
     void heartbeat(EngineState state) {
+        long started = System.nanoTime();
+        long remaining = nextRenewalNanos - started;
+        boolean canObserve = renewalScheduled && remaining > 0;
+        // A failed read or write leaves the next tick on the locking path with normal retry backoff.
+        renewalScheduled = false;
         if (confirmed != null) {
+            if (canObserve && state == confirmed.state() && observe(confirmed, started, remaining)) {
+                return;
+            }
             var renewed = nodes.renew(nodeId, state, ttl);
             if (renewed.isPresent()) {
-                confirmed = renewed.orElseThrow();
+                confirm(renewed.orElseThrow(), started);
                 return;
             }
             nodeId = UUIDv7.randomUUIDString();
             confirmed = null;
         }
+        boolean retrying = registrationUnconfirmed;
+        registrationUnconfirmed = true;
         try {
-            confirmed = nodes.register(nodeId, state, ttl, catalog.get());
+            StoredNode session = nodes.register(nodeId, state, ttl, catalog.get());
+            if (retrying) {
+                // An idempotent register may return a nearly expired grant from a lost response.
+                session = nodes.renew(nodeId, state, ttl).orElseThrow(NodeStore.SessionExpired::new);
+            }
+            confirm(session, started);
         } catch (NodeStore.SessionExpired _) {
             // The original register may have committed before its response was lost.
             nodeId = UUIDv7.randomUUIDString();
-            confirmed = nodes.register(nodeId, state, ttl, catalog.get());
+            confirm(nodes.register(nodeId, state, ttl, catalog.get()), started);
         }
+        registrationUnconfirmed = false;
+    }
+
+    private boolean observe(StoredNode session, long started, long remainingNanos) {
+        var sample = nodes.observeLiveSession(nodeId, session.state());
+        if (sample.isEmpty()) {
+            return false;
+        }
+        Instant now = sample.orElseThrow();
+        Instant renewAt = session.lastHeartbeatAt().plus(renewalInterval);
+        if (now.isBefore(session.lastHeartbeatAt()) || !now.isBefore(renewAt)) {
+            return false;
+        }
+        long databaseRemaining = Duration.between(now, renewAt).toNanos();
+        nextRenewalNanos = started + Math.min(remainingNanos, databaseRemaining);
+        renewalScheduled = true;
+        observedAt = now;
+        return true;
+    }
+
+    private void confirm(StoredNode session, long requestStarted) {
+        confirmed = session;
+        observedAt = session.lastHeartbeatAt();
+        nextRenewalNanos = requestStarted + renewalInterval.toNanos();
+        renewalScheduled = true;
     }
 
     void stop() {

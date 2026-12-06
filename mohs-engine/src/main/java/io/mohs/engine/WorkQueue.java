@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -136,31 +137,27 @@ public interface WorkQueue {
     List<ClaimedWork> claim(int shard, String nodeId, int limit, Collection<JobKey> candidateJobs, Instant now);
 
     /**
-     * Is there any visible entry in any of these shards? A read that claims nothing and opens no
-     * transaction — which is why it costs ONE round trip while the claim costs three: the
-     * transaction's {@code BEGIN} and the {@code SHOW TRANSACTION ISOLATION LEVEL} that explicit
-     * isolation drags along.
-     *
-     * <p>It is the idle gate: after a complete round leaves claim capacity unused, the tick pays this instead of
-     * a lap of {@link Shards#SHARD_COUNT} statements, which measured 96% of an idle node's query cost
-     * (measured). That lesson applies to the CLAIM, not to this question: a multi-shard predicate
-     * kills the index's ordering, and nothing is ordered here — the answer is "there is" or "there is
-     * not".
-     *
-     * <p>It shares the loop thread with {@link #countVisible} and carries no time bound, deliberately:
-     * the shard predicate rides the claim's own index and the existence check short-circuits, so this
-     * is bounded by one node's shards where the count is bounded by the whole queue.
-     *
-     * <p>Best-effort in one direction only: {@code true} is always safe (it costs a lap), while
-     * {@code false} is an ASSERTION — it may only come from a fresh read of the real state, never from
-     * a cache or an in-memory flag. When in doubt, {@code true}: a persistently wrong {@code false}
-     * does not cost a poll, it stops this node's queue.
+     * Checks whether the supplied shards have visible work. The default implementation of
+     * {@link #visibleShards} uses this result to include or skip the whole group.
+     * Returning {@code false} requires a fresh read of the queue.
      *
      * @param shards the queue partitions eligible for this operation
      * @param now    the current instant from the configured time source
      * @return whether any eligible queue entry is visible
      */
     boolean hasVisibleWork(Collection<Integer> shards, Instant now);
+
+    /**
+     * Shards to probe on this tick. Implementations may include extra shards, but must use
+     * a fresh queue snapshot before omitting any. Older stores retain their boolean probe.
+     *
+     * @param shards shards currently owned by the worker
+     * @param now visibility horizon
+     * @return candidate shards for an advisory read, ahead of the transactional claim
+     */
+    default Set<Integer> visibleShards(Collection<Integer> shards, Instant now) {
+        return hasVisibleWork(shards, now) ? Set.copyOf(shards) : Set.of();
+    }
 
     /**
      * The backlog: entries visible to a claim right now, across EVERY shard — not only this node's.

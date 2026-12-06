@@ -25,9 +25,12 @@ import org.junit.jupiter.api.Test;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.WorkQueue;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
 
 /**
  * The claim's T-SQL sweep ({@code TOP} plus {@code UPDLOCK, ROWLOCK, READPAST}) against a real SQL Server (Tier 2).
@@ -43,6 +46,17 @@ class JdbcWorkQueueSqlServerTest extends JdbcWorkQueueContract {
                 "01991337-0000-7000-8000-00000000006c",
                 "01991337-0000-7000-8000-000000000067"
         );
+    }
+
+    @Test
+    void aDelegateWithoutShardSamplingUsesItsExistingVisibilityQuery() {
+        var delegate = mock(JdbcDelegate.class, CALLS_REAL_METHODS);
+        var legacyQueue = new JdbcWorkQueue(dataSource, delegate);
+        List<Integer> owned = List.of(0, 1);
+        assertThat(legacyQueue.visibleShards(owned, NOW)).isEmpty();
+
+        ready(entry("01991337-0000-7000-8000-00000000003c", "job-a", 20, 1, NOW));
+        assertThat(legacyQueue.visibleShards(owned, NOW)).containsExactlyInAnyOrder(0, 1);
     }
 
     @Test

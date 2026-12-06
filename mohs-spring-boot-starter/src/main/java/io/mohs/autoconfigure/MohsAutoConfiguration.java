@@ -143,26 +143,9 @@ public class MohsAutoConfiguration {
     private static final Logger log = LoggerFactory.getLogger(MohsAutoConfiguration.class);
 
     /**
-     * The floor of {@code mohs.engine.node-lease-ttl}. The heartbeat goes out ONCE per tick, at the top
-     * of it, and everything after it spends the promise it just made: the idempotency prune (5s), the
-     * history sweep when the operator enabled one (its 2s budget plus a pass tail of up to THREE
-     * 1s-capped statements — the budget is checked between passes, so the worst slot is ~5s, hourly),
-     * the queue-depth count (2s), the claim sweep's own budget ({@code node-lease-ttl/4}, reachable
-     * across up to 64 shard probes even with a single round, and reachable while claiming nothing),
-     * and last the sleep ({@code node-lease-ttl/3}).
-     *
-     * <p>Summing every ceiling demands 17s — 22s with the opt-in sweep on — and outlaws the 15s default this library ships — which is
-     * the sign that the additive model is not a floor. Those ceilings only bite on a degraded database,
-     * and there the same tick's remaining UNBOUNDED reads (the definition scans, whose cost is rows
-     * rather than a lock) and its bounded-but-many statements (up to 500 firing CASes at 3 s each)
-     * blow the lease long before any minimum could help. So twelve is a SANITY floor,
-     * chosen by MARGIN rather than by the sum: the healthy-tick budget {@code TTL/3 + 7s} outgrows the
-     * promise only at 10.5s and below, and 11s clears it by a third of a second — twelve is the first
-     * whole second that leaves a FULL one ({@code 4 + 7 < 12}), and that second is the margin for the
-     * clock skew between nodes (a peer judges {@code expires_at} by its own clock) and for the
-     * heartbeat's own write latency, since the promise is computed before the UPDATE that stores it.
-     * Below the floor a node loses the lease it is renewing while alive and working, and its peers reap
-     * what it is still running.
+     * Operator-facing floor for the database-time session lease. At twelve seconds the scheduled
+     * renewal falls four seconds into the lease, leaving eight seconds for a delayed tick or write.
+     * A database call already in progress can delay renewal beyond its deadline.
      */
     private static final Duration MIN_NODE_LEASE_TTL = Duration.ofSeconds(12);
 
@@ -677,11 +660,8 @@ public class MohsAutoConfiguration {
         if (nodeLeaseTtl.compareTo(MIN_NODE_LEASE_TTL) < 0) {
             throw new IllegalStateException(
                     "mohs.engine.node-lease-ttl must be at least " + MIN_NODE_LEASE_TTL.toSeconds() + "s, got "
-                            + nodeLeaseTtl.toSeconds() + "s: one tick sleeps up to node-lease-ttl/3 and then spends "
-                            + "up to 7s on the idempotency prune and the queue-depth count, which at "
-                            + MIN_NODE_LEASE_TTL.toSeconds() + "s still leaves one second of margin for clock skew "
-                            + "between nodes and for the heartbeat's own write latency. Below that the promise "
-                            + "expires while this node is alive and its peers reap the work it is still running. "
+                            + nodeLeaseTtl.toSeconds() + "s. The engine schedules renewal after one third of the "
+                            + "lease and needs time for in-flight database calls to finish. "
                             + "Raise it to " + MIN_NODE_LEASE_TTL.toSeconds()
                             + "s or above, or drop the property and keep the 15s default.");
         }

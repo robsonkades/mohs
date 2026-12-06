@@ -84,6 +84,26 @@ public final class JdbcNodeStore implements NodeStore {
     }
 
     @Override
+    public Optional<Instant> observeLiveSession(String nodeId, EngineState state) {
+        GeneratedId.require(nodeId, "nodeId");
+        String sql = dialect.liveSessionObservation();
+        if (sql == null) {
+            return Optional.empty();
+        }
+        var parameters = new MapSqlParameterSource("nodeId", nodeId)
+                .addValue("state", state.name())
+                .addValue("revoked", false);
+        return Objects.requireNonNull(jdbc.query(sql, parameters, rs -> {
+            if (!rs.next()) {
+                return Optional.empty();
+            }
+            Instant now = TimePrecision.observed(dialect.readNow(rs));
+            Instant expiry = dialect.readSplitTimestamp(rs, "expires_at");
+            return now.isBefore(expiry) ? Optional.of(now) : Optional.empty();
+        }));
+    }
+
+    @Override
     public Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl) {
         GeneratedId.require(nodeId, "nodeId");
         requireTtl(ttl);

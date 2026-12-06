@@ -62,6 +62,19 @@ public interface NodeStore {
     Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl);
 
     /**
+     * Reads database time if this session is live and its published state matches.
+     * An empty result asks the engine to use the locking renewal path. Stores without a
+     * read-only probe retain their existing renewal behavior.
+     *
+     * @param nodeId session to observe
+     * @param state expected published state
+     * @return time sampled by the store for this observation
+     */
+    default Optional<Instant> observeLiveSession(String nodeId, EngineState state) {
+        return Optional.empty();
+    }
+
+    /**
      * Revalidates expiration under the same lock as renewal, then irrevocably revokes the session.
      *
      * @param nodeId identifier of the owning node session

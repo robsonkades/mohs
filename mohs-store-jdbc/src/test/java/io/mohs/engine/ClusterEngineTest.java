@@ -18,6 +18,7 @@ package io.mohs.engine;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,12 +33,14 @@ import javax.sql.DataSource;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import io.mohs.core.EngineState;
 import io.mohs.core.definition.JobDefinition;
@@ -51,7 +54,6 @@ import io.mohs.core.job.JobKey;
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
-import io.mohs.store.jdbc.JdbcBatchStore;
 import io.mohs.store.jdbc.JdbcHistoryStore;
 import io.mohs.store.jdbc.JdbcJobStore;
 import io.mohs.store.jdbc.JdbcLeaseStore;
@@ -59,11 +61,12 @@ import io.mohs.store.jdbc.JdbcNodeStore;
 import io.mohs.store.jdbc.JdbcRateLimitStore;
 import io.mohs.store.jdbc.JdbcSubmissionStore;
 import io.mohs.store.jdbc.JdbcWorkQueue;
-import io.mohs.store.jdbc.JdbcTimestamps;
+import io.mohs.store.jdbc.SqlServerTestSupport;
 import io.mohs.store.jdbc.TestDatabaseClock;
 import io.mohs.store.jdbc.TestWork;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
-import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
 import io.mohs.test.InputFixtures;
 import io.mohs.test.MutableClock;
 import io.mohs.test.TestIds;
@@ -91,8 +94,8 @@ class ClusterEngineTest {
     private static final int BATCH_SIZE = 10;
     private static final JobKey WELCOME = JobKey.of("welcome-email");
 
-    private final H2JdbcDelegate delegate = new H2JdbcDelegate();
-
+    private JdbcDelegate delegate;
+    private Duration leaseTtl = LEASE_TTL;
     private DataSource dataSource;
     private MutableClock clock;
     private JdbcTemplate rawJdbcTemplate;
@@ -104,18 +107,21 @@ class ClusterEngineTest {
     private JdbcNodeStore nodeStore;
     private HandlerRegistry handlerRegistry;
 
-    @BeforeEach
-    void setUp() {
+    private void setUpH2() {
         JdbcDataSource h2 = new JdbcDataSource();
         h2.setURL("jdbc:h2:mem:cluster-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         h2.setUser("sa");
         h2.setPassword("");
         new ResourceDatabasePopulator(new ClassPathResource("schema-h2.sql")).execute(h2);
-        dataSource = h2;
+        setUpStores(h2, new H2JdbcDelegate());
+    }
+
+    private void setUpStores(DataSource source, JdbcDelegate dialect) {
+        dataSource = source;
+        delegate = dialect;
         clock = new MutableClock(NOW, ZoneId.of("UTC"));
         rawJdbcTemplate = new JdbcTemplate(dataSource);
         jobStore = new JdbcJobStore(dataSource, clock, delegate);
-        JdbcBatchStore batchStore = new JdbcBatchStore(dataSource, delegate);
         historyStore = new JdbcHistoryStore(dataSource, delegate);
         workQueue = new JdbcWorkQueue(dataSource, delegate);
         leaseStore = new JdbcLeaseStore(dataSource, delegate);
@@ -128,6 +134,10 @@ class ClusterEngineTest {
      * One node of the cluster: its own id, dispatcher and heartbeat path over the shared stores.
      */
     private Engine node(NodeStore heartbeatPath, List<ExecutionListener> listeners) {
+        return node(heartbeatPath, listeners, BATCH_SIZE);
+    }
+
+    private Engine node(NodeStore heartbeatPath, List<ExecutionListener> listeners, int runnerCapacity) {
         AsyncTaskExecutor eventExecutor = MohsExecutors.ioBoundExecutor("mohs-events-test", 16);
         EngineMetrics metrics = new EngineMetrics(new SimpleMeterRegistry());
         Dispatcher dispatcher = new Dispatcher(
@@ -140,8 +150,8 @@ class ClusterEngineTest {
                 eventExecutor,
                 metrics
         );
-        RunnerRegistry runners = new RunnerRegistry(List.of(MohsRunner.io(RunnerRegistry.DEFAULT_RUNNER).maxConcurrent(
-                BATCH_SIZE).build()));
+        MohsRunner runner = MohsRunner.io(RunnerRegistry.DEFAULT_RUNNER).maxConcurrent(runnerCapacity).build();
+        RunnerRegistry runners = new RunnerRegistry(List.of(runner));
         return new Engine(
                 workQueue, dispatcher, historyStore, leaseStore, jobStore, heartbeatPath,
                 new JdbcSubmissionStore(dataSource, delegate, Duration.ofDays(7)),
@@ -152,7 +162,7 @@ class ClusterEngineTest {
                         BATCH_SIZE,
                         Integer.MAX_VALUE,
                         1,
-                        LEASE_TTL,
+                        leaseTtl,
                         null,
                         EngineSettings.DEFAULT_MISFIRE_THRESHOLD,
                         Duration.ZERO,
@@ -162,30 +172,26 @@ class ClusterEngineTest {
     }
 
     private void offer(String id) {
-        int shard = Shards.of(ExecutionId.of(id));
-        TestWork.history(
-                dataSource,
-                new PostgresJdbcDelegate(),
-                List.of(new SubmissionStore.NewExecution(
-                        ExecutionId.of(id),
-                        WELCOME,
-                        shard,
-                        20,
-                        NOW.minusSeconds(1),
-                        NOW,
-                        "test",
-                        null,
-                        null,
-                        InputFixtures.encode(WELCOME, id),
-                        SubmissionStore.Origin.MANUAL,
-                        null
-                ))
+        ExecutionId executionId = ExecutionId.of(id);
+        int shard = Shards.of(executionId);
+        Instant scheduledAt = NOW.minusSeconds(1);
+        var execution = new SubmissionStore.NewExecution(
+                executionId,
+                WELCOME,
+                shard,
+                20,
+                scheduledAt,
+                NOW,
+                "test",
+                null,
+                null,
+                InputFixtures.encode(WELCOME, id),
+                SubmissionStore.Origin.MANUAL,
+                null
         );
-        TestWork.ready(
-                dataSource,
-                new PostgresJdbcDelegate(),
-                List.of(new WorkQueue.ReadyEntry(ExecutionId.of(id), WELCOME, shard, 20, 1, NOW.minusSeconds(1)))
-        );
+        var ready = new WorkQueue.ReadyEntry(executionId, WELCOME, shard, 20, 1, scheduledAt);
+        TestWork.history(dataSource, delegate, List.of(execution));
+        TestWork.ready(dataSource, delegate, List.of(ready));
     }
 
     /**
@@ -224,6 +230,14 @@ class ClusterEngineTest {
 
         void partition() {
             partitioned = true;
+        }
+
+        @Override
+        public Optional<Instant> observeLiveSession(String nodeId, EngineState state) {
+            if (partitioned) {
+                throw new IllegalStateException("session observation interrupted by the simulated partition");
+            }
+            return delegate.observeLiveSession(nodeId, state);
         }
 
         @Override
@@ -268,12 +282,20 @@ class ClusterEngineTest {
         }
     }
 
-    /**
-     * Competing Consumers: one execution per shard after both nodes see the cluster. Both nodes must
-     * finish work, and every execution has exactly one attempt row and one handler call.
-     */
     @Test
     void everyExecutionRunsExactlyOnceAcrossTwoLiveNodes() throws Exception {
+        setUpH2();
+        assertSkewedQueueDrainsAcrossTwoNodes();
+    }
+
+    @Test
+    @Tag("docker")
+    void everyExecutionRunsExactlyOnceAcrossTwoSqlServerNodes() throws Exception {
+        setUpStores(SqlServerTestSupport.freshSchema(), new SqlServerJdbcDelegate());
+        assertSkewedQueueDrainsAcrossTwoNodes();
+    }
+
+    private void assertSkewedQueueDrainsAcrossTwoNodes() throws Exception {
         jobStore.upsert(JobDefinition.of(
                 WELCOME.value(),
                 new OnDemandSpec(),
@@ -287,7 +309,16 @@ class ClusterEngineTest {
             executionByShard.putIfAbsent(Shards.of(ExecutionId.of(id)), id);
         }
         assertThat(executionByShard).hasSize(Shards.SHARD_COUNT);
-        int executions = executionByShard.size();
+        // One shard alone can fill the visibility sample. Its peers have one execution each.
+        List<String> offered = new ArrayList<>(executionByShard.values());
+        int executions = Shards.SHARD_COUNT * 2;
+        for (int i = 1; i <= 10_000 && offered.size() < executions; i++) {
+            String id = TestIds.value("hot-" + i);
+            if (Shards.of(ExecutionId.of(id)) == 0) {
+                offered.add(id);
+            }
+        }
+        assertThat(offered).hasSize(executions);
         Map<String, Integer> handlerCalls = new ConcurrentHashMap<>();
         handlerRegistry.register(
                 WELCOME,
@@ -304,8 +335,9 @@ class ClusterEngineTest {
         nodeB.start();
         try {
             CompletableFuture.allOf(joinedA, joinedB).get(10, TimeUnit.SECONDS);
-            executionByShard.values().forEach(this::offer);
-            assertThat(succeeded.await(10, TimeUnit.SECONDS)).isTrue();
+            var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+            transaction.executeWithoutResult(_ -> offered.forEach(this::offer));
+            assertThat(succeeded.await(30, TimeUnit.SECONDS)).isTrue();
         } finally {
             nodeA.stop(Duration.ofSeconds(5));
             nodeB.stop(Duration.ofSeconds(5));
@@ -332,6 +364,98 @@ class ClusterEngineTest {
         )).isZero();
     }
 
+    @Test
+    void recoversOnlyTheStrayBehindAFullPageOfActiveHandlers() throws Exception {
+        setUpH2();
+        assertOnlyTheSecondPageStrayIsRecovered();
+    }
+
+    @Test
+    @Tag("docker")
+    void sqlServerRecoversOnlyTheStrayBehindAFullPageOfActiveHandlers() throws Exception {
+        setUpStores(SqlServerTestSupport.freshSchema(), new SqlServerJdbcDelegate());
+        assertOnlyTheSecondPageStrayIsRecovered();
+    }
+
+    private void assertOnlyTheSecondPageStrayIsRecovered() throws Exception {
+        String stray = TestIds.value("local-stray");
+        int active = Engine.CANDIDATE_JOBS_PER_PAGE;
+        jobStore.upsert(JobDefinition.of(
+                WELCOME.value(),
+                new OnDemandSpec(),
+                JobOptions.defaults().withRetries(0),
+                Misfire.IGNORE,
+                false
+        ));
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        transaction.executeWithoutResult(_ -> {
+            offer(stray);
+            for (int index = 0; index < active; index++) {
+                offer(TestIds.value("long-handler-" + index));
+            }
+        });
+
+        var started = new CountDownLatch(active);
+        var release = new CountDownLatch(1);
+        var recovered = new CountDownLatch(1);
+        var completed = new CountDownLatch(active + 1);
+        handlerRegistry.register(
+                WELCOME,
+                (payload, ctx) -> {
+                    if (stray.equals(payload)) {
+                        recovered.countDown();
+                    } else {
+                        started.countDown();
+                        release.await();
+                    }
+                },
+                Object.class
+        );
+        Engine engine = node(nodeStore, List.of(countDownOnSucceeded(completed)), active + 1);
+        var orphanClaimedAt = delegate.splitTimestamp(NOW.plusSeconds(1));
+        rawJdbcTemplate.update(
+                """
+                UPDATE mohs_work SET work_state = 'LEASED', visible_at = NULL,
+                    node_id = ?, claim_token = ?, claimed_at = ?
+                WHERE execution_id = ?
+                """,
+                engine.nodeId(),
+                TestIds.value("undispatched-token"),
+                orphanClaimedAt,
+                stray
+        );
+        engine.start();
+        try {
+            assertThat(started.await(60, TimeUnit.SECONDS)).isTrue();
+            // All active leases sort before the orphan. Move only the timestamp, preserving each fencing token.
+            int aged = rawJdbcTemplate.update(
+                    """
+                    UPDATE mohs_work SET claimed_at = ? WHERE work_state = 'LEASED' AND execution_id <> ?
+                    """,
+                    delegate.splitTimestamp(NOW),
+                    stray
+            );
+            assertThat(aged).isEqualTo(active);
+            String activeTokens = "SELECT claim_token FROM mohs_work WHERE execution_id <> ? ORDER BY execution_id";
+            var originalTokens = rawJdbcTemplate.queryForList(activeTokens, String.class, stray);
+            clock.advance(Duration.ofSeconds(3));
+            assertThat(recovered.await(10, TimeUnit.SECONDS)).as("the orphan on page two").isTrue();
+            assertThat(rawJdbcTemplate.queryForList(activeTokens, String.class, stray)).isEqualTo(originalTokens);
+            release.countDown();
+            assertThat(completed.await(60, TimeUnit.SECONDS)).isTrue();
+            int finished = rawJdbcTemplate.queryForObject(
+                    """
+                    SELECT COUNT(*) FROM mohs_execution WHERE state = 'SUCCEEDED' AND last_attempt_number = 1
+                    """,
+                    Integer.class
+            );
+            assertThat(finished).isEqualTo(active + 1);
+        } finally {
+            release.countDown();
+            engine.stop(Duration.ofSeconds(5));
+        }
+    }
+
     /**
      * Failure detection, then the fence. Node A claims and starts a handler, then loses its network —
      * its heartbeat stops reaching the database while the handler is still running. Once A's lease
@@ -344,6 +468,20 @@ class ClusterEngineTest {
      */
     @Test
     void aPeerReclaimsAndRetriesTheExecutionOfANodeThatStoppedHeartbeatingAndFencesItsZombie() throws Exception {
+        setUpH2();
+        leaseTtl = Duration.ofSeconds(3);
+        assertRecoveryAfterLeaseExpires();
+    }
+
+    @Test
+    @Tag("docker")
+    void sqlServerPeerRecoversAfterRealLeaseExpiryAndRejectsTheOldHandlersCompletion() throws Exception {
+        setUpStores(SqlServerTestSupport.freshSchema(), new SqlServerJdbcDelegate());
+        leaseTtl = Duration.ofSeconds(15);
+        assertRecoveryAfterLeaseExpires();
+    }
+
+    private void assertRecoveryAfterLeaseExpires() throws Exception {
         jobStore.upsert(JobDefinition.of(
                 WELCOME.value(),
                 new OnDemandSpec(),
@@ -362,7 +500,7 @@ class ClusterEngineTest {
                     switch (handlerCalls.incrementAndGet()) {
                         case 1 -> {
                             firstAttemptStarted.countDown();
-                            releaseFirstAttempt.await(10, TimeUnit.SECONDS);
+                            releaseFirstAttempt.await(leaseTtl.plusSeconds(20).toMillis(), TimeUnit.MILLISECONDS);
                         }
                         case 2 -> {
                             secondAttemptStarted.countDown();
@@ -386,18 +524,24 @@ class ClusterEngineTest {
         nodeA.start();
         try {
             assertThat(firstAttemptStarted.await(5, TimeUnit.SECONDS)).isTrue();
-            // A loses its network while its handler runs; the shared clock then passes A's lease
+            // Interrupt heartbeats while the handler is in flight. The database expires the actual lease.
             heartbeatOfA.partition();
-            clock.advance(LEASE_TTL.plusSeconds(1));
-            rawJdbcTemplate.update(
-                    "UPDATE mohs_nodes SET expires_at = ? WHERE node_id = ?",
-                    JdbcTimestamps.toUtcLocalDateTime(NOW), nodeA.nodeId()
-            );
             nodeB.start();
             try {
                 // The reclaim requeues attempt 2 behind the retry backoff; on a frozen clock that
                 // instant never arrives by itself
-                clock.setTo(retryAtOnB.get(10, TimeUnit.SECONDS).plusSeconds(1));
+                Instant retryAt = retryAtOnB.get(leaseTtl.plusSeconds(5).toMillis(), TimeUnit.MILLISECONDS);
+                Instant observedRecovery = rawJdbcTemplate.queryForObject(
+                        delegate.nowQuery(),
+                        (rs, _) -> delegate.readNow(rs)
+                );
+                StoredNode lost = nodeStore.findAll().stream()
+                        .filter(node -> node.nodeId().equals(nodeA.nodeId()))
+                        .findFirst().orElseThrow();
+                assertThat(lost.revoked()).isTrue();
+                assertThat(Duration.between(lost.expiresAt(), observedRecovery))
+                        .isBetween(Duration.ZERO, Duration.ofSeconds(5));
+                clock.setTo(retryAt.plusSeconds(1));
                 assertThat(secondAttemptStarted.await(10, TimeUnit.SECONDS)).isTrue();
                 Map<String, Object> reclaimed = rawJdbcTemplate.queryForMap(
                         "SELECT last_attempt_number, last_attempt_node_id, last_attempt_outcome, last_attempt_error FROM mohs_execution WHERE execution_id = '01991337-0000-7000-8000-00000000001c'");
