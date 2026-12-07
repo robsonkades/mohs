@@ -1,19 +1,19 @@
 # 12. Build
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 | Document | What it covers |
 | --- | --- |
 | [build-system.md](build-system.md) | Maven layout, why there is no `spring-boot-starter-parent`, plugins, commands, the frontend build, reproducibility, quality gates present and absent |
-| [modules.md](modules.md) | What is published, JPMS naming, the parentless BOM, what a consumer declares, the transitive footprint, and what a release process would need |
+| [modules.md](modules.md) | What is published, JPMS naming, the parentless BOM, what a consumer declares, the transitive footprint, and how the release workflow publishes artifacts |
 
 ## The commands you need
 
 ```bash
 ./mvnw clean verify                    # everything, including the frontend
 ./mvnw verify -Dskip.frontend=true     # backend only — never for a published jar
-./mvnw test -pl mohs-engine -Dtest=ShardsTest
-./mvnw -pl mohs-benchmark test -Dtest=NodeChurnScenario
+./mvnw -pl mohs-engine -am test -Dtest=ShardsTest -Dsurefire.failIfNoSpecifiedTests=false
+./mvnw -pl mohs-benchmark -am test -Dtest=NodeChurnScenario -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 ## Three facts about this build

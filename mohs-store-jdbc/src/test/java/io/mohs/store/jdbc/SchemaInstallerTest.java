@@ -1,17 +1,20 @@
 package io.mohs.store.jdbc;
 
+import io.mohs.core.ClusterNodeCapacity.Reading;
+import io.mohs.core.EngineState;
+import io.mohs.core.NodeCapacity.Runner;
+import io.mohs.core.resource.RunnerMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
+import javax.sql.DataSource;
 import java.sql.DatabaseMetaData;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import javax.sql.DataSource;
-
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import io.mohs.core.EngineState;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,17 +26,21 @@ class SchemaInstallerTest {
     @MethodSource("io.mohs.store.jdbc.JdbcJobBindingTest#backends")
     void reinstallPreservesStructureAndExistingSession(JdbcJobBindingTest.Backend backend) throws Exception {
         var nodes = new JdbcNodeStore(backend.dataSource(), backend.delegate());
+        var runner = new Runner("io", RunnerMode.IO, 8, 2, 0, "Envio de notificações");
+        var reading = new Reading(2, 16, List.of(runner));
         var session = nodes.register(
                 "01991337-0001-7000-8000-00000000008f",
                 EngineState.RUNNING,
                 Duration.ofMinutes(5),
-                TestSessions.catalog(backend.dataSource())
+                TestSessions.catalog(backend.dataSource()),
+                reading
         );
         List<String> before = structure(backend.dataSource());
         new ResourceDatabasePopulator(new ClassPathResource("schema-" + backend.name() + ".sql"))
                 .execute(backend.dataSource());
         assertThat(structure(backend.dataSource())).isEqualTo(before);
         assertThat(nodes.findAll()).containsExactly(session);
+        assertThat(nodes.clusterCapacity().getFirst().capacity()).isEqualTo(reading);
         assertThat(before).anyMatch(column -> column.startsWith("mohs_nodes.expires_at:") && column.endsWith(":false"));
         assertThat(before).anyMatch(column -> column.startsWith("mohs_work.claim_token:") && column.endsWith(":true"));
         assertThat(before).noneMatch(column -> column.contains(".epoch:"));

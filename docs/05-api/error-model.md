@@ -33,7 +33,6 @@ Every error the Mohs REST API returns is `application/problem+json`, per RFC 780
 | `JobNotFoundException` | 404 | Job not found | Generic not-found message; `nearbyJobKeys` is included when suggestions exist |
 | `ExecutionNotFoundException` | 404 | Execution not found | Generic not-found message |
 | `BatchNotFoundException` | 404 | Batch not found | Generic not-found message |
-| `RateLimitNotFoundException` | 404 | Rate limit not found | Names the property to declare: `mohs.rate-limits.<name>.max/.window` (or a `@Bean RateLimit`), and says that `PATCH` only adjusts what boot declared |
 | `InvalidActorException` | 400 | Invalid actor | Which rule the `X-Mohs-Actor` header broke |
 | `ExecutionNotRetryableException` | 409 | Execution not retryable | The current state, or the batch-membership explanation |
 | `ExecutionBrowseChangedException` | 409 | Execution list changed | Restart the browse query from its first page. |
@@ -49,14 +48,8 @@ Every error the Mohs REST API returns is `application/problem+json`, per RFC 780
 
 ### 503 for contention, not 500
 
-A rate-limit update can contend with the engine for the same bucket. Submission and execution controls can also encounter database contention.
+Submission and execution controls can encounter database contention. After a timeout, verify the resource state before retrying.
 
-> Under contention the `PATCH` is precisely the emergency lever the operator is pulling, and
-> "unexpected error" would leave them unsure whether it applied — retrying on top of an already
-> saturated row.
-
-The adjustment can commit before the final read times out. Check the named limit's current
-`max` and `window` with `GET /rate-limits`. Both exception types are caught because
 Spring's translator sends statement timeout and deadlock to *sibling* branches of the hierarchy —
 measured, not guessed: H2 SQLState 50200 at 2,013 ms, PostgreSQL 18 57014 at 2,022 ms.
 

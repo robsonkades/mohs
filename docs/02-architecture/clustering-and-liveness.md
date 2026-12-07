@@ -1,6 +1,6 @@
 # Clustering, sessions and recovery
 
-Status: Active · Last Reviewed: 2026-09-10 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 The relational database arbitrates ownership. Workers share a homogeneous executable catalog and use short transactions to publish sessions, acquire work, complete attempts and recover revoked owners. Handlers run outside those transactions.
 
@@ -58,6 +58,8 @@ Retries are finite unless a custom policy deliberately permits more. Exhausting 
 `maxConcurrentExecutions` limits outstanding acquired work for each job key. Zero is unlimited. Positive limits are reserved under the definition lock and checked against durable occupancy inside the claim transaction. Recovery can conservatively hold capacity until abandoned work is resolved. This cap does not prevent an expired handler from continuing an external operation after a replacement worker acquires the job.
 
 Different recurring definitions have different job keys and therefore different concurrency budgets, even when they share executable code. Use a shared rate-limit name when jobs consume the same throughput budget; it is a token bucket for admitted starts, not a distributed mutex for external effects.
+
+The capacity view reads each session's most recent dispatch and runner snapshot from `mohs_nodes`. Registration and lease renewal publish this snapshot. A read checks expiry and revocation against the database clock. Operators can inspect paused or draining sessions separately from the running nodes counted in dispatch capacity. See the [capacity endpoint](../05-api/endpoints.md#get-clustercapacity).
 
 ## Lifecycle and time
 

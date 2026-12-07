@@ -15,13 +15,13 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.execution.ExecutionId;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.IntStream;
-
-import io.mohs.core.execution.ExecutionId;
 
 /**
  * An execution's shard, and the assignment of shards to nodes.

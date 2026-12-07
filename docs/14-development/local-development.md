@@ -1,6 +1,6 @@
 # Local development
 
-Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## Prerequisites
 
@@ -91,6 +91,21 @@ disables the demo's initializer because the installer was applied explicitly abo
 development database, it can be omitted: the demo selects the installer for `mohs.jdbc.dialect`.
 The installer does not upgrade an older layout; see [schema installation](../06-data/migrations.md)
 for existing databases.
+
+### Run two demo nodes on SQL Server
+
+Use the packaged demo JAR built above and a shared SQL Server database. Enable [READ_COMMITTED_SNAPSHOT](../06-data/dialects.md#sql-server-read-configuration) and apply the [schema installation or upgrade](../06-data/migrations.md) before starting either node. An existing installation needs the `capacity_snapshot` column for this version.
+
+In two terminals, set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` for the same database. For a local SQL Server with a self-signed certificate, an example JDBC URL is `jdbc:sqlserver://127.0.0.1:1433;databaseName=mohs;encrypt=true;trustServerCertificate=true`.
+
+Run the first command in one terminal and the second in the other, from the repository root:
+
+```sh
+java -jar mohs-demo/target/mohs-demo-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=8080 --mohs.jdbc.dialect=sqlserver --spring.sql.init.mode=never --mohs.api.enabled=true
+java -jar mohs-demo/target/mohs-demo-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1 --server.port=8090 --mohs.jdbc.dialect=sqlserver --spring.sql.init.mode=never --mohs.api.enabled=true
+```
+
+Open `/mohs-ui/capacity` on either port. **Capacidade por nó** lists both live session IDs and their latest dispatch readings. `GET /api/mohs/v1/rate-limits` on either port reads the same buckets.
 
 ## The dashboard development loop
 

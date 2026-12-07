@@ -1,11 +1,11 @@
 package io.mohs.core;
 
+import io.mohs.core.resource.RunnerMode;
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
-import io.mohs.core.resource.RunnerMode;
 
 /**
  * Local best-effort readings from a single responding process.

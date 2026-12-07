@@ -15,17 +15,16 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.schedule.CronSpec;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-
-import io.mohs.core.schedule.CronSpec;
-import io.mohs.core.schedule.IntervalSpec;
-import io.mohs.core.schedule.Misfire;
-import io.mohs.core.schedule.OnDemandSpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;

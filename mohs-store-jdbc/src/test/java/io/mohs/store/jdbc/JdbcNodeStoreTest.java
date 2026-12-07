@@ -15,13 +15,15 @@
  */
 package io.mohs.store.jdbc;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import javax.sql.DataSource;
-
+import io.mohs.core.ClusterNodeCapacity;
+import io.mohs.core.ClusterNodeCapacity.Reading;
+import io.mohs.core.EngineState;
+import io.mohs.core.NodeCapacity.Runner;
+import io.mohs.core.resource.RunnerMode;
+import io.mohs.engine.ExecutableCatalog;
+import io.mohs.engine.NodeStore;
+import io.mohs.engine.StoredNode;
+import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import org.assertj.core.api.Assertions;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,11 +31,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import io.mohs.core.EngineState;
-import io.mohs.engine.ExecutableCatalog;
-import io.mohs.engine.NodeStore;
-import io.mohs.engine.StoredNode;
-import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -141,6 +143,31 @@ class JdbcNodeStoreTest {
         assertThat(store.revokeExpired("01991337-0000-7000-8000-000000000051")).isFalse();
         assertThat(store.renew("01991337-0000-7000-8000-000000000051", EngineState.RUNNING, TTL)).isPresent();
         assertThat(store.renew("01991337-0000-7000-8000-00000000008e", EngineState.RUNNING, TTL)).isEmpty();
+    }
+
+    @Test
+    void capacityFollowsTheLeaseAndKeepsAnUnpublishedNodeVisible() {
+        String first = "01991337-0000-7000-8000-000000000001";
+        String second = "01991337-0000-7000-8000-000000000002";
+        var catalog = TestSessions.catalog(jdbc.getDataSource());
+        var runners = List.of(new Runner("cpu", RunnerMode.CPU, 8, 3, 2));
+        var reading = new Reading(5, 12, runners);
+        var registered = store.register(first, EngineState.RUNNING, TTL, catalog, reading);
+        var legacy = store.register(second, EngineState.RUNNING, TTL, catalog);
+
+        assertThat(store.clusterCapacity()).containsExactly(
+                new ClusterNodeCapacity(first, EngineState.RUNNING, registered.lastHeartbeatAt(), true, reading),
+                new ClusterNodeCapacity(second, EngineState.RUNNING, legacy.lastHeartbeatAt(), true, null)
+        );
+        var next = new Reading(0, 12, List.of());
+        var renewed = store.renew(first, EngineState.PAUSED, TTL, next).orElseThrow();
+        assertThat(store.clusterCapacity().getFirst()).isEqualTo(
+                new ClusterNodeCapacity(first, EngineState.PAUSED, renewed.lastHeartbeatAt(), true, next)
+        );
+        jdbc.update("UPDATE mohs_nodes SET expires_at = last_heartbeat_at WHERE node_id = ?", first);
+        var expired = store.clusterCapacity().getFirst();
+        assertThat(expired.live()).isFalse();
+        assertThat(expired.capacity()).isNull();
     }
 
     @Test

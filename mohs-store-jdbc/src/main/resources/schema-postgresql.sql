@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS mohs_rate_limits (
 CREATE TABLE IF NOT EXISTS mohs_nodes (
     node_id           VARCHAR(36) COLLATE "C" PRIMARY KEY,
     state             VARCHAR(20) NOT NULL,
+    capacity_snapshot TEXT,
     last_heartbeat_at TIMESTAMP(6)   NOT NULL,
     revoked           BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at        TIMESTAMP(6) NOT NULL

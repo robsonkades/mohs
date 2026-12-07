@@ -1,6 +1,25 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.ExecutionBrowseChangedException;
+import io.mohs.core.ExecutionBrowseQuery;
+import io.mohs.core.ExecutionSlice;
+import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.execution.ExecutionState;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -10,20 +29,12 @@ import java.sql.SQLException;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
-import javax.sql.DataSource;
-
-import io.mohs.core.*;
-import io.mohs.core.execution.*;
-import io.mohs.store.jdbc.delegate.*;
-import org.jspecify.annotations.Nullable;
-import org.springframework.dao.QueryTimeoutException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
-import org.springframework.jdbc.core.namedparam.*;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.EnumMap;
+import java.util.HexFormat;
+import java.util.Objects;
 
 /**
  * One statement snapshot, bounded DTO materialization. Keeps neither an HTTP session nor full history in memory.

@@ -1,7 +1,7 @@
-import { test, expect, type Page } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
-import { mockApi, ready, viewports, prototypePage, FIRST_EXECUTION_ID } from "./fixtures";
-import { EXECUTION_STATES, type ExecutionState } from "../../src/types/api";
+import {expect, type Page, test} from "@playwright/test";
+import {writeFile} from "node:fs/promises";
+import {FIRST_EXECUTION_ID, mockApi, prototypePage, ready, viewports} from "./fixtures";
+import {EXECUTION_STATES, type ExecutionState} from "../../src/types/api";
 
 async function browseApi(page: Page) {
   const api = await contextApi(page);

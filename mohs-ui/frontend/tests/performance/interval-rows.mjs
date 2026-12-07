@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { expect } from "@playwright/test";
+import {expect} from "@playwright/test";
 
 export function observeHistoryText(complete) {
   const paints = {};

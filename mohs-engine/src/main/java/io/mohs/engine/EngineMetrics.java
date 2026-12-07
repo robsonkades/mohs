@@ -15,13 +15,6 @@
  */
 package io.mohs.engine;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
-
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -29,6 +22,13 @@ import io.micrometer.core.instrument.Timer;
 import io.mohs.core.execution.Attempt;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * The engine's {@code mohs.*} metrics — operability is a requirement, not finishing polish (design

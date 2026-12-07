@@ -15,50 +15,33 @@
  */
 package io.mohs.store.jdbc;
 
-import java.nio.charset.StandardCharsets;
-import java.sql.SQLException;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
-import java.util.stream.Stream;
-import javax.sql.DataSource;
-
-import org.h2.jdbcx.JdbcDataSource;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.engine.JobBinding;
+import io.mohs.engine.JobDefinitions;
+import io.mohs.engine.JobPayload;
+import io.mohs.store.jdbc.JdbcJobBindingTest.Backend;
+import io.mohs.test.MutableClock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
-import io.github.robsonkades.uuidv7.UUIDv7;
-import io.mohs.core.definition.JobOptions;
-import io.mohs.core.execution.Execution;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.execution.Priority;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.IntervalSpec;
-import io.mohs.core.schedule.Misfire;
-import io.mohs.core.schedule.OnDemandSpec;
-import io.mohs.engine.HistoryStore;
-import io.mohs.engine.JobBinding;
-import io.mohs.engine.JobPayload;
-import io.mohs.engine.JobDefinitions;
-import io.mohs.store.jdbc.JdbcJobBindingTest.Backend;
-import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
-import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
-import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
-import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
-import io.mohs.test.MutableClock;
+
+import javax.sql.DataSource;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

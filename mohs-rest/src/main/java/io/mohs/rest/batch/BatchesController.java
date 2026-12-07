@@ -15,19 +15,19 @@
  */
 package io.mohs.rest.batch;
 
-import java.util.Objects;
-
+import io.mohs.core.GeneratedId;
+import io.mohs.core.Mohs;
+import io.mohs.rest.ApiPaths;
+import io.mohs.rest.ExplicitRestRegistration;
+import io.mohs.rest.error.BatchNotFoundException;
+import io.mohs.rest.error.PayloadValidationException;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import io.mohs.core.GeneratedId;
-import io.mohs.core.Mohs;
-import io.mohs.rest.ExplicitRestRegistration;
-import io.mohs.rest.ApiPaths;
-import io.mohs.rest.error.BatchNotFoundException;
-import io.mohs.rest.error.PayloadValidationException;
+
+import java.util.Objects;
 
 /**
  * {@code GET /batches/{id}} — a batch's aggregate counters and state.

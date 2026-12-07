@@ -1,32 +1,8 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.store.jdbc;
 
-import java.lang.management.ManagementFactory;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.IntStream;
-import javax.sql.DataSource;
-
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import tools.jackson.databind.json.JsonMapper;
 import io.mohs.autoconfigure.MohsAutoConfiguration;
 import io.mohs.core.ExecutionQuery;
 import io.mohs.core.Mohs;
@@ -44,8 +20,36 @@ import io.mohs.engine.SubmissionStore;
 import io.mohs.rest.job.JobResponse;
 import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import tools.jackson.databind.json.JsonMapper;
 
-import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.*;
+import javax.sql.DataSource;
+import java.lang.management.ManagementFactory;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.BLOCKS;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.OUTPUT;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.SAMPLES;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.captureSqlSummary;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.measure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 

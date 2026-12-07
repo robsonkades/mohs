@@ -15,10 +15,10 @@
  */
 package io.mohs.core.schedule;
 
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
 import io.mohs.core.definition.JobOptions;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Objects;
 
 /**
  * Immutable options for a named recurrence. A supplied job policy is a complete replacement.

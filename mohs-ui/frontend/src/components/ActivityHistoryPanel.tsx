@@ -1,8 +1,8 @@
-import { lazy, Suspense } from "react";
-import { useActivityHistory } from "../lib/useHistoryHours";
-import { Panel } from "./Panel";
-import { ErrorState, Spinner } from "./Feedback";
-import { DataFreshness } from "./DataFreshness";
+import {lazy, Suspense} from "react";
+import {useActivityHistory} from "../lib/useHistoryHours";
+import {Panel} from "./Panel";
+import {ErrorState, Spinner} from "./Feedback";
+import {DataFreshness} from "./DataFreshness";
 
 const HistoryPlot = lazy(() => import("./HistoryPlot").then(module => ({ default: module.HistoryPlot })));
 const localTime = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });

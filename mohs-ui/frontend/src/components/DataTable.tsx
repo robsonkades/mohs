@@ -1,22 +1,22 @@
-import { useMemo, type ReactNode } from "react";
-import { flexRender, useTable, type ColumnDef, type RowData, type Table as TableInstance } from "@tanstack/react-table";
-import { ArrowUpRightIcon, ChevronLeftIcon, ChevronRightIcon, Columns3Icon, SlidersHorizontal } from "lucide-react";
-import { features, type AppFeatures } from "../lib/table";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
-import { Panel, PanelFooter } from "./Panel";
+import {type ReactNode, useMemo} from "react";
+import {type ColumnDef, flexRender, type RowData, type Table as TableInstance, useTable} from "@tanstack/react-table";
+import {ArrowUpRightIcon, ChevronLeftIcon, ChevronRightIcon, Columns3Icon, SlidersHorizontal} from "lucide-react";
+import {type AppFeatures, features} from "../lib/table";
+import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
+import {Button} from "@/components/ui/button";
+import {Popover, PopoverContent, PopoverTrigger} from "./ui/popover";
+import {Panel, PanelFooter} from "./Panel";
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
-import { useTablePreferences } from "../hooks/useTablePreferences";
-import type { ColumnVisibility, TablePreferenceKey } from "../lib/uiPreferences";
+import {cn} from "@/lib/utils";
+import {useTablePreferences} from "../hooks/useTablePreferences";
+import type {ColumnVisibility, TablePreferenceKey} from "../lib/uiPreferences";
 
 /**
  * Tall enough that the sticky header has something to stick to, short enough that the pager stays

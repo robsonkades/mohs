@@ -1,18 +1,18 @@
-import { chromium, expect } from "@playwright/test";
-import { spawn, execFileSync } from "node:child_process";
-import { createServer } from "node:net";
-import { createWriteStream } from "node:fs";
-import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
+import {chromium, expect} from "@playwright/test";
+import {execFileSync, spawn} from "node:child_process";
+import {createServer} from "node:net";
+import {createWriteStream} from "node:fs";
+import {copyFile, mkdir, readFile, writeFile} from "node:fs/promises";
+import {createHash, randomUUID} from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { setTimeout as delay } from "node:timers/promises";
-import { distribution, installObservers, performanceSummary, retainedGrowth, thresholdFlags } from "./metrics.mjs";
-import { readRouteFrame } from "./route-readiness.mjs";
-import { FACTORIAL_PROFILES, factorialOrder } from "./factorial.mjs";
-import { assetProbe } from "./asset-probe.mjs";
-import { collectionMode, readProtocol } from "./collection-mode.mjs";
+import {pathToFileURL} from "node:url";
+import {setTimeout as delay} from "node:timers/promises";
+import {distribution, installObservers, performanceSummary, retainedGrowth, thresholdFlags} from "./metrics.mjs";
+import {readRouteFrame} from "./route-readiness.mjs";
+import {FACTORIAL_PROFILES, factorialOrder} from "./factorial.mjs";
+import {assetProbe} from "./asset-probe.mjs";
+import {collectionMode, readProtocol} from "./collection-mode.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../../../..");
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => {

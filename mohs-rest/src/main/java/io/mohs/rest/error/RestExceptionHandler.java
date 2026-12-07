@@ -15,6 +15,9 @@
  */
 package io.mohs.rest.error;
 
+import io.mohs.core.ExecutionBrowseChangedException;
+import io.mohs.core.job.JobKey;
+import io.mohs.rest.ExplicitRestRegistration;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,9 +38,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.databind.exc.ValueInstantiationException;
-import io.mohs.core.ExecutionBrowseChangedException;
-import io.mohs.core.job.JobKey;
-import io.mohs.rest.ExplicitRestRegistration;
 
 /**
  * Translates the REST domain exceptions into {@link ProblemDetail} (RFC 7807,
@@ -76,21 +76,6 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(RestExceptionHandler.class);
     private static final int MAX_CAUSE_DEPTH = 64;
-
-    /**
-     * Translates this exception into an HTTP problem response.
-     *
-     * @param ex the exception being translated
-     * @return the HTTP problem describing this failure
-     */
-    @ExceptionHandler(RateLimitNotFoundException.class)
-    public ProblemDetail handleRateLimitNotFound(RateLimitNotFoundException ex) {
-        return problem(
-                HttpStatus.NOT_FOUND, "Rate limit not found",
-                "Declare the rate limit with mohs.rate-limits.<name>.max/.window (or a @Bean RateLimit) "
-                        + "and restart; PATCH only adjusts what boot declared"
-        );
-    }
 
     /**
      * Translates this exception into an HTTP problem response.
@@ -178,15 +163,12 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     /**
      * The base {@code ResponseEntityExceptionHandler.handleHttpMessageNotReadable} replaces the
      * original message with a fixed {@code detail} ("Failed to read request"), losing the
-     * well-written validation the request records (e.g.
-     * {@link io.mohs.rest.ratelimit.RateLimitPatchRequest}) already perform in their compact
-     * constructors, thrown during Jackson's deserialisation.
+     * validation supplied by the request constructor during deserialisation.
      *
      * <p>When Jackson identifies a Mohs request constructor whose cause is an
      * {@link IllegalArgumentException}, it returns a 422 with the validation message — the same shape as
      * {@link #handlePayloadValidation}, without a structured {@code field} because that exception
-     * does not carry one (the message already names the field by convention, e.g. "max must be at
-     * least 1"). Malformed JSON and conversion failures outside those constructors retain Spring's
+     * does not carry one. Malformed JSON and conversion failures outside those constructors retain Spring's
      * default response rather than exposing an arbitrary exception message.
      */
     @Override

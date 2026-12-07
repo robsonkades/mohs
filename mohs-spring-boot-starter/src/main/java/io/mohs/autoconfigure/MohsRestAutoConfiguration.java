@@ -15,22 +15,6 @@
  */
 package io.mohs.autoconfigure;
 
-import java.time.Clock;
-import java.util.Map;
-import java.util.HashMap;
-import java.util.function.Function;
-
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.SmartLifecycle;
-import org.springframework.context.annotation.Bean;
-import org.springframework.web.servlet.DispatcherServlet;
 import io.mohs.core.Mohs;
 import io.mohs.engine.InputCodec;
 import io.mohs.rest.ActorResolver;
@@ -44,6 +28,18 @@ import io.mohs.rest.overview.OverviewController;
 import io.mohs.rest.overview.OverviewStreamBroadcaster;
 import io.mohs.rest.ratelimit.RateLimitsController;
 import io.mohs.rest.runner.RunnersController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.context.annotation.Bean;
+import org.springframework.web.servlet.DispatcherServlet;
+
+import java.time.Clock;
 
 /**
  * Wires the v1 REST contract ({@code io.mohs.rest}) to the public {@link Mohs} facade — closed by
@@ -97,7 +93,7 @@ public class MohsRestAutoConfiguration {
         log.warn(
                 "mohs.api.enabled=true: the operational API is served at {} with NO authentication. It can trigger"
                         + " any registered job with a caller-supplied payload, cancel and retry executions, pause, resume"
-                        + " and reschedule jobs, and change rate limits. Restrict it to an internal network, or put a"
+                        + " and reschedule jobs. Restrict it to an internal network, or put a"
                         + " gateway/mTLS in front of {} and /mohs-ui before exposing this instance.",
                 basePath, basePath
         );
@@ -187,39 +183,21 @@ public class MohsRestAutoConfiguration {
      */
     @Bean
     public RunnersController mohsRunnersController(Mohs mohs, MohsProperties properties) {
-        return new RunnersController(mohs, descriptions(properties.runners(), MohsProperties.Runner::description));
+        return new RunnersController(mohs, properties.runnerDescriptions());
     }
 
     /**
      * Creates the {@code RateLimitsController} bean for Mohs integration.
      *
      * @param mohs              the scheduling and operations facade
-     * @param mohsActorResolver the resolver that attributes HTTP operations to an actor
      * @param properties        the bound Mohs configuration properties
      * @return the configured {@code RateLimitsController} bean
      */
     @Bean
-    public RateLimitsController mohsRateLimitsController(Mohs mohs,
-            ActorResolver mohsActorResolver,
-            MohsProperties properties) {
-        return new RateLimitsController(
-                mohs,
-                mohsActorResolver,
-                descriptions(properties.rateLimits(), MohsProperties.RateLimitSpec::description)
-        );
+    public RateLimitsController mohsRateLimitsController(Mohs mohs, MohsProperties properties) {
+        return new RateLimitsController(mohs, properties.rateLimitDescriptions());
     }
 
-    private static <T> Map<String, String> descriptions(Map<String, T> declarations,
-            Function<T, @Nullable String> description) {
-        Map<String, String> result = new HashMap<>();
-        declarations.forEach((name, declaration) -> {
-            String text = description.apply(declaration);
-            if (text != null && !text.isBlank()) {
-                result.put(name, text.strip());
-            }
-        });
-        return result;
-    }
 
     /**
      * {@code AutoCloseable}: the bean's destroy method is the backstop — what closes the streams within the deadline that matters is {@link MohsOverviewStreamLifecycle}.

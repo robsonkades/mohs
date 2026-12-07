@@ -1,7 +1,7 @@
-import { expect, type Page } from "@playwright/test";
-import { initialJobs, initialExecutions, runnerData } from "../../src/prototype/data";
-import type { ExecutionResponse, JobResponse, OverviewResponse } from "../../src/types/api";
-import { normalizeSearch } from "../../src/lib/jobSearch";
+import {expect, type Page} from "@playwright/test";
+import {initialExecutions, initialJobs, runnerData} from "../../src/prototype/data";
+import type {ExecutionResponse, JobResponse, OverviewResponse} from "../../src/types/api";
+import {normalizeSearch} from "../../src/lib/jobSearch";
 
 export const FIXED_TIME = "2026-11-15T17:32:20Z";
 export const viewports = [
@@ -112,6 +112,10 @@ export async function mockApi(page: Page, apiBase = "/api/mohs/v1") {
       return json({ items: executions.filter((item) => (!status || item.state === status) && (!jobKey || item.jobKey === jobKey)), nextCursor: null });
     }
     if (path.startsWith("/executions/")) return json(executions.find((item) => item.executionId === path.slice(12)));
+    if (path === "/cluster/capacity") return json([{ nodeId: "test-worker-01", state: "RUNNING", asOf: FIXED_TIME, live: true,
+      capacity: { inFlight: 18, dispatchLimit: 64, runners: runnerData.map(r => ({
+        name: r.name, mode: r.kind, max: r.capacity, active: r.running, queued: 0, description: r.description,
+      })) } }]);
     if (path === "/runners/capacity") return json({ nodeId: "test-worker-01", state: "RUNNING", asOf: FIXED_TIME,
       runners: runnerData.map(r => ({ name: r.name, mode: r.kind, max: r.capacity, active: r.running, queued: 0, description: r.description })) });
     if (path === "/runners") return json(runnerData.map((runner) => ({ name: runner.name, mode: runner.kind, running: runner.running, max: runner.capacity })));

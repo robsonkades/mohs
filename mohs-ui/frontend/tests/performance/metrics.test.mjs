@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clsSessionMaximum, distribution, performanceSummary, retainedGrowth, thresholdFlags } from "./metrics.mjs";
+import {clsSessionMaximum, distribution, performanceSummary, retainedGrowth, thresholdFlags} from "./metrics.mjs";
 
 test("CLS excludes input shifts and takes the largest session, not lifetime sum", () => {
   const entries = [

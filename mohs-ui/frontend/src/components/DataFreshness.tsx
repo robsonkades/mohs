@@ -1,5 +1,5 @@
-import { TimeValue } from "./TimeValue";
-import { cn } from "../lib/utils";
+import {TimeValue} from "./TimeValue";
+import {cn} from "../lib/utils";
 
 /** Only pass the query timestamp belonging to the displayed data, never the stream heartbeat. */
 export function DataFreshness({ updatedAt, isPlaceholderData = false, isPaused = false, hasError = false, className }: {

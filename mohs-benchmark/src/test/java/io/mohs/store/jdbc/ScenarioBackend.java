@@ -15,14 +15,14 @@
  */
 package io.mohs.store.jdbc;
 
-import java.util.Locale;
-import java.util.function.Supplier;
-import javax.sql.DataSource;
-
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
 import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
 import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
+
+import javax.sql.DataSource;
+import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * Which database a scenario runs against — the seam that was missing while the whole bench was

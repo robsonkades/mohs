@@ -1,6 +1,6 @@
 # Testing strategy
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 Mohs tests behaviour at the narrowest useful boundary, then repeats database-sensitive contracts
 against the supported engines. A normal reactor `verify` compiles every module, builds the dashboard
@@ -66,7 +66,7 @@ not aggregated and no percentage threshold is enforced.
 Run scenario classes by name:
 
 ```bash
-./mvnw -pl mohs-benchmark -Dtest=NodeChurnScenario test
+./mvnw -pl mohs-benchmark -am test -Dtest=NodeChurnScenario -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 Use the PowerShell harnesses for process kills and suspensions. See

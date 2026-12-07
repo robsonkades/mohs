@@ -1,6 +1,6 @@
 # Coding standards
 
-Status: Active · Last Reviewed: 2026-12-04 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 This document separates **current practice** (what the code does, observably) from **recommended
 practice** (what a contributor should do going forward). Where they coincide, that is said.
@@ -53,7 +53,7 @@ Current practice, consistently applied:
 | The one `Impl` | `MohsImpl` | Used only where the interface name is the domain noun and no better adapter name exists |
 | Read models | `*Snapshot` | `JobSnapshot`, `RunnerSnapshot`, `OverviewSnapshot` |
 | Wire DTOs | `*Response` by default; `*View` for a sealed-type mirror or a computed projection | `JobResponse`, `ScheduleView`, `ThroughputView` |
-| Requests | `*Request` | `ScheduleJobRequest`, `RateLimitPatchRequest` |
+| Requests | `*Request` | `ScheduleJobRequest` |
 | Threads | `mohs-<resource>-N` | `mohs-engine-loop`, `mohs-runner-io-3` |
 | Metrics | `mohs.<area>.<measure>` | `mohs.claim.latency`, `mohs.execution.total` |
 | Metric label values | lower case, `snake_case` | `succeeded`, `attempts_exhausted` |
@@ -162,7 +162,7 @@ itself a member of a batch that does not exist, with nothing to flag it.
 | Records | The default for every value object and DTO |
 | Sealed interfaces | `Schedule`, `ExecutionEvent`, `ScheduleView` — so a new variant is a compilation error at every use site |
 | Pattern matching in `switch` | `FiringPlanner#plan`, `NextFireCalculator#nextFireAfter`, `ScheduleView#from`/`toSchedule`, `RunnerRegistry#build` |
-| Record deconstruction patterns | `MohsImpl#rearmAfterFinishChain`: `instanceof IntervalSpec(Duration interval, boolean afterFinish)` |
+| Guarded switch cases | `FiringPlanner#plan` selects the fixed-delay branch with `case IntervalSpec interval when interval.afterFinish()` |
 | Unnamed variables (`_`) | Used consistently in lambdas and switch arms that ignore their binding |
 | Text blocks | Every multi-line SQL string |
 | Virtual threads | All I/O-bound execution |

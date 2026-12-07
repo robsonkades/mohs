@@ -15,18 +15,18 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.engine.WorkQueue;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import javax.sql.DataSource;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.engine.WorkQueue;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * JDBC conventions shared between the {@code io.mohs.store.jdbc} stores — the same idiom already used in

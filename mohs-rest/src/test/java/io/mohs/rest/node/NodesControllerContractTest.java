@@ -15,9 +15,13 @@
  */
 package io.mohs.rest.node;
 
-import java.time.Instant;
-import java.util.List;
-
+import io.mohs.core.ClusterNodeCapacity;
+import io.mohs.core.ClusterNodeCapacity.Reading;
+import io.mohs.core.EngineState;
+import io.mohs.core.Mohs;
+import io.mohs.core.NodeSnapshot;
+import io.mohs.rest.ApiPaths;
+import io.mohs.rest.error.RestExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -25,11 +29,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import io.mohs.core.EngineState;
-import io.mohs.core.Mohs;
-import io.mohs.core.NodeSnapshot;
-import io.mohs.rest.ApiPaths;
-import io.mohs.rest.error.RestExceptionHandler;
+
+import java.time.Instant;
+import java.util.List;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -82,6 +84,22 @@ class NodesControllerContractTest {
                 .andExpect(jsonPath("$[0].lastHeartbeatAt").value("2026-08-16T12:00:00Z"))
                 .andExpect(jsonPath("$[1].nodeId").value("01991337-0000-7000-8000-000000000070"))
                 .andExpect(jsonPath("$[1].state").value("STOPPED"));
+    }
+
+    @Test
+    void capacityReportsDispatchLimitsAndKeepsExpiredSessionsVisible() throws Exception {
+        var reading = new Reading(3, 8, List.of());
+        when(mohs.clusterCapacity()).thenReturn(List.of(
+                new ClusterNodeCapacity("first", EngineState.RUNNING, NOW, true, reading),
+                new ClusterNodeCapacity("second", EngineState.RUNNING, NOW.minusSeconds(60), false, null)
+        ));
+
+        mockMvc.perform(get(ApiPaths.V1 + "/cluster/capacity"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].capacity.inFlight").value(3))
+                .andExpect(jsonPath("$[0].capacity.dispatchLimit").value(8))
+                .andExpect(jsonPath("$[1].live").value(false))
+                .andExpect(jsonPath("$[1].capacity").doesNotExist());
     }
 
     @Test

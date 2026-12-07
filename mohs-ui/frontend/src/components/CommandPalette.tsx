@@ -1,21 +1,21 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { fetchJobs } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { messages } from "../lib/locale";
-import { matchesJob, normalizeSearch } from "../lib/jobSearch";
-import { NAV_ITEMS } from "@/components/AppSidebar";
-import { IconArrowRight, IconListChecks } from "@/components/Icons";
-import { Button } from "@/components/ui/button";
+import {useMemo, useState} from "react";
+import {useNavigate} from "@tanstack/react-router";
+import {useQuery} from "@tanstack/react-query";
+import {fetchJobs} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {messages} from "../lib/locale";
+import {matchesJob, normalizeSearch} from "../lib/jobSearch";
+import {NAV_ITEMS} from "@/components/AppSidebar";
+import {IconArrowRight, IconListChecks} from "@/components/Icons";
+import {Button} from "@/components/ui/button";
 import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
+    Command,
+    CommandDialog,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
 } from "@/components/ui/command";
 
 const MAX_JOB_RESULTS = 6;

@@ -15,10 +15,10 @@
  */
 package io.mohs.rest.overview;
 
+import io.mohs.core.ThroughputReading;
+
 import java.time.Duration;
 import java.util.Objects;
-
-import io.mohs.core.ThroughputReading;
 
 /**
  * One window's throughput — part of {@link OverviewResponse}, which carries TWO: the long one ("how

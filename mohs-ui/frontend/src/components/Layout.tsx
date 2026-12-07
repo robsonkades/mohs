@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import type {ReactNode} from "react";
+import {cn} from "@/lib/utils";
 
 /**
  * The page rhythm, in one place.

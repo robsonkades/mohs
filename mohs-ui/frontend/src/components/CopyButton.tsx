@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {useEffect, useRef, useState} from "react";
+import {CheckIcon, CopyIcon} from "lucide-react";
+import {Button} from "@/components/ui/button";
 
 /** One-click copy for the mono ids the UI truncates — the check flash is the only feedback needed. */
 export function CopyButton({ value, label }: { value: string; label?: string }) {

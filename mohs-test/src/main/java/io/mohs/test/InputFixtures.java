@@ -1,11 +1,11 @@
 package io.mohs.test;
 
-import java.util.Map;
-
 import io.mohs.core.job.JobKey;
 import io.mohs.core.job.JobRef;
 import io.mohs.engine.InputCodec;
 import io.mohs.engine.JobPayload;
+
+import java.util.Map;
 
 /**
  * Explicit input snapshots for persistence and dispatch test fixtures.

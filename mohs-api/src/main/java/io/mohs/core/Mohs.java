@@ -15,22 +15,21 @@
  */
 package io.mohs.core;
 
+import io.mohs.core.event.Enqueued;
+import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.job.JobRef;
+import io.mohs.core.schedule.RecurringOptions;
+import io.mohs.core.schedule.RecurringSchedule;
+import io.mohs.core.schedule.Schedule;
+import org.springframework.lang.CheckReturnValue;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
-
-import io.mohs.core.job.JobKey;
-import io.mohs.core.job.JobRef;
-import org.springframework.lang.CheckReturnValue;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.execution.Execution;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.schedule.Schedule;
-import io.mohs.core.schedule.RecurringOptions;
-import io.mohs.core.schedule.RecurringSchedule;
-import io.mohs.core.event.Enqueued;
 
 /**
  * Mohs's public facade for typed submissions, named recurring schedules and execution controls.
@@ -264,6 +263,15 @@ public interface Mohs {
     List<NodeSnapshot> nodes();
 
     /**
+     * Reads cluster capacity from the durable session registry.
+     *
+     * @return per-session dispatch capacity and runner occupancy from the last published heartbeat
+     */
+    default List<ClusterNodeCapacity> clusterCapacity() {
+        throw new UnsupportedOperationException("Cluster capacity is unavailable");
+    }
+
+    /**
      * THIS node's runners — their declared configuration and current occupancy. Bounded cardinality
      * (whatever the application declared at boot), with no pagination, like {@link #jobs()}.
      *
@@ -292,22 +300,6 @@ public interface Mohs {
      * @return the declared limits and current bucket balances, ordered by name
      */
     List<RateLimitSnapshot> rateLimits();
-
-    /**
-     * Adjusts {@code max}/{@code window} of an ALREADY declared limit, at runtime and cluster-wide —
-     * an emergency change under the same PATCH contract as {@link #reschedule}: the boot reapplies
-     * the code's value on the next start under the default {@code on-conflict: override}.
-     *
-     * <p>The bucket survives the adjustment (its balance clamped to the new ceiling): lowering the
-     * limit cuts future throughput, it does not give back what was already consumed.
-     *
-     * @param name   the human-readable name
-     * @param max    the maximum permitted count
-     * @param window the positive window over which the rate is limited
-     * @return the adjusted limit, or empty if {@code name} does not exist — declaring a new limit is
-     * an act of boot, not of emergency
-     */
-    Optional<RateLimitSnapshot> adjustRateLimit(String name, int max, Duration window);
 
     /**
      * Suspends automatic firings; manual scheduling is still allowed (mirroring the engine). No effect if {@code jobKey} does not exist.

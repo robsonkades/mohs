@@ -15,18 +15,18 @@
  */
 package io.mohs.demo.examples;
 
-import java.time.Duration;
-import java.time.Instant;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import io.mohs.core.Mohs;
 import io.mohs.core.SubmissionOptions;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.execution.Priority;
 import io.mohs.core.job.JobRef;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
 
 /**
  * Examples of direct typed submission with immutable priority, actor and deduplication options.

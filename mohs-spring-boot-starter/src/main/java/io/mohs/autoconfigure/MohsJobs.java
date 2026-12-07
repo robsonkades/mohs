@@ -15,6 +15,18 @@
  */
 package io.mohs.autoconfigure;
 
+import io.mohs.core.definition.DefinitionSource;
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.MohsJob;
+import io.mohs.core.execution.JobContext;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.schedule.CronSpec;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.core.schedule.Schedule;
+import io.mohs.engine.JobHandler;
+import org.jspecify.annotations.Nullable;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
@@ -28,18 +40,6 @@ import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
-
-import io.mohs.core.definition.DefinitionSource;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.definition.MohsJob;
-import io.mohs.core.execution.JobContext;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.CronSpec;
-import io.mohs.core.schedule.IntervalSpec;
-import io.mohs.core.schedule.OnDemandSpec;
-import io.mohs.core.schedule.Schedule;
-import io.mohs.engine.JobHandler;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Pure vocabulary for the {@link MohsJob} scanner — no state, no Spring, testable in isolation.

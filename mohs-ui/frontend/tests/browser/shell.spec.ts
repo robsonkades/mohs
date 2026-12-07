@@ -1,7 +1,7 @@
-import { test, expect, type Page } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
-import { activityData } from "../../src/prototype/data";
-import { FIXED_TIME, FIRST_EXECUTION_ID, mockApi, prototypePage, ready, viewports } from "./fixtures";
+import {expect, type Page, test} from "@playwright/test";
+import {writeFile} from "node:fs/promises";
+import {activityData} from "../../src/prototype/data";
+import {FIRST_EXECUTION_ID, FIXED_TIME, mockApi, prototypePage, ready, viewports} from "./fixtures";
 
 async function openJob(page: Page, base = "/mohs-ui") {
   await page.goto(`${base}/jobs?jobKey=invoice-reconciliation`);
@@ -184,7 +184,7 @@ test("manual submission still opens the accepted execution and sends CSRF and id
 });
 
 async function occupancyGeometry(page: Page, reference = false) {
-  const metric = page.locator(reference ? ".mp-metric" : ".metric-cell").filter({ hasText: "Ocupação do nó" });
+  const metric = page.locator(reference ? ".mp-metric" : ".metric-cell").filter({ hasText: reference ? "Ocupação do nó" : "Slots dos runners" });
   const value = metric.locator(reference ? "strong" : ":scope > p").first();
   const reading = await value.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
@@ -210,7 +210,7 @@ async function occupancyGeometry(page: Page, reference = false) {
 }
 
 async function nodeGeometry(page: Page, reference = false) {
-  const banner = reference ? page.locator(".mp-node-banner") : page.getByRole("region", { name: "Nó respondente" });
+  const banner = reference ? page.locator(".mp-node-banner") : page.getByRole("region", { name: "test-worker-01" });
   const heading = banner.getByRole("heading");
   const nameLines = await heading.evaluate(node => {
     const range = document.createRange();
@@ -218,7 +218,7 @@ async function nodeGeometry(page: Page, reference = false) {
     return range.getClientRects().length;
   });
   const { height } = (await banner.boundingBox())!;
-  const { y: distributionTop } = (await page.getByRole("heading", { name: "Distribuição de trabalho" }).boundingBox())!;
+  const { y: distributionTop } = (await page.getByRole("heading", { name: reference ? "Distribuição de trabalho" : "Capacidade por nó" }).boundingBox())!;
   return { nameLines, bannerHeight: height, distributionTop };
 }
 
@@ -260,7 +260,7 @@ for (const viewport of viewports) for (const capacity of [false, true]) {
         await expect(page.getByRole("table", {name:"Últimas execuções"}).locator("tbody tr")).toHaveCount(5);
       } else {
         await expect(page.getByRole("heading", {name:"test-worker-01"})).toBeVisible();
-        await expect(page.getByRole("progressbar", {name:/Ocupação de/})).toHaveCount(4);
+        await expect(page.getByRole("progressbar", {name:"Ocupação de test-worker-01"})).toBeVisible();
       }
       await ready(page);
       const measure = (target: Page, selector: string) => target.locator(selector).evaluate(element => {
@@ -303,7 +303,7 @@ for (const width of [320, 768]) {
   test(`overview preserves large and zero occupancy readings at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 320 ? 740 : 1024 });
     await mockApi(page);
-    const occupancy = page.getByRole("link", { name: /Ocupação do nó/ });
+    const occupancy = page.getByRole("link", { name: /Slots dos runners/ });
     let active = 0, max = 0;
     await page.route("**/runners/capacity", (route) => route.fulfill({ json: {
       nodeId: "test-worker-01", state: "RUNNING", asOf: FIXED_TIME,

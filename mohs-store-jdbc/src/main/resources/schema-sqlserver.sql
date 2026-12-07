@@ -88,6 +88,7 @@ IF OBJECT_ID('mohs_nodes', 'U') IS NULL
 CREATE TABLE mohs_nodes (
     node_id           NVARCHAR(36) COLLATE Latin1_General_100_BIN2 PRIMARY KEY,
     state             NVARCHAR(20) NOT NULL,
+    capacity_snapshot NVARCHAR(MAX),
     last_heartbeat_at DATETIME2(6)    NOT NULL,
     revoked           BIT NOT NULL DEFAULT 0,
     expires_at        DATETIME2(6) NOT NULL

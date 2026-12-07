@@ -1,6 +1,6 @@
 # Rate limits and execution windows
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 Two named resources that gate whether a job may be claimed at all. Both are referenced **by name**
 from `JobDefinition`, and for both an unknown name **blocks the job** — fail-safe.
@@ -25,7 +25,9 @@ Two sources, both assembled at boot by `MohsRateLimits`:
 
 ```java
 @Bean
-RateLimit smtp() { return new RateLimit("smtp", 100, Duration.ofMinutes(1)); }
+RateLimit smtp() {
+    return new RateLimit("smtp", 100, Duration.ofMinutes(1));
+}
 ```
 
 ```yaml
@@ -43,13 +45,12 @@ Then reference it: `@OnDemandJob(id = "send-invoice", rateLimit = "smtp")`.
 
 ### The refillability rule
 
-`RateLimit.requireRefillable(max, window)` is a **static method shared by the record's constructor
-and the REST `PATCH` body**, deliberately not two copies that would diverge by the third edit:
+Both bean and property declarations construct a `RateLimit`. Its constructor validates the capacity and refill window before the engine starts.
 
-| Check | Reason |
+| Check | Effect |
 | --- | --- |
-| `max >= 1` | |
-| `window` positive | |
+| `max >= 1` | The bucket can hold at least one token. |
+| `window` positive | A full refill has a positive duration. |
 | Exact microseconds representable as BIGINT | Sub-microsecond or overflowing durations are rejected. Fractional credit is retained; refill does not divide Duration into an unrepresentable period. |
 
 ### Two-phase consumption
@@ -60,12 +61,9 @@ Charging and configuration each own a short READ_COMMITTED transaction with a tw
 
 The availability read is advisory. Failed or unknown charge never authorizes dispatch. A thrown infrastructure failure leaves grants for fenced reconciliation. Tokens charged before a crash/dispatch failure are consumed and refill normally; there is no speculative refund. Claim and rate charging remain separate transactions.
 
-### Runtime adjustment
+### Changing a declaration
 
-`Mohs.adjustRateLimit(name, max, window)` and `PATCH /rate-limits/{name}` adjust an existing
-declaration. An unknown name returns empty (HTTP 404). The bucket survives and its balance
-is clamped to the new capacity. At the next application boot, declared rate-limit settings
-are upserted again; `registration.on-conflict` also governs conflicts between declared and stored rate-limit specifications.
+Update the `RateLimit` bean or the `mohs.rate-limits` entry and deploy the same declaration to every node. A property entry takes precedence over a bean of the same name. On startup, the default `override` policy applies the new maximum and window to the shared bucket. `preserve` keeps the stored definition and `fail` rejects a conflicting declaration. Lowering the maximum clamps the balance. Read the effective values with `GET /rate-limits`.
 
 ### Reading a limit
 

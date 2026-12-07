@@ -15,15 +15,21 @@
  */
 package io.mohs.autoconfigure;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.HashSet;
-import java.util.Set;
-
+import io.mohs.core.NoInput;
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobRegistration;
+import io.mohs.core.definition.MohsJob;
+import io.mohs.core.definition.RecurringJob;
+import io.mohs.core.event.OnExecution;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.engine.CatalogStore;
+import io.mohs.engine.HandlerRegistry;
+import io.mohs.engine.JobBinding;
+import io.mohs.engine.JobDefinitions;
+import io.mohs.engine.JobHandler;
+import io.mohs.engine.JobStore;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeansException;
@@ -36,24 +42,18 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
-import org.springframework.scheduling.annotation.Async;
-import io.mohs.core.NoInput;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.definition.MohsJob;
-import io.mohs.core.definition.RecurringJob;
-import io.mohs.core.event.OnExecution;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.OnDemandSpec;
-import io.mohs.engine.CatalogStore;
-import io.mohs.engine.HandlerRegistry;
-import io.mohs.engine.JobHandler;
-import io.mohs.engine.JobStore;
-import io.mohs.engine.JobBinding;
-import io.mohs.engine.JobDefinitions;
-import io.mohs.core.definition.JobRegistration;
-import io.mohs.core.schedule.Misfire;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Scans singleton beans for {@link MohsJob} methods, translating them into

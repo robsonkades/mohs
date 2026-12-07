@@ -15,11 +15,11 @@
  */
 package io.mohs.demo.examples;
 
+import io.mohs.core.definition.OnDemandJob;
+import io.mohs.core.definition.RecurringJob;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import io.mohs.core.definition.OnDemandJob;
-import io.mohs.core.definition.RecurringJob;
 
 /**
  * <b>Scenario 10 — how many executions of the SAME job may run at once.</b>

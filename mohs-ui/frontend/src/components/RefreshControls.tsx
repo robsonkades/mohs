@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { IconRefresh } from "@/components/Icons";
-import { useIsLoadingFresh } from "@/lib/useIsLoadingFresh";
-import type { StreamStatus } from "@/lib/useLiveUpdates";
+import {useState} from "react";
+import {useQueryClient} from "@tanstack/react-query";
+import {Button} from "@/components/ui/button";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {IconRefresh} from "@/components/Icons";
+import {useIsLoadingFresh} from "@/lib/useIsLoadingFresh";
+import type {StreamStatus} from "@/lib/useLiveUpdates";
 
 const CONNECTION: Record<StreamStatus, { label: string; description: string; color: string }> = {
   live: { label: "Conexão ativa", description: "Conectado às atualizações em tempo real. Pausar a lista de execuções não desconecta o painel nem interrompe os jobs.", color: "var(--status-good)" },

@@ -1,8 +1,5 @@
 package io.mohs.store.jdbc;
 
-import java.time.Duration;
-import java.time.Instant;
-
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.JobOptions;
 import io.mohs.core.schedule.IntervalSpec;
@@ -16,7 +13,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-import static org.assertj.core.api.Assertions.*;
+import java.time.Duration;
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class JobMetadataJdbcTest {
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");

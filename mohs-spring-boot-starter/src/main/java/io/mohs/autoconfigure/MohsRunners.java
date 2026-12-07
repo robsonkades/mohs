@@ -15,16 +15,16 @@
  */
 package io.mohs.autoconfigure;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.resource.RunnerMode;
 import io.mohs.engine.RunnerRegistry;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Assembly of the named runners — pure wiring vocabulary: no state, no Spring, testable in

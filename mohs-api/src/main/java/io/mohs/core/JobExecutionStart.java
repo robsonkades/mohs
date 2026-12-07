@@ -1,9 +1,9 @@
 package io.mohs.core;
 
+import io.mohs.core.execution.ExecutionId;
+
 import java.time.Instant;
 import java.util.Objects;
-
-import io.mohs.core.execution.ExecutionId;
 
 /**
  * The latest observed attempt admission for a job, retained independently of execution history.

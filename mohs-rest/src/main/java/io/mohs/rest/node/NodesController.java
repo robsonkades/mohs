@@ -15,16 +15,17 @@
  */
 package io.mohs.rest.node;
 
-import java.util.List;
-import java.util.Objects;
-
+import io.mohs.core.ClusterNodeCapacity;
+import io.mohs.core.Mohs;
+import io.mohs.rest.ApiPaths;
+import io.mohs.rest.ExplicitRestRegistration;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import io.mohs.core.Mohs;
-import io.mohs.rest.ExplicitRestRegistration;
-import io.mohs.rest.ApiPaths;
+
+import java.util.List;
+import java.util.Objects;
 
 /**
  * {@code GET /nodes} — the cluster view: nodes with a recent heartbeat and their last-seen time,
@@ -36,7 +37,7 @@ import io.mohs.rest.ApiPaths;
  */
 @Conditional(ExplicitRestRegistration.class)
 @RestController
-@RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}/nodes")
+@RequestMapping("${mohs.api.base-path:" + ApiPaths.V1 + "}")
 public class NodesController {
 
     private final Mohs mohs;
@@ -55,8 +56,18 @@ public class NodesController {
      *
      * @return the node heartbeat representations
      */
-    @GetMapping
+    @GetMapping("/nodes")
     public List<NodeResponse> list() {
         return mohs.nodes().stream().map(NodeResponse::from).toList();
+    }
+
+    /**
+     * Lists dispatch and executor occupancy across the cluster.
+     *
+     * @return capacity published by each retained node session
+     */
+    @GetMapping("/cluster/capacity")
+    public List<ClusterNodeCapacity> capacity() {
+        return mohs.clusterCapacity();
     }
 }

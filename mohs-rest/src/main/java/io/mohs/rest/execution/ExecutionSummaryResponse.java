@@ -15,14 +15,14 @@
  */
 package io.mohs.rest.execution;
 
-import java.time.Instant;
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
+import io.mohs.core.execution.AttemptStart;
 import io.mohs.core.execution.Execution;
 import io.mohs.core.execution.ExecutionContext;
-import io.mohs.core.execution.AttemptStart;
 import io.mohs.core.execution.ExecutionState;
+import org.jspecify.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * The LIST form of {@link Execution} — a summary without {@code lastAttempt}, which belongs to the

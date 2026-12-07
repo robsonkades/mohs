@@ -1,6 +1,6 @@
 # Operational runbook
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 Task-oriented procedures. For diagnosing an unknown problem, start with
 [troubleshooting](troubleshooting.md).
@@ -78,20 +78,10 @@ curl -X PATCH -H "Content-Type: application/json" -H "X-Mohs-Actor: alice@acme.c
 > the code's version with a logged diff. The response says so in its `notice` field. **Follow up with
 > a code change.**
 
-### Throttle a job in an emergency
+### Change a throughput limit
 
-```bash
-curl -X PATCH -H "Content-Type: application/json" -H "X-Mohs-Actor: alice@acme.com" \
-  -d '{"max": 10, "window": "PT1M"}' \
-  https://app/api/mohs/v1/rate-limits/smtp
-```
-
-| Note | Detail |
-| --- | --- |
-| The limit must already exist | A `PATCH` never creates one — a 404 names the property to declare |
-| The bucket survives | Its balance is clamped to the new ceiling. Lowering does not give back what was consumed |
-| Reverts on boot | Same as a schedule `PATCH` |
-| A 503 | Follow the [rate-limit recovery procedure](#contention-alerts-503-on-a-patch) to check the current settings before retrying. |
+Update the `RateLimit` bean or the corresponding `mohs.rate-limits` entry and deploy it across the cluster. Under the default `override` policy, the first updated node to start applies the new definition to the shared bucket.
+Check the effective values and the remaining balance with `GET /rate-limits`.
 
 ### Drain a node for maintenance
 
@@ -176,12 +166,9 @@ failing step does not stop the claim. Ownership stands; a reaper resolves anythi
 
 Check, in this order:
 
-1. **Clocks.** `grep "clock moved backwards"` — the log line names NTP and `mohs.time.mode` as the
-   things to check. A backwards jump between heartbeats makes peers declare a live node dead.
-2. **Node lease expiry under load.** `grep "node lease expired"` — a node stalled longer than its
-   TTL. Raise `node-lease-ttl`, or find the stall (GC, a blocked tick, a saturated database).
-3. **Shutdown grace versus lease TTL.** With a 15 s TTL and a 30 s grace, more than half the drain is
-   uncovered by any heartbeat, and a peer may reclaim work still running.
+1. **Session expiry.** Check `GET /cluster/capacity` for expired sessions and correlate `asOf` with database availability, blocked ticks or long process pauses. Lease validity uses database time.
+2. **Recovery.** A rise in `mohs.lease.reclaimed{reason="retry"}` means a peer scheduled another attempt. Check the execution history and the original handler’s external effects.
+3. **Shutdown grace versus lease TTL.** With a 15 s TTL and a 30 s grace, a long wait after the loop exits can outlast the last heartbeat. A peer may reclaim work still running.
 4. **Watchdog bound too low.** `grep "exceeded mohs.engine.watchdog-timeout"` — it releases ownership
    of a still-healthy long-running job.
 
@@ -196,7 +183,7 @@ explained by one of the above.
 | `mohs.tick.failed{step}` climbing | A tick step is failing; the WARN names it |
 | No `mohs-engine-loop` thread in a dump | The loop died — the ERROR says "Restart the instance" |
 | `state` is `PAUSED` | An operator paused this node |
-| `mohs.claim.requeued` high | A guard is rejecting everything: a closed window, an exhausted rate limit, or a full concurrency cap |
+| `mohs.claim.requeued` high | Inspect the `reason` label for closed windows, exhausted rate limits or stray-lease reconciliation. Per-job caps limit grants during claim. |
 
 ### The dashboard is empty
 
@@ -204,17 +191,6 @@ explained by one of the above.
 | --- | --- |
 | `grep "mohs-ui is on the classpath but mohs.api.enabled=false"` | Set `mohs.api.enabled=true` |
 | Browser 401/403 | The host's `SecurityFilterChain` is blocking it |
-
-### Contention alerts (503 on a `PATCH`)
-
-The write and the read that builds the response can fail separately. A 503 can arrive after the
-new settings have committed.
-
-1. Read `GET /rate-limits` and locate the entry by name. If the read also returns 503, back off and retry the read.
-2. Compare `max` and `window` with the requested values. If both match, the desired settings are in effect.
-   The `available` balance can change as the engine consumes tokens.
-3. If the values differ, check for intervening operator changes. Send another patch only if the
-   requested settings are still appropriate. For recurring 503s, inspect database timeouts and bucket contention.
 
 ## Periodic maintenance
 
@@ -268,7 +244,7 @@ the built-in `io` runner. Re-measure database, pool and downstream latency after
 | --- | --- |
 | Paused a job and forgot | `POST .../resume`. Expect the burst |
 | `PATCH`ed a schedule and want it back | Restart the node — `on-conflict=override` restores the code's version, with a diff logged |
-| Lowered a rate limit too far | `PATCH` it back. The bucket refills from the moment of the change; it does not retroactively restore |
+| Lowered a rate limit too far | Restore the intended values in application configuration and redeploy. Verify the effective policy with `GET /rate-limits`. |
 | Cancelled the wrong execution | `POST .../retry` **if** it is `FAILED`. A `CANCELLED` execution **cannot** be retried — cancelling was an explicit decision. Schedule the job again |
 | Removed a required handler by accident | Restore the handler with its original job key and input contract, then restart the worker. If the definition was also explicitly retired, reactivate it after registration. |
 | Called `Mohs.remove` by mistake | Call `mohs.reactivate(key)` explicitly with the installed catalog. Startup preserves retirement; cancelled old work stays cancelled |

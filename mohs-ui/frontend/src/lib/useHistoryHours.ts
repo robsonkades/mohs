@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from "react";
-import { API_BASE, fetchActivityHistory } from "./api";
-import { useQuery } from "@tanstack/react-query";
-import { preferenceKey, readPreference, writePreference } from "./uiPreferences";
+import {useSyncExternalStore} from "react";
+import {API_BASE, fetchActivityHistory} from "./api";
+import {useQuery} from "@tanstack/react-query";
+import {preferenceKey, readPreference, writePreference} from "./uiPreferences";
 
 const key = preferenceKey(API_BASE, "history-hours");
 export const periods = [1, 6, 24] as const;

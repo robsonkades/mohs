@@ -1,14 +1,14 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.store.jdbc;
 
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.ExecutableCatalog;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import java.util.Objects;
 
 /**
  * The singleton is a durable catalog mutex, including when no node or executable exists yet.

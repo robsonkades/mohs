@@ -15,6 +15,11 @@
  */
 package io.mohs.store.jdbc.delegate;
 
+import io.mohs.store.jdbc.JdbcTimestamps;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -22,11 +27,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
-
-import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
  * Shared SQL and database-specific locking, limiting, clock and claim shapes.
@@ -1052,8 +1052,8 @@ public interface JdbcDelegate {
      */
     default String insertNode() {
         return """
-                INSERT INTO mohs_nodes (node_id, state, last_heartbeat_at, expires_at, revoked)
-                VALUES (:nodeId, :state, :lastHeartbeatAt, :expiresAt, :revoked)
+                INSERT INTO mohs_nodes (node_id, state, last_heartbeat_at, expires_at, revoked, capacity_snapshot)
+                VALUES (:nodeId, :state, :lastHeartbeatAt, :expiresAt, :revoked, :capacity)
                 """;
     }
 
@@ -1083,7 +1083,7 @@ public interface JdbcDelegate {
     default String heartbeatUpdate() {
         return """
                 UPDATE mohs_nodes SET state = :state, last_heartbeat_at = :lastHeartbeatAt,
-                    expires_at = :expiresAt
+                    expires_at = :expiresAt, capacity_snapshot = :capacity
                 WHERE node_id = :nodeId
                 """;
     }

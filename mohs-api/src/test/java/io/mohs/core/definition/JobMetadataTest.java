@@ -1,14 +1,15 @@
 package io.mohs.core.definition;
 
-import java.time.Duration;
-
 import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.Assertions.*;
+import java.time.Duration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JobMetadataTest {
     @Test

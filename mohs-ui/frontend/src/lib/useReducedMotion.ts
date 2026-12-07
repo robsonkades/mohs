@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import {useSyncExternalStore} from "react";
 
 const query = "(prefers-reduced-motion: reduce)";
 function subscribe(changed: () => void) {

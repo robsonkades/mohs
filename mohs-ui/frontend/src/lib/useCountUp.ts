@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "./useReducedMotion";
+import {useEffect, useRef, useState} from "react";
+import {useReducedMotion} from "./useReducedMotion";
 
 const DURATION_MS = 600;
 

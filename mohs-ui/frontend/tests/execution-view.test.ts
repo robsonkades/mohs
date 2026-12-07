@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attemptDuration, durationLabel, executionAttempt } from "../src/lib/executionView.ts";
-import type { ExecutionSummaryResponse } from "../src/types/api.ts";
+import {attemptDuration, durationLabel, executionAttempt} from "../src/lib/executionView.ts";
+import type {ExecutionSummaryResponse} from "../src/types/api.ts";
 
 const startedAt = "2026-11-17T10:00:00.000123Z";
 const finishedAt = "2026-11-17T10:00:00.000323Z";

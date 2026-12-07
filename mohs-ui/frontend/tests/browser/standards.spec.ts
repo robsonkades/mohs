@@ -1,6 +1,6 @@
-import { test, expect, type Page, type TestInfo } from "@playwright/test";
+import {expect, type Page, test, type TestInfo} from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { FIRST_EXECUTION_ID, FIXED_TIME, mockApi, ready } from "./fixtures";
+import {FIRST_EXECUTION_ID, FIXED_TIME, mockApi, ready} from "./fixtures";
 
 const screens = [
   { path: "", title: "Visão geral" },
@@ -294,62 +294,38 @@ for (const resource of ["runners", "rate-limits"]) {
   });
 }
 
-test("rate limit editing validates, detects conflict, handles failure and restores focus on success", async ({ page }, info) => {
+test("rate limits show the configured policy and balance as read-only", async ({ page }) => {
   await mockApi(page);
-  let limit = { name: "partner-api", max: 100, window: "PT1M", available: 80 };
-  let reject = true;
-  const writes: unknown[] = [];
-  await page.route("**/api/mohs/v1/rate-limits", (route) => route.fulfill({ json: [limit] }));
-  await page.route("**/api/mohs/v1/rate-limits/partner-api", async (route) => {
-    writes.push(route.request().postDataJSON());
-    if (reject) return route.fulfill({ status: 503, json: { detail: "Ajuste temporariamente indisponível." } });
-    limit = { ...limit, ...route.request().postDataJSON() };
-    return route.fulfill({ json: { resource: limit, notice: "O ajuste vale até a próxima inicialização." } });
-  });
   await page.goto("/mohs-ui/rate-limits");
-  const edit = page.getByRole("button", { name: "Ajustar limite", exact: true });
-  await edit.click();
-  const maximum = page.getByRole("spinbutton", { name: "Máximo de execuções" });
-  await expect(maximum).toBeFocused();
-  await maximum.fill("0");
-  await page.getByRole("button", { name: "Aplicar ajuste", exact: true }).click();
-  expect(writes).toHaveLength(0);
-  await maximum.fill("200");
-  limit = { ...limit, max: 150 };
-  await page.getByRole("button", { name: "Atualizar dados", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Aplicar ajuste", exact: true })).toBeDisabled();
-  await expect(maximum).toHaveValue("200");
-  await page.getByRole("button", { name: "Recarregar valores atuais" }).click();
-  await expect(maximum).toHaveValue("150");
-  await expect(maximum).toBeFocused();
-  await maximum.fill("250");
-  await page.getByRole("button", { name: "Aplicar ajuste", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Ajuste temporariamente indisponível.");
-  await expect(maximum).toHaveValue("250");
-  await accessible(page, info, "limit-error");
-  reject = false;
-  await page.getByRole("button", { name: "Aplicar ajuste", exact: true }).click();
-  await expect(edit).toBeFocused();
-  await expect(page.locator(".mohs-toast")).toContainText("Limite partner-api ajustado.");
-  await expect(page.getByText("O ajuste vale até a próxima inicialização.")).toBeVisible();
-  expect(writes).toEqual([{ max: 250, window: "PT60S" }, { max: 250, window: "PT60S" }]);
+  const policy = page.getByRole("region", { name: "partner-api" });
+  await expect(policy.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "20");
+  await expect(policy).toContainText("80 disponíveis");
+  await expect(policy.getByRole("button")).toHaveCount(0);
+  await expect(policy.locator("form, input")).toHaveCount(0);
 });
 
 test("capacity keeps CPU queue outside occupied slots and opens the selected cluster policy", async ({page}) => {
   await mockApi(page);
-  await page.route("**/runners/capacity", route => route.fulfill({json:{
-    nodeId:"worker-B",state:"RUNNING",asOf:"2026-12-02T12:00:00Z",
-    runners:[{name:"cpu",mode:"CPU",max:2,active:2,queued:7,description:"Cálculos"}],
-  }}));
+  await page.route("**/cluster/capacity", route => route.fulfill({ json: [
+    { nodeId: "worker-A", state: "RUNNING", live: true, asOf: FIXED_TIME, capacity: { inFlight: 0, dispatchLimit: 64, runners: [] } },
+    { nodeId: "worker-B", state: "RUNNING", live: true, asOf: FIXED_TIME, capacity: { inFlight: 2, dispatchLimit: 4,
+      runners: [{name: "cpu", mode: "CPU", max: 2, active: 2, queued: 7, description: "Cálculos"}] } },
+    { nodeId: "worker-C", state: "RUNNING", live: false, asOf: FIXED_TIME, capacity: null },
+  ] }));
   await page.goto("/mohs-ui/capacity");
-  await expect(page.getByRole("heading",{name:"worker-B"})).toBeVisible();
-  await expect(page.locator(".metric-cell").first()).toContainText("2 / 2");
-  await expect(page.getByText("Pool de processamento · 7 na fila")).toBeVisible();
+  await expect(page.locator(".metric-cell").first()).toContainText("2 / 68");
+  await expect(page.getByText(/Total parcial/)).toBeVisible();
+  const node = page.getByRole("button", {name:"Ver runners de worker-B"});
+  await node.click();
+  await expect(page.getByRole("dialog")).toContainText("Pool de processamento · 7 na fila");
+  await page.keyboard.press("Escape");
+  await expect(node).toBeFocused();
   const link = page.getByRole("button",{name:"partner-api"});
   await link.click();
   const dialog = page.getByRole("dialog",{name:"partner-api"});
-  await dialog.getByRole("button",{name:"Ajustar limite"}).click();
-  await expect(dialog.getByLabel("Máximo de execuções")).toHaveValue("100");
+  await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "20");
+  await expect(dialog.getByRole("button", { name: "Ajustar limite" })).toHaveCount(0);
+  await expect(dialog.locator("form, input")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
 });
@@ -357,15 +333,16 @@ test("capacity keeps CPU queue outside occupied slots and opens the selected clu
 test("capacity distinguishes an unavailable node reading from a node with no runners", async ({page}) => {
   await mockApi(page);
   let available = false;
-  await page.route("**/runners/capacity",route => route.fulfill(available ? {json:{nodeId:null,state:"STOPPED",asOf:"2026-12-02T12:00:00Z",runners:[]}}
-    : {status:503,json:{detail:"Leitura local indisponível"}}));
+  await page.route("**/cluster/capacity",route => route.fulfill(available ? {json:[{nodeId:"worker-A",state:"RUNNING",live:true,asOf:FIXED_TIME,capacity:{inFlight:0,dispatchLimit:64,runners:[]}}]}
+    : {status:503,json:{detail:"Leitura do cluster indisponível"}}));
   await page.goto("/mohs-ui/capacity");
-  await expect(page.getByRole("alert")).toContainText("Leitura local indisponível");
+  await expect(page.getByRole("alert")).toContainText("Leitura do cluster indisponível");
   available = true;
   await page.getByRole("button",{name:"Tentar novamente"}).click();
-  await expect(page.getByText("Identidade indisponível")).toBeVisible();
+  await page.getByRole("button", {name:"Ver runners de worker-A"}).click();
   await expect(page.getByText("Nenhum runner registrado.")).toBeVisible();
-  await expect(page.locator(".metric-cell").nth(1)).toContainText("—");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".metric-cell").nth(1)).toContainText("0%");
 });
 
 test("mobile capacity shows the complete node identity, state and time", async ({ page }, info) => {
@@ -374,13 +351,13 @@ test("mobile capacity shows the complete node identity, state and time", async (
   const readings = [
     { nodeId: "scheduler-sao-paulo-01.equipe-de-processamento.internal", state: "DRAINING", label: "Encerrando tarefas" },
     { nodeId: "a".repeat(96), state: "STARTING", label: "Iniciando" },
-    { nodeId: null, state: "STOPPED", label: "Parado" },
+    { nodeId: "worker-C", state: "STOPPED", label: "Parado" },
   ];
-  const banner = page.getByRole("region", { name: "Nó respondente" });
   for (const { nodeId, state, label } of readings) {
-    await page.route("**/runners/capacity", route => route.fulfill({ json: { nodeId, state, asOf: FIXED_TIME, runners: [] } }), { times: 1 });
+    const banner = page.getByRole("region", { name: nodeId });
+    await page.route("**/cluster/capacity", route => route.fulfill({ json: [{ nodeId, state, live: state !== "STOPPED", asOf: FIXED_TIME, capacity: null }] }), { times: 1 });
     await page.goto("/mohs-ui/capacity");
-    await expect(banner.getByRole("heading")).toHaveText(nodeId ?? "Identidade indisponível");
+    await expect(banner.getByRole("heading")).toHaveText(nodeId);
     await expect(banner.getByText(label, { exact: true })).toBeVisible();
     await expect(banner.locator("time")).toHaveAttribute("datetime", new Date(FIXED_TIME).toISOString());
     await expect(banner.locator("time")).toContainText("14:32:20 GMT-3");

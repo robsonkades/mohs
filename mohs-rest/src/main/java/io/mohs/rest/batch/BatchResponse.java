@@ -15,9 +15,9 @@
  */
 package io.mohs.rest.batch;
 
-import java.util.Objects;
-
 import io.mohs.core.BatchSnapshot;
+
+import java.util.Objects;
 
 /**
  * A batch's aggregate counters — a superset of {@link io.mohs.core.event.BatchCompleted}, which only

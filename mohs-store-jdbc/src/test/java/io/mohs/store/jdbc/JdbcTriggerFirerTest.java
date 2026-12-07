@@ -15,15 +15,16 @@
  */
 package io.mohs.store.jdbc;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.UUID;
-import javax.sql.DataSource;
-
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.definition.JobOptions;
+import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.execution.Priority;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.Misfire;
+import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
+import io.mohs.test.MutableClock;
 import org.h2.jdbcx.JdbcDataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,18 +33,14 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import tools.jackson.databind.json.JsonMapper;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.definition.JobOptions;
-import io.mohs.core.execution.Execution;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.execution.ExecutionState;
-import io.mohs.core.execution.Priority;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.IntervalSpec;
-import io.mohs.core.schedule.Misfire;
-import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
-import io.mohs.test.MutableClock;
+
+import javax.sql.DataSource;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

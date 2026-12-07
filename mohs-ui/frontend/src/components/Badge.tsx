@@ -1,8 +1,8 @@
-import type { EngineState, ExecutionState, Priority } from "../types/api";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
-import { Activity, Ban, CheckCircle2, CircleAlert, Clock3, Pause, RotateCcw, type LucideIcon } from "lucide-react";
-import { messages } from "../lib/locale";
+import type {EngineState, ExecutionState, Priority} from "../types/api";
+import {Badge} from "@/components/ui/badge";
+import {cn} from "@/lib/utils";
+import {Activity, Ban, CheckCircle2, CircleAlert, Clock3, type LucideIcon, Pause, RotateCcw} from "lucide-react";
+import {messages} from "../lib/locale";
 
 export type Tone = "good" | "warning" | "serious" | "critical" | "info" | "neutral" | "cancelled";
 

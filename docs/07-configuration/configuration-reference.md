@@ -1,6 +1,6 @@
 # Configuration reference
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`io.mohs.autoconfigure.MohsProperties`)
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository (`io.mohs.autoconfigure.MohsProperties`)
 
 Every `mohs.*` property, bound as **immutable records with constructor binding** — a property is a
 snapshot of the boot, not mutable state. `spring-boot-configuration-processor` is declared, so IDE
@@ -34,8 +34,9 @@ metadata is generated from the `@param` documentation.
 | `mohs.api.enabled` | No | **`false`** | Turns the operational REST API on |
 | `mohs.api.base-path` | No | `/api/mohs/v1` | The prefix for every `io.mohs.rest` route and of the `Location` on every 202. Validated at boot: must start with `/` and not end with one — so `/` itself is refused, and the API is never mounted at the host's root (outside the `securityMatcher` the security guide recommends, and colliding with any `/jobs` of your own) |
 | `mohs.runners.<name>.*` | No | — | Additional named runners; see below |
-| `mohs.rate-limits.<name>.max` | **YES**, per entry | — | Firings allowed per window, cluster-wide |
+| `mohs.rate-limits.<name>.max` | **YES**, per entry | — | Capacity of the shared token bucket and number of tokens replenished over one full window |
 | `mohs.rate-limits.<name>.window` | **YES**, per entry | — | The window (`1m`, `PT30S`) |
+| `mohs.rate-limits.<name>.description` | No | — | Operator-facing text returned alongside the shared balance |
 
 ### Startup delay
 
@@ -64,6 +65,7 @@ written a heartbeat, the new node does not appear in the database-backed node li
 
 | Property | Applies to | Default |
 | --- | --- | --- |
+| `mohs.runners.<name>.description` | Both | — |
 | `mohs.runners.<name>.mode` | Both | `io` |
 | `mohs.runners.<name>.max` | **IO only** | 64 |
 | `mohs.runners.<name>.core-size` | **CPU only** | `Runtime.availableProcessors()` |
@@ -166,7 +168,7 @@ Not failures, but each one names a real consequence:
 | Condition | Warning |
 | --- | --- |
 | `dialect=h2` | H2 is a test/dev backend, not supported in production |
-| `api.enabled=true` | The API is served with **no authentication** and can cancel, retry, pause, drain and change rate limits. Restrict the network or put a gateway/mTLS in front |
+| `api.enabled=true` | The API is served with **no authentication** and can cancel and retry executions, pause and reschedule jobs. Restrict the network or put a gateway/mTLS in front |
 | `mohs-ui` present but `api.enabled=false` | The dashboard will load and stay empty |
 | `poll-interval > node-lease-ttl / 3` | The effective cadence is capped by liveness |
 | The `io` runner overridden below `dispatch-concurrency` | The excess will be rejected by the executor and sit `RUNNING` until the reaper reclaims it |

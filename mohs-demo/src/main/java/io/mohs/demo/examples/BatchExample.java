@@ -15,17 +15,17 @@
  */
 package io.mohs.demo.examples;
 
-import java.util.List;
-import java.util.Optional;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import io.mohs.core.Batch;
 import io.mohs.core.BatchSnapshot;
 import io.mohs.core.Mohs;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.job.JobRef;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Optional;
 
 /**
  * <b>Scenario 8 — many jobs scheduled as one unit, with a completion you can observe.</b>

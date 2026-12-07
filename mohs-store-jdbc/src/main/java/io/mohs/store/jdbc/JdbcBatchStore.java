@@ -15,17 +15,17 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.engine.BatchCounters;
+import io.mohs.engine.BatchStore;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import javax.sql.DataSource;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.engine.BatchCounters;
-import io.mohs.engine.BatchStore;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * {@link BatchStore} over {@code mohs_batches} (a Data Mapper, PoEAA).

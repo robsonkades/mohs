@@ -15,6 +15,9 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.schedule.CronSpec;
+import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.OnDemandSpec;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -22,10 +25,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Optional;
-
-import io.mohs.core.schedule.CronSpec;
-import io.mohs.core.schedule.IntervalSpec;
-import io.mohs.core.schedule.OnDemandSpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

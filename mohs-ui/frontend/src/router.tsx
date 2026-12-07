@@ -1,8 +1,8 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from "@tanstack/react-router";
-import { AppLayout } from "./components/AppLayout";
-import { UI_BASE } from "./lib/api";
-import type { JobsSearch } from "./pages/JobsPage";
-import { validateExecutionsSearch } from "./lib/executionSearch";
+import {createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet} from "@tanstack/react-router";
+import {AppLayout} from "./components/AppLayout";
+import {UI_BASE} from "./lib/api";
+import type {JobsSearch} from "./pages/JobsPage";
+import {validateExecutionsSearch} from "./lib/executionSearch";
 
 /*
  * One chunk per route, via `lazyRouteComponent` below. Every page used to sit in the entry

@@ -15,19 +15,8 @@
  */
 package io.mohs.store.jdbc;
 
-import java.nio.file.Files;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.List;
-import java.util.stream.IntStream;
-
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.json.JsonMapper;
 import io.github.robsonkades.uuidv7.UUIDv7;
 import io.mohs.core.definition.JobOptions;
 import io.mohs.core.execution.Execution;
@@ -39,10 +28,27 @@ import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
 import io.mohs.engine.JobBinding;
 import io.mohs.engine.JobDefinitions;
-import io.mohs.engine.TriggerFirer;
 import io.mohs.test.InputFixtures;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.*;
+import java.nio.file.Files;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.BLOCKS;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.Input;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.OUTPUT;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.POPULATION;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.SAMPLES;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.clearWork;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.measure;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.scheduleKey;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.seedFromTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**

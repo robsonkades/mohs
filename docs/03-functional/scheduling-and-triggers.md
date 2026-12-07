@@ -1,6 +1,6 @@
 # Scheduling and triggers
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## The three schedule kinds
 
@@ -66,28 +66,13 @@ everything on overflow is acceptable: a miss costs a parse, not a query.
 | Anchor | The scheduled firing time | The end of the previous execution |
 | Drift | None — the series stays on its original anchor even after a misfire skip | Accumulates by design |
 | While an occurrence runs | The next one is already armed and may overlap | The trigger is `NULL`; nothing new is materialised |
-| Rearmed by | The firing itself | The **completion transaction** (`CompletionResult.rearmNextFireAt`) |
+| Rearmed by | The firing itself | The terminal execution transaction |
 
-### The fixed-delay chain, and its three cures
+### Fixed-delay rearming
 
-Because a fixed-delay trigger is disarmed while an occurrence is alive, the chain dies if that
-occurrence ever reaches a terminal state without going through the completion path. Three cures
-exist, each for a different way that can happen:
+A scheduled occurrence leaves `next_fire_at` empty while it is outstanding, including while it awaits a retry. On a terminal transition, `JdbcExecutionTransitions.rearmTerminal` calculates the next firing from the recorded finish time plus the configured interval. Completion, queued cancellation and terminal recovery perform the rearm in the same transaction as the execution transition.
 
-| Cure | Where | Covers |
-| --- | --- | --- |
-| Rearm inside the completion transaction | `Dispatcher#rearmNextFireAt` → `LeaseStore#complete` | The normal end of an occurrence, on success, failure or cancel |
-| Rearm on reclaim | `Engine#rearmFor` | A node died mid-occurrence; a zombie's "end" is unknown, so the reaper's observation instant anchors the next firing |
-| Rearm after cancelling a queued occurrence | `MohsImpl#rearmAfterFinishChain` | The occurrence was cancelled while still in the queue and never ran |
-| Heal a disarmed trigger at upsert | `JobStore#upsert` | Anything the three above missed — the boot or a `define` rearms a recurring schedule whose trigger is `NULL` |
-
-All of them are guarded: `armNextFire` writes only when the column `IS NULL`, so a cure can never
-clobber a series that is already live. And all of them apply **only to scheduler occurrences** — a
-cancelled *manual* execution is not the chain.
-
-One residual window is declared: a crash between `cancelQueued` and the rearm leaves the chain
-disarmed until the next upsert-time cure. Making it transactional would require leaking the storage
-boundary up into the facade.
+The guarded update requires a scheduled occurrence of the current revision, an active fixed-delay definition and an empty trigger. A manual execution or a late completion from an older revision cannot move the current schedule.
 
 ## Firing a due trigger
 
@@ -105,8 +90,8 @@ sequenceDiagram
     loop each due job
         Loop->>Planner: plan(schedule, misfire, observed next_fire_at, now)
         Planner-->>Loop: occurrences + new next_fire_at + misfired flag
-        Loop->>Firer: fire(key, observed, new, occurrences, payload, now)
-        Firer->>DB: UPDATE ... WHERE next_fire_at = :observed AND retired = false
+        Loop->>Firer: fire(key, observedRevision, observedNextFireAt, newNextFireAt, occurrences, now)
+        Firer->>DB: Advance trigger if time and revision match and job is active and unpaused
         alt CAS won
             Firer->>DB: INSERT mohs_execution (one per occurrence)
             Firer->>DB: INSERT mohs_work READY (visible_at = scheduledAt)
@@ -126,7 +111,7 @@ Key properties:
 - **The CAS compares a value read *from the column*.** Never an instant computed in the JVM that
   never went through the database — temporal precision does not round-trip identically across four
   dialects.
-- **`retired` is in the CAS predicate.** A `Mohs.remove` between the sweep and the CAS has already
+- **The CAS also checks the schedule revision, pause and retirement flags.** Rescheduling invalidates a stale plan even if the new schedule yields the same instant. A `Mohs.remove` between the sweep and the CAS has already
   cancelled what was queued; inserting occurrences after that would leave zombies until a possible
   resurrection.
 - **Firing runs *before* the claim on the same tick**, so a freshly materialised occurrence is

@@ -1,14 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { useRouterState } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
-import { ChevronRight } from "lucide-react";
-import { SidebarTrigger } from "@/components/ui/sidebar";
-import { RefreshControls } from "@/components/RefreshControls";
-import { ErrorBoundary } from "./ErrorBoundary";
-import { IconSearch } from "@/components/Icons";
-import { activeNavItem } from "@/components/AppSidebar";
-import type { StreamStatus } from "@/lib/useLiveUpdates";
-import { messages } from "../lib/locale";
+import {lazy, Suspense, useEffect, useState} from "react";
+import {useRouterState} from "@tanstack/react-router";
+import {Button} from "@/components/ui/button";
+import {ChevronRight} from "lucide-react";
+import {SidebarTrigger} from "@/components/ui/sidebar";
+import {RefreshControls} from "@/components/RefreshControls";
+import {ErrorBoundary} from "./ErrorBoundary";
+import {IconSearch} from "@/components/Icons";
+import {activeNavItem} from "@/components/AppSidebar";
+import type {StreamStatus} from "@/lib/useLiveUpdates";
+import {messages} from "../lib/locale";
 
 const CommandPalette = lazy(() => import("./CommandPalette").then(module => ({ default: module.CommandPalette })));
 

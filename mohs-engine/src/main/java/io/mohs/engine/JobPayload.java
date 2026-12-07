@@ -15,9 +15,9 @@
  */
 package io.mohs.engine;
 
-import java.util.Objects;
-
 import io.mohs.core.TechnicalKey;
+
+import java.util.Objects;
 
 /**
  * Durable input snapshot, using the same representation as execution history.

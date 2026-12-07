@@ -21,6 +21,8 @@
  */
 package io.mohs.cron;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.DateTimeException;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
@@ -28,8 +30,6 @@ import java.time.temporal.Temporal;
 import java.time.temporal.ValueRange;
 import java.util.Locale;
 import java.util.function.BiFunction;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * Single field in a cron pattern. Created using the {@code parse*} methods,

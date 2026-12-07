@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { runtimeConfig } from "../lib/runtimeConfig";
+import {useCallback, useEffect, useMemo, useState} from "react";
+import {runtimeConfig} from "../lib/runtimeConfig";
 import {
-  preferenceKey,
-  readPreference,
-  sanitizeColumnVisibility,
-  resolveColumnVisibility,
-  writePreference,
-  type ColumnVisibility,
-  type TablePreferenceKey,
+    type ColumnVisibility,
+    preferenceKey,
+    readPreference,
+    resolveColumnVisibility,
+    sanitizeColumnVisibility,
+    type TablePreferenceKey,
+    writePreference,
 } from "../lib/uiPreferences";
 
 type VisibilityUpdater = ColumnVisibility | ((previous: ColumnVisibility) => ColumnVisibility);

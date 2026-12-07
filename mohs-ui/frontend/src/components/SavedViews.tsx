@@ -1,10 +1,21 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { BookmarkIcon, CheckIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { decodeSavedViews, MAX_SAVED_VIEWS, MAX_VIEW_NAME, newSavedViewId, QUICK_VIEWS, sameViewFilters, viewFilters, type SavedView, type ViewFilters, type ViewScope } from "../lib/savedViews";
+import {useId, useLayoutEffect, useRef, useState} from "react";
+import {BookmarkIcon, CheckIcon, PlusIcon, Trash2Icon} from "lucide-react";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Label} from "@/components/ui/label";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {
+    decodeSavedViews,
+    MAX_SAVED_VIEWS,
+    MAX_VIEW_NAME,
+    newSavedViewId,
+    QUICK_VIEWS,
+    sameViewFilters,
+    type SavedView,
+    viewFilters,
+    type ViewFilters,
+    type ViewScope
+} from "../lib/savedViews";
 
 // Keep views available when a toolbar remounts within this dashboard document.
 const documentViews = new Map<ViewScope, SavedView[]>();

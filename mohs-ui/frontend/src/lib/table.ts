@@ -1,4 +1,4 @@
-import { columnSizingFeature, columnVisibilityFeature, tableFeatures } from "@tanstack/react-table";
+import {columnSizingFeature, columnVisibilityFeature, tableFeatures} from "@tanstack/react-table";
 
 /**
  * These tables are read-only grids over data the API already paginated and filtered server-side

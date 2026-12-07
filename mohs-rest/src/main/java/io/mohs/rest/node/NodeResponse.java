@@ -15,11 +15,11 @@
  */
 package io.mohs.rest.node;
 
-import java.time.Instant;
-import java.util.Objects;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.NodeSnapshot;
+
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * A cluster node with a recent heartbeat — a read over the heartbeat registry that liveness builds.

@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import type {ReactNode} from "react";
+import {Card, CardAction, CardContent, CardDescription, CardHeader} from "@/components/ui/card";
+import {cn} from "@/lib/utils";
 
 /**
  * The titled container every page section lives in — one header treatment, one divider, one set

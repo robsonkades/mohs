@@ -1,6 +1,6 @@
-import { useRef, type ReactNode } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { messages } from "../lib/locale";
+import {type ReactNode, useRef} from "react";
+import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/components/ui/sheet";
+import {messages} from "../lib/locale";
 
 export function Drawer({
   open,

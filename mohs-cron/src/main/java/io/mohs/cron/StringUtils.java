@@ -21,11 +21,11 @@
  */
 package io.mohs.cron;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.StringTokenizer;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * The subset of {@code org.springframework.util.StringUtils} this

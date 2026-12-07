@@ -21,9 +21,9 @@
  */
 package io.mohs.cron;
 
-import java.time.temporal.Temporal;
-
 import org.jspecify.annotations.Nullable;
+
+import java.time.temporal.Temporal;
 
 /**
  * Extension of {@link CronField} that wraps an array of cron fields.

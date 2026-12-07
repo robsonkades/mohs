@@ -15,12 +15,11 @@
  */
 package io.mohs.rest.ratelimit;
 
-import java.time.Duration;
-import java.util.Objects;
-
+import io.mohs.core.RateLimitSnapshot;
 import org.jspecify.annotations.Nullable;
 
-import io.mohs.core.RateLimitSnapshot;
+import java.time.Duration;
+import java.util.Objects;
 
 /**
  * The wire form of {@link io.mohs.core.resource.RateLimit} plus the bucket's current balance.

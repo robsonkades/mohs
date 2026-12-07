@@ -1,16 +1,16 @@
 package io.mohs.store.jdbc;
 
-import java.time.Duration;
-import java.util.HashMap;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import io.mohs.core.EngineState;
 import io.mohs.core.job.JobKey;
 import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.StoredNode;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import javax.sql.DataSource;
+import java.time.Duration;
+import java.util.HashMap;
 
 /**
  * Fixtures for work-operation tests; real catalog and session arbitration have dedicated protocol tests.

@@ -1,6 +1,6 @@
 # Health and diagnostics
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## Health checks
 
@@ -32,7 +32,9 @@ The other signals:
 | --- | --- | --- |
 | `mohs.lifecycle().state()` | The Java API | This node |
 | `GET /nodes` | REST | The cluster, as recorded in `mohs_nodes` |
-| `GET /runners` | REST | This node's executor occupancy |
+| `GET /cluster/capacity` | REST | Last dispatch and runner readings from each retained session, with database-checked lease validity |
+| `GET /runners/capacity` | REST | Responding node's current active slots and CPU queues |
+| `GET /runners` | REST | Responding node's accepted, unfinished tasks per runner |
 | `mohs.node.inflight` / `mohs.node.capacity` | Metrics | This node's saturation |
 | `mohs.tick.failed{step}` | Metrics | Whether the tick is degrading |
 | The `mohs-engine-loop` thread's existence | A thread dump | Whether the loop is alive at all |
@@ -186,8 +188,6 @@ An idle node is normal — but "idle" has several distinct causes, and they are 
 | `state == PAUSED` | An operator paused this node |
 | A backlog exists but this node claims nothing | Check LEASED `mohs_work` for this node's `node_id`; check whether its shard slice is empty; check `mohs.claim.requeued` for a guard blocking every candidate |
 
-## The most useful missing signal
+## Per-runner occupancy
 
-**Per-runner occupancy as a metric.** Queue depth, once the missing signal, is `mohs.queue.depth`
-now — sampled by the engine's own tick, not on the scrape. Per-runner occupancy is still only
-visible through `GET /runners`; everything else needed for triage is already exposed.
+The Micrometer gauges `mohs.node.inflight` and `mohs.node.capacity` measure dispatch occupancy per node. For executor-level counts, read `GET /runners/capacity` on the node or inspect the runner snapshots in `GET /cluster/capacity`. Both distinguish active slots from work queued in CPU executors.

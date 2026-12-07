@@ -15,11 +15,11 @@
  */
 package io.mohs.rest.job;
 
-import java.time.Duration;
-import java.time.ZoneId;
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

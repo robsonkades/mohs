@@ -15,6 +15,23 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.RateLimitSnapshot;
+import io.mohs.core.TimePrecision;
+import io.mohs.core.resource.RateLimit;
+import io.mohs.engine.RateLimitStore;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
 import java.math.BigInteger;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -26,23 +43,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
-import javax.sql.DataSource;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
-import io.mohs.core.RateLimitSnapshot;
-import io.mohs.core.TimePrecision;
-import io.mohs.core.resource.RateLimit;
-import io.mohs.engine.RateLimitStore;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * {@link RateLimitStore} over {@code mohs_rate_limits} (a Data Mapper, PoEAA), including the token bucket.

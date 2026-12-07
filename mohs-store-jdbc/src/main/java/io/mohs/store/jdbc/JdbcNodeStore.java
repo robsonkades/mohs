@@ -15,18 +15,8 @@
  */
 package io.mohs.store.jdbc;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
+import io.mohs.core.ClusterNodeCapacity;
+import io.mohs.core.ClusterNodeCapacity.Reading;
 import io.mohs.core.EngineState;
 import io.mohs.core.GeneratedId;
 import io.mohs.core.TimePrecision;
@@ -34,11 +24,26 @@ import io.mohs.engine.ExecutableCatalog;
 import io.mohs.engine.NodeStore;
 import io.mohs.engine.StoredNode;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+import javax.sql.DataSource;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Serializes renewal and irrevocable revocation against the current database time.
  */
 public final class JdbcNodeStore implements NodeStore {
+    private static final JsonMapper CAPACITY_JSON = JsonMapper.builder().build();
     private final NamedParameterJdbcTemplate jdbc;
     private final JdbcDelegate dialect;
     private final JdbcSessions sessions;
@@ -65,6 +70,12 @@ public final class JdbcNodeStore implements NodeStore {
             EngineState state,
             Duration ttl,
             ExecutableCatalog catalog) {
+        return register(nodeId, state, ttl, catalog, null);
+    }
+
+    @Override
+    public StoredNode register(String nodeId, EngineState state, Duration ttl, ExecutableCatalog catalog,
+            @Nullable Reading capacity) {
         GeneratedId.require(nodeId, "nodeId");
         requireTtl(ttl);
         return Objects.requireNonNull(transaction.execute(_ -> {
@@ -78,7 +89,7 @@ public final class JdbcNodeStore implements NodeStore {
             }
             Instant now = sessions.now();
             var node = new StoredNode(nodeId, state, now, now.plus(ttl), false);
-            jdbc.update(dialect.insertNode(), parameters(node));
+            jdbc.update(dialect.insertNode(), parameters(node, capacity));
             return node;
         }));
     }
@@ -105,6 +116,11 @@ public final class JdbcNodeStore implements NodeStore {
 
     @Override
     public Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl) {
+        return renew(nodeId, state, ttl, null);
+    }
+
+    @Override
+    public Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl, @Nullable Reading capacity) {
         GeneratedId.require(nodeId, "nodeId");
         requireTtl(ttl);
         return Objects.requireNonNull(transaction.execute(_ -> {
@@ -114,7 +130,7 @@ public final class JdbcNodeStore implements NodeStore {
                 return Optional.empty();
             }
             var renewed = new StoredNode(nodeId, state, now, now.plus(ttl), false);
-            jdbc.update(dialect.heartbeatUpdate(), parameters(renewed));
+            jdbc.update(dialect.heartbeatUpdate(), parameters(renewed, capacity));
             return Optional.of(renewed);
         }));
     }
@@ -160,6 +176,19 @@ public final class JdbcNodeStore implements NodeStore {
     }
 
     @Override
+    public List<ClusterNodeCapacity> clusterCapacity() {
+        String sql = "SELECT (" + dialect.nowQuery() + "), node_id, state, last_heartbeat_at, expires_at,"
+                + " revoked, capacity_snapshot FROM mohs_nodes ORDER BY node_id";
+        return jdbc.query(sql, (rs, _) -> {
+            StoredNode session = JdbcSessions.read(rs);
+            boolean live = session.validAt(dialect.readNow(rs));
+            String payload = live ? rs.getString("capacity_snapshot") : null;
+            Reading reading = payload == null ? null : CAPACITY_JSON.readValue(payload, Reading.class);
+            return new ClusterNodeCapacity(session.nodeId(), session.state(), session.lastHeartbeatAt(), live, reading);
+        });
+    }
+
+    @Override
     public List<StoredNode> findAll() {
         return jdbc.query(dialect.findAllNodes(), (rs, _) -> JdbcSessions.read(rs));
     }
@@ -172,13 +201,14 @@ public final class JdbcNodeStore implements NodeStore {
         );
     }
 
-    private static MapSqlParameterSource parameters(StoredNode node) {
-        return new MapSqlParameterSource("nodeId", node.nodeId()).addValue("state", node.state().name())
+    private static MapSqlParameterSource parameters(StoredNode node, @Nullable Reading capacity) {
+        String payload = capacity == null ? null : CAPACITY_JSON.writeValueAsString(capacity);
+        return new MapSqlParameterSource("capacity", payload)
+                .addValue("nodeId", node.nodeId())
+                .addValue("state", node.state().name())
                 .addValue("lastHeartbeatAt", JdbcTimestamps.toUtcLocalDateTime(node.lastHeartbeatAt()))
-                .addValue("expiresAt", JdbcTimestamps.toUtcLocalDateTime(node.expiresAt())).addValue(
-                        "revoked",
-                        node.revoked()
-                );
+                .addValue("expiresAt", JdbcTimestamps.toUtcLocalDateTime(node.expiresAt()))
+                .addValue("revoked", node.revoked());
     }
 
     private static void requireTtl(Duration ttl) {

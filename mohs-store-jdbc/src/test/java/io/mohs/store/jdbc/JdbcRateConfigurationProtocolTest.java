@@ -1,5 +1,11 @@
 package io.mohs.store.jdbc;
 
+import io.mohs.core.resource.RateLimit;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import io.mohs.test.MutableClock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -8,12 +14,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import io.mohs.core.resource.RateLimit;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
-import io.mohs.test.MutableClock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

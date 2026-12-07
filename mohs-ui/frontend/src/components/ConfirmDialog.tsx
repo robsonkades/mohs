@@ -1,17 +1,17 @@
-import { useRef, type ReactNode } from "react";
-import { AlertTriangleIcon, Loader2Icon } from "lucide-react";
+import {type ReactNode, useRef} from "react";
+import {AlertTriangleIcon, Loader2Icon} from "lucide-react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogMedia,
+    AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
+import {cn} from "@/lib/utils";
 
 export function ConfirmDialog({
   open,

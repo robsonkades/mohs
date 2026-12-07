@@ -1,18 +1,16 @@
 package io.mohs.engine;
 
-import java.util.List;
-import java.time.Instant;
-
 import io.mohs.core.GeneratedId;
 import io.mohs.core.TechnicalKey;
 import io.mohs.core.TimePrecision;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.Priority;
 import io.mohs.core.job.JobKey;
-
-import java.util.Objects;
-
 import org.jspecify.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * Atomic acceptance of manual work. Job retirement is arbitrated inside this operation.

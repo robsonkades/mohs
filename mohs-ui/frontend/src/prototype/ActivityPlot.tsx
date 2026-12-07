@@ -1,6 +1,6 @@
-import { useId } from "react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { activityData } from "./data";
+import {useId} from "react";
+import {Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
+import {activityData} from "./data";
 
 type ActivityRange = "1h" | "6h" | "24h";
 type ActivityPoint = { label: string; completed: number; failed: number };

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import {readFile} from "node:fs/promises";
 import path from "node:path";
 
 // The first name is the full run. A pilot or reversed run shares its family's instruments.

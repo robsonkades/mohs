@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { routeWaterfall } from "./route-waterfall.mjs";
+import {routeWaterfall} from "./route-waterfall.mjs";
 
 const action = { start: 1000, end: 2000, durationMs: 1000, timeOrigin: 1_000_000 };
 const resource = (name, startTime, responseEnd) => ({ name: `http://localhost/assets/${name}-hash.js`, startTime, responseEnd, responseStart: startTime + 100 });

@@ -1,10 +1,10 @@
 package io.mohs.store.jdbc;
 
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
-
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * Controls only the database-time observation in deterministic fixtures; production never uses this.

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn, execFileSync } from "node:child_process";
-import { randomUUID, createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { once } from "node:events";
+import {execFileSync, spawn} from "node:child_process";
+import {createHash, randomUUID} from "node:crypto";
+import {mkdir, readFile, writeFile} from "node:fs/promises";
+import {once} from "node:events";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { setTimeout as sleep } from "node:timers/promises";
+import {pathToFileURL} from "node:url";
+import {setTimeout as sleep} from "node:timers/promises";
 
 // Each invocation owns its container and creates a fresh database for each process.
 const [dialect, control, candidate, directory] = process.argv.slice(2);

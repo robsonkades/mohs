@@ -15,6 +15,15 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.engine.LeaseStore.Completion;
+import io.mohs.engine.LeaseStore.CompletionResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessException;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -27,15 +36,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.RecoverableDataAccessException;
-import org.springframework.dao.TransientDataAccessException;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.engine.LeaseStore.Completion;
-import io.mohs.engine.LeaseStore.CompletionResult;
 
 /**
  * Bounded group completion. A transient failure retries the same group once after jittered backoff.

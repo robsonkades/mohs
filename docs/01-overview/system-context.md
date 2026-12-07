@@ -1,6 +1,6 @@
 # System context
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## The shape of a Mohs deployment
 
@@ -25,7 +25,7 @@ flowchart TB
     peers["Peer nodes<br/>same application, same database"]
     metrics["Micrometer registry<br/>(Actuator/Prometheus, if the host has one)"]
 
-    code -->|"schedule / batch / define"| engine
+    code -->|"enqueue / schedule / batch"| engine
     engine --> store
     store --> db
     rest --> code
@@ -43,7 +43,7 @@ flowchart TB
 | Actor | Interacts through | Notes |
 | --- | --- | --- |
 | **Application developer** | `@MohsJob` methods, the `Mohs` facade, `ExecutionListener`/`ExecutionInterceptor` beans | The primary user. Never touches the engine or the store packages — the reactor enforces it: `mohs-api` has neither on its compile classpath. |
-| **Operator / SRE** | REST v1 and the `/mohs-ui` dashboard | Pause/resume jobs, cancel and retry executions, adjust rate limits, inspect nodes and runners. |
+| **Operator / SRE** | REST v1 and the `/mohs-ui` dashboard | Pause/resume jobs, cancel and retry executions, inspect rate limits, nodes and runners. |
 | **Another internal service** | `POST /jobs/{jobKey}/schedule` with an optional `Idempotency-Key` | Fire-and-forget invocation of an on-demand job. |
 | **The engine itself** | Creates SCHEDULED executions with a trigger revision | Actor is audit data. The persisted origin/revision, not an actor string, controls recurring rearm. |
 

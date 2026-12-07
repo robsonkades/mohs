@@ -15,18 +15,17 @@
  */
 package io.mohs.demo.examples;
 
-import java.time.Duration;
-import java.util.List;
-import java.util.Optional;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import io.mohs.core.Mohs;
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.resource.RateLimit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Duration;
+import java.util.List;
 
 /**
  * <b>Scenario 12 — a cluster-wide cap on how often work starts.</b>
@@ -90,23 +89,6 @@ public class RateLimitExample {
     @Bean
     RateLimit exampleSmtpRateLimit() {
         return new RateLimit("example-smtp", 100, Duration.ofMinutes(1));
-    }
-
-    /**
-     * The emergency knob: change {@code max}/{@code window} of an already declared limit at runtime,
-     * cluster-wide. The bucket survives the change with its balance clamped to the new ceiling —
-     * lowering the limit cuts future throughput, it does not claw back what was already spent.
-     *
-     * <p>It is a PATCH, not a redefinition: the next boot reapplies the code's value under the
-     * default {@code on-conflict=override}. Declaring a NEW limit is an act of boot, so an unknown
-     * name returns empty rather than creating one.
-     *
-     * @param max    the maximum permitted count
-     * @param window the positive window over which the rate is limited
-     * @return the updated SMTP rate limit, or empty when absent
-     */
-    public Optional<RateLimitSnapshot> throttleSmtpTo(int max, Duration window) {
-        return mohs.adjustRateLimit("example-smtp", max, window);
     }
 
     /**

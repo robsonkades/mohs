@@ -83,12 +83,15 @@ A batch and all of its members are accepted atomically. The returned `Batch` con
 | `reactivate(JobKey)` | Explicitly restore a retained definition against the installed/local catalog, preserving operator pause and starting a new schedule revision. Returns false if absent or already active. |
 | `cancel(ExecutionId)` | Request cooperative cancellation; the returned state can still be RUNNING. An already produced success can remain successful. |
 | `retry(ExecutionId)` | Reopen a standalone MANUAL FAILED execution with an active job. Scheduled occurrences and batch members cannot be retried individually. |
-| `adjustRateLimit(String, int, Duration)` | Change an already declared shared bucket. Unknown name returns empty. |
 | `lifecycle()` | Control this node's RUNNING, PAUSED and DRAINING lifecycle. |
 | `findJob`, `jobs`, `jobRef` | Read active definitions or locally declared typed references. `jobs()` materializes the active catalog. |
 | `findExecution` | Read the current projection and only the latest completed attempt. |
 | `executions(ExecutionQuery)` | Read summaries without attempt error details, ordered by descending execution identity. |
 | `findBatch`, `nodes`, `rateLimits`, `runners` | Read durable progress, session observations, buckets, and local runner state respectively. |
+| `nodeCapacity()` | Sample the responding process's runner slots and CPU queues. |
+| `clusterCapacity()` | Read the last published dispatch and runner counts for each retained session, with its lease validity and sample time. |
+| `activityHistory(int)` | Read activity buckets and coverage for the selected 1, 6 or 24 hours. |
+| `browseExecutions(ExecutionBrowseQuery)` | Page through filtered execution history using the returned cursor. |
 | `overview(Duration)` | Operational estimates from separate reads, not a single atomic ledger. |
 
 Execution and batch IDs are canonical lowercase UUIDv7 strings. A nonempty page cursor must be an execution ID; an absent or blank cursor starts the first page. Technical job/resource/idempotency keys use exact ASCII comparison; human labels and actors allow Unicode. See the [type contract](../06-data/type-contract.md).

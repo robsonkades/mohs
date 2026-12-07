@@ -1,6 +1,6 @@
-import { EXECUTION_STATES, type ExecutionState } from "../types/api.ts";
-import { isTimeWindow, type TimeWindow } from "./timeWindows.ts";
-import { elapsedMilliseconds } from "./instant.ts";
+import {EXECUTION_STATES, type ExecutionState} from "../types/api.ts";
+import {isTimeWindow, type TimeWindow} from "./timeWindows.ts";
+import {elapsedMilliseconds} from "./instant.ts";
 
 export interface ExecutionsSearch {
   q?: string;

@@ -1,11 +1,11 @@
 package io.mohs.store.jdbc;
 
-import java.time.Instant;
-import java.util.Objects;
-
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import io.mohs.core.TimePrecision;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Samples actual database time on the caller's connection, after any required arbitration locks.

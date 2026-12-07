@@ -1,6 +1,6 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
-import { FIRST_EXECUTION_ID, FIXED_TIME, mockApi, prototypePage, ready, viewports } from "./fixtures";
+import {expect, type Locator, type Page, test} from "@playwright/test";
+import {writeFile} from "node:fs/promises";
+import {FIRST_EXECUTION_ID, FIXED_TIME, mockApi, prototypePage, ready, viewports} from "./fixtures";
 
 test("saved searches stay in the current document and legacy searches are removed", async ({ page }) => {
   await mockApi(page);

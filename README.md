@@ -79,7 +79,7 @@ and explicit job references.
 
 Open **Visão geral** to see completed executions over the last hour, six hours or day. The page
 flags gaps in historical coverage and links paused jobs and failed executions to their details.
-**Capacidade** shows how much work the responding node can run and the limits shared by the cluster.
+**Capacidade** shows dispatch occupancy across running nodes. Select a node to inspect its runners or a throughput policy to see the shared token balance.
 
 ![Visão geral in the H2 demo, showing one hour of execution history, paused jobs and runner occupancy](docs/assets/dashboard/overview.png)
 

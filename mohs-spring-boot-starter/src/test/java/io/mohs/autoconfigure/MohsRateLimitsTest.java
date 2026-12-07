@@ -15,16 +15,16 @@
  */
 package io.mohs.autoconfigure;
 
+import io.mohs.core.RateLimitSnapshot;
+import io.mohs.core.resource.RateLimit;
+import io.mohs.engine.RateLimitStore;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
-import org.junit.jupiter.api.Test;
-import io.mohs.core.RateLimitSnapshot;
-import io.mohs.core.resource.RateLimit;
-import io.mohs.engine.RateLimitStore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -148,7 +148,7 @@ class MohsRateLimitsTest {
     }
 
     /**
-     * Under {@code preserve}, an emergency PATCH survives the deploy — the declared code is ignored with a WARN.
+     * Under {@code preserve}, a redeploy keeps the stored definition.
      */
     @Test
     void registerKeepsTheStoredValueUnderPreserve() {

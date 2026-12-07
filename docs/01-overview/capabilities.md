@@ -1,6 +1,6 @@
 # Capabilities
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 The complete feature inventory, each row traceable to code. Status markers are defined in the
 [documentation portal](../README.md#conventions-used-in-this-documentation).
@@ -57,7 +57,9 @@ The complete feature inventory, each row traceable to code. Status markers are d
 | Opt-out to synchronous per-result completion | Implemented | `mohs.engine.completion-flush-on-every-result` |
 | Named runners: IO (virtual threads plus semaphore) and CPU (bounded pool) | Implemented | `MohsRunner`, `MohsExecutors`, `RunnerRegistry` |
 | Backpressure by rejection, never an unbounded queue | Implemented | `setRejectTasksWhenLimitReached(true)`; `AbortPolicy` on CPU pools |
-| Per-job concurrency cap derived from live leases | Implemented | `LeaseStore#countByJob`, `Engine.Admission` |
+| Cluster dispatch capacity and per-node runners | Implemented | `Mohs.clusterCapacity()` and `GET /cluster/capacity` expose the last reading for each retained session. |
+| Shared throughput limits | Implemented | `RateLimit` beans and `mohs.rate-limits` declare token buckets at startup. `GET /rate-limits` exposes their effective limits and balances. |
+| Per-job concurrency cap | Implemented | `JdbcAdmission` locks the candidate definitions and counts outstanding grants before granting further work. |
 
 ## Reliability
 

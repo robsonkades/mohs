@@ -15,15 +15,15 @@
  */
 package io.mohs.rest.job;
 
+import io.mohs.core.execution.Priority;
+import org.jspecify.annotations.Nullable;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
-import io.mohs.core.execution.Priority;
 
 /**
  * The body of {@code POST /jobs/{jobKey}/schedule} — {@code ScheduleCommand}'s three terminals at

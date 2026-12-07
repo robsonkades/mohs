@@ -1,6 +1,6 @@
 # Transaction management
 
-Status: Active · Last Reviewed: 2026-09-10 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 Mohs uses explicit JDBC transactions over the configured DataSource. Storage ports expose complete operations: callers do not compose history, queue and batch writes. `JdbcSubmissionStore` implements both application acceptance and scheduled firing; its SQL writers are private. `HistoryStore` and `BatchStore` expose queries and retention, not lifecycle write fragments.
 
@@ -85,4 +85,4 @@ Overview counts and throughput readings are separate queries and may observe dif
 
 The host owns the pool. Streams from `JobStore.findAll` and `RateLimitStore.findAll` must be closed with try-with-resources. JDBC binding uses the common [type contract](../06-data/type-contract.md); IN-list chunking stays below SQL Server's parameter limit. SQL Server uses the supported RCSI configuration checked at startup.
 
-Regression tests exercise host rollback and PostgreSQL savepoints, real SQL failure after queue insertion, lost responses after actual commit, trigger/input/revision races, expired-session recovery, cancellation versus retry, concurrent cap enforcement and concurrent terminal batch accounting on H2, PostgreSQL, MySQL and SQL Server. Source and test evidence for the ongoing refactor is in `review-notes/refactoring-implementation.md`.
+Regression tests exercise host rollback and PostgreSQL savepoints, real SQL failure after queue insertion, lost responses after actual commit, trigger/input/revision races, expired-session recovery, cancellation versus retry, concurrent cap enforcement and concurrent terminal batch accounting on H2, PostgreSQL, MySQL and SQL Server. The [PostgreSQL savepoint test](../../mohs-store-jdbc/src/test/java/io/mohs/store/jdbc/JdbcSubmissionSavepointPostgresTest.java) and [commit uncertainty tests](../../mohs-store-jdbc/src/test/java/io/mohs/store/jdbc/JdbcCommitUncertaintyTest.java) exercise rollback and lost-response behavior.

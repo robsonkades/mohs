@@ -15,10 +15,10 @@
  */
 package io.mohs.rest.runner;
 
-import java.util.Objects;
-
 import io.mohs.core.RunnerSnapshot;
 import io.mohs.core.resource.RunnerMode;
+
+import java.util.Objects;
 
 /**
  * The wire form of {@link io.mohs.core.resource.MohsRunner} — a node-local view by nature (see

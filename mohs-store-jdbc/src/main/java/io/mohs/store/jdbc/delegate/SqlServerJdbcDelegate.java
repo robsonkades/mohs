@@ -15,6 +15,10 @@
  */
 package io.mohs.store.jdbc.delegate;
 
+import io.mohs.store.jdbc.JdbcTimestamps;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -24,11 +28,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
  * SQL Server statement differences: TOP limits, lock hints and UPDATE OUTPUT acquisition.

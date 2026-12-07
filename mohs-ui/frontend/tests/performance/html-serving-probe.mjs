@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import {execFileSync} from "node:child_process";
 
 export async function measureHtml(url, pid) {
   const cpuSeconds = () => Number(execFileSync("powershell.exe", ["-NoProfile", "-Command",

@@ -1,6 +1,6 @@
 # Module architecture
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`pom.xml` of each module)
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository (`pom.xml` of each module)
 
 Eleven Maven modules under `io.github.robsonkades:mohs-parent:0.0.1-SNAPSHOT`. The naming rule is mechanical: the
 module name is the package with `.` replaced by `-`, with four deliberate exceptions listed at the
@@ -97,7 +97,7 @@ flowchart TB
 | **Dependencies** | `mohs-api`; `spring-boot-starter-webmvc` marked `<optional>` (the actuator pattern), `spring-boot-starter-jackson`, `spring-boot`, `spring-tx`, `slf4j-api` |
 | **Consumers** | `mohs-spring-boot-starter` (which registers the controllers as beans) |
 | **Extension points** | `ActorResolver` — the one SPI in this module. Replaceable via `@ConditionalOnMissingBean`. |
-| **Constraint** | May not depend on the engine or the store. This is why the `Mohs` facade exposes read methods (`jobs`, `nodes`, `runners`, `overview`, `executions`, `payloadType`) that exist solely for REST. |
+| **Constraint** | May not depend on the engine or the store. Controllers use the public `Mohs` facade for job and execution reads, cluster capacity and typed job references. |
 | **Tests** | 15 classes, all `@WebMvcTest`-style contract tests over a mocked `Mohs`. |
 
 ### `mohs-ui`
@@ -119,7 +119,7 @@ flowchart TB
 | **Purpose** | Test kit for consumers exercising their own handlers. |
 | **Public API** | `MutableClock` (a deterministic `Clock` with `setTo`/`advance`), `InMemoryJobStore` (a `JobStore` with no database) |
 | **Dependencies** | `mohs-engine` |
-| **Notes** | `InMemoryJobStore` is also the proof that `JobStore` leaked nothing JDBC-specific. It declares two deliberate divergences from the JDBC adapter: it does not heal a disarmed trigger (unreachable state without a `TriggerFirer`), and `remove` is a hard delete rather than a soft retire. |
+| **Notes** | `InMemoryJobStore` implements `JobStore` and `CatalogStore` for deterministic tests. It retains retired identities, operator pause decisions and schedule revisions. Use the JDBC integration tests for database locking and transaction behavior. |
 | **Constraint** | `test_kit_does_not_leak_into_production` — nothing outside `io.mohs.test` may depend on it. |
 
 ### `mohs-spring-boot-starter`

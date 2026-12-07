@@ -1,35 +1,28 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CircleAlert, Pause } from "lucide-react";
-import { Link } from "@tanstack/react-router";
-import { browseExecutions, fetchJobs, fetchNodes, fetchOverview } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { STREAM_OVERVIEW_WINDOW } from "../lib/useLiveUpdates";
-import { ActivityHistoryPanel } from "../components/ActivityHistoryPanel";
-import { useActivityHistory } from "../lib/useHistoryHours";
-import { capacityTotals, useCapacity } from "../lib/useCapacity";
-import { RunnerDistribution } from "../components/RunnerDistribution";
-import { RecentExecutions } from "../components/RecentExecutions";
-import { StatCard } from "../components/StatCard";
-import { Panel } from "../components/Panel";
-import { PageStack, StatGrid } from "../components/Layout";
-import { BarBreakdown, type BreakdownRow } from "../components/BarBreakdown";
-import { DataFreshness } from "../components/DataFreshness";
-import { TimeValue } from "../components/TimeValue";
-import { EmptyState, ErrorState, Spinner } from "../components/Feedback";
-import { EngineStateBadge, StatusBadge } from "../components/Badge";
-import { formatDuration } from "../lib/format";
-import { nodeFreshness } from "../lib/nodeStatus";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  IconActivity,
-  IconArrowRight,
-  IconClock,
-  IconGauge,
-  IconListChecks,
-
-} from "../components/Icons";
-import type { JobResponse } from "../types/api";
+import {lazy, type ReactNode, Suspense, useState} from "react";
+import {keepPreviousData, useQuery} from "@tanstack/react-query";
+import {CircleAlert, Pause} from "lucide-react";
+import {Link} from "@tanstack/react-router";
+import {browseExecutions, fetchJobs, fetchNodes, fetchOverview} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {STREAM_OVERVIEW_WINDOW} from "../lib/useLiveUpdates";
+import {ActivityHistoryPanel} from "../components/ActivityHistoryPanel";
+import {useActivityHistory} from "../lib/useHistoryHours";
+import {capacityTotals, useCapacity} from "../lib/useCapacity";
+import {RunnerDistribution} from "../components/RunnerDistribution";
+import {RecentExecutions} from "../components/RecentExecutions";
+import {StatCard} from "../components/StatCard";
+import {Panel} from "../components/Panel";
+import {PageStack, StatGrid} from "../components/Layout";
+import {BarBreakdown, type BreakdownRow} from "../components/BarBreakdown";
+import {DataFreshness} from "../components/DataFreshness";
+import {TimeValue} from "../components/TimeValue";
+import {EmptyState, ErrorState, Spinner} from "../components/Feedback";
+import {EngineStateBadge, StatusBadge} from "../components/Badge";
+import {formatDuration} from "../lib/format";
+import {nodeFreshness} from "../lib/nodeStatus";
+import {ToggleGroup, ToggleGroupItem} from "@/components/ui/toggle-group";
+import {IconActivity, IconArrowRight, IconClock, IconGauge, IconListChecks,} from "../components/Icons";
+import type {JobResponse} from "../types/api";
 
 /**
  * Recharts is the single heaviest thing this dashboard ships, and it is used by exactly one panel
@@ -135,7 +128,7 @@ export function OverviewPage() {
         <StatCard label="Execuções no período" value={partial && !finished ? "—" : finished ?? "—"} detail={history ? (history.hours === 1 ? "Última hora" : "Últimas " + history.hours + " horas") + (partial ? " · cobertura parcial" : "") : undefined} icon={<IconActivity className="size-4" />} />
         <StatCard label="Taxa de sucesso" value={finished && history ? (history.succeeded / finished).toLocaleString("pt-BR", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"} detail={history ? history.succeeded.toLocaleString("pt-BR") + " concluídas" + (partial ? " · cobertura parcial" : "") : undefined} />
         <StatCard label="Jobs ativos" to="/jobs" value={jobs.data ? (jobs.data.length - pausedJobs.length) + " / " + jobs.data.length : "—"} detail={jobs.data ? pausedJobs.length + (pausedJobs.length === 1 ? " agendamento pausado" : " agendamentos pausados") : undefined} icon={<IconListChecks className="size-4" />} />
-        <StatCard label="Ocupação do nó" to="/capacity"
+        <StatCard label="Slots dos runners" to="/capacity"
           value={slots ? <span className="workspace-occupancy" data-long={Math.max(slots.active, slots.max) >= 100_000}>
             {slots.active} <span>/ {slots.max}</span>
           </span> : "—"}
@@ -191,7 +184,7 @@ export function OverviewPage() {
           {failedTotal !== undefined && failedTotal > 5 && <ViewAllLink to="/executions" search={{ status: "FAILED", window: "all" }} label={`5 de ${failedTotal} falhas · Ver todas`} />}
           {pausedJobs.length > 5 && <ViewAllLink to="/jobs" search={{ paused: "true" }} label={`5 de ${pausedJobs.length} pausados · Ver todos`} />}
         </Panel>
-        <Panel variant="plain" title="Capacidade do nó" action={<ViewAllLink to="/capacity" label="Ver capacidade" />}>
+        <Panel variant="plain" title="Runners deste nó" action={<ViewAllLink to="/capacity" label="Ver capacidade" />}>
           {capacity.isPending && <Spinner />}
           {capacity.error && <ErrorState message={capacity.error.message} onRetry={() => capacity.refetch()} />}
           {capacity.data && <RunnerDistribution runners={capacity.data.runners} compact />}

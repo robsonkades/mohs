@@ -1,6 +1,6 @@
 # REST endpoints
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`io.mohs.rest`)
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository (`io.mohs.rest`)
 
 All paths are relative to `mohs.api.base-path` (default `/api/mohs/v1`), which is itself relative to
 the host's `server.servlet.context-path`.
@@ -27,7 +27,7 @@ the host's `server.servlet.context-path`.
 | `POST` | `/executions/{id}/cancel` | Cooperative cancellation | **202** |
 | `POST` | `/executions/{id}/retry` | Manual retry of a `FAILED` execution | **202** |
 | `GET` | `/rate-limits` | Declared limits and bucket balances | 200 |
-| `PATCH` | `/rate-limits/{name}` | Adjust a limit at runtime | 200 |
+| `GET` | `/cluster/capacity` | Published dispatch occupancy and runners for every retained session | 200 |
 | `GET` | `/runners/capacity` | Responding node, active slots and executor queues | 200 |
 | `GET` | `/runners` | **This node's** runners and occupancy | 200 |
 | `GET` | `/nodes` | The cluster's nodes | 200 |
@@ -113,7 +113,8 @@ Returns `JobResponse[]`. Bounded cardinality, no pagination.
   "schedule": { "type": "CRON", "expression": "0 0 3 * * *", "zone": "America/Sao_Paulo" },
   "runner": "io", "window": null, "rateLimit": null,
   "misfire": "IGNORE", "retries": 3, "timeout": "PT10M", "retryPolicy": null,
-  "source": "ANNOTATION", "paused": false, "nextFireAt": "2026-08-30T06:00:00Z"
+  "source": "ANNOTATION", "paused": false, "nextFireAt": "2026-08-30T06:00:00Z",
+  "description": null, "owner": null, "lastExecution": null
 }]
 ```
 
@@ -371,40 +372,36 @@ Ordered by name — the list is read by people, and a stable order between calls
 comparing two snapshots.
 
 ```json
-[{ "name": "smtp", "max": 100, "window": "PT1M", "available": 37 }]
+[{ "name": "smtp", "max": 100, "window": "PT1M", "available": 37, "description": "Outbound mail" }]
 ```
 
 `available` means **tokens available now**, not "used". The refill is applied in memory at read time,
 so a bucket that has refilled shows as refilled; the read consumes no token and takes no lock.
 
-### `PATCH /rate-limits/{name}`
-
-```json
-{ "max": 20, "window": "PT1M" }
-```
-
-Returns `RuntimePatchResponse<RateLimitResponse>`.
-
-| Status | Condition |
-| --- | --- |
-| 200 | |
-| 400 | Invalid actor |
-| 404 | The limit was never declared — the body names the property to set. **A `PATCH` never creates a limit**: declaring is an act of boot, not of emergency |
-| 422 | `max < 1`; non-positive `window`; a `window` too short for `max` (the refill interval must be representable) |
-| 503 | A database timeout or lock conflict interrupted the request. The adjustment may have committed before the response was read. Use `GET /rate-limits` to check the named limit's `max` and `window` before deciding whether to send another patch. |
-
-The bucket survives the adjustment, its balance clamped to the new ceiling. Lowering the limit cuts
-future throughput; it does not give back what was already consumed.
+Throughput limits are read-only through REST. To change the maximum or window, update the declaration and redeploy. The default registration policy applies it to the shared bucket. The optional `description` comes from the responding application's configuration.
 
 ---
 
 ## Runners
 
+### `GET /cluster/capacity`
+
+Returns an array in node ID order. Each item contains the session's `nodeId`, last published
+`state`, heartbeat timestamp `asOf`, database-checked lease validity `live` and a nullable
+`capacity`. A reading includes `inFlight`, `dispatchLimit` and per-runner observations
+(`name`, `mode`, `active`, `queued`, `max` and optional `description`). Each worker
+publishes on registration and lease renewal. The same query works on every instance.
+
+An expired or revoked lease and a worker running an earlier version both yield an unavailable reading.
+The dashboard sums in-flight counts and dispatch limits of reporting workers in the RUNNING state.
+A missing reading for a worker last seen in RUNNING state makes that total partial.
+An empty array means there are no retained sessions.
+
 ### `GET /runners/capacity`
 
-The response contains `nodeId`, lifecycle `state`, UTC `asOf` and the runners in the responding process. Each runner reports its name, mode, maximum concurrency, executing tasks (`active`), waiting CPU tasks (`queued`) and optional description. Counters are sampled during the request. IO runners have no executor queue. The dashboard sums active slots and ceilings within this response. A load balancer may select a different node for the next request.
+The response contains `nodeId`, lifecycle `state`, UTC `asOf` and the runners in the responding process. Each runner reports its name, mode, maximum concurrency, executing tasks (`active`), waiting CPU tasks (`queued`) and optional description. Counters are sampled during the request. IO runners have no executor queue. The overview sums active slots and ceilings within this response. A load balancer may select a different node for the next request.
 
-Hosts can supply descriptions through `mohs.runners.<name>.description` and `mohs.rate-limits.<name>.description` on their configuration declarations. Rate-limit reads and adjustments return the configured description with the shared bucket balance.
+Hosts can supply descriptions through `mohs.runners.<name>.description` and `mohs.rate-limits.<name>.description` on their configuration declarations. Rate-limit reads return the configured description with the shared bucket balance.
 
 ### `GET /runners`
 
@@ -413,10 +410,7 @@ Hosts can supply descriptions through `mohs.runners.<name>.description` and `moh
  { "name": "cpu", "mode": "CPU", "max": 8, "running": 11 }]
 ```
 
-**Node-local by nature.** The response describes the process that served the request, not the
-cluster. Behind a load balancer, two consecutive calls may legitimately answer with different
-numbers — a thread pool is not shared state, and there is no sum across nodes that would mean
-anything.
+The response describes the process that served the request. Behind a load balancer, successive requests can reach different nodes. Use `GET /cluster/capacity` for the last published reading from each session.
 
 | Field | Meaning |
 | --- | --- |
@@ -441,8 +435,7 @@ never the table's physical order.
 **Death is not a field.** A crash writes nothing; the reader derives alive-versus-suspect from the
 age of `lastHeartbeatAt`. `STOPPED` is the only self-reported outcome, and the purge keeps the list
 to recent nodes. `state` is one of `CREATED`, `STARTING`, `RUNNING`, `PAUSED`, `DRAINING`, `STOPPED`.
-`STARTING` is a local lifecycle state: a node waiting for its startup delay has no heartbeat row yet
-and therefore does not appear in this database-backed list until processing starts.
+A node waiting in `STARTING` has no heartbeat row yet. A failed loop can leave a previous `RUNNING` or `DRAINING` observation in the database. `GET /cluster/capacity` includes the lease validity for each retained session.
 
 Bounded cardinality — the cluster's size plus whatever residue the purge has not yet collected — so
 no pagination.
@@ -462,7 +455,7 @@ no pagination.
 key, flat in the batch's size.
 
 
-### Recorded attempt starts
+## Recorded attempt starts
 
 Job list/detail responses carry nullable `lastExecution: { executionId, attemptNumber, startedAt }`.
 It is the latest durable attempt admission observed for that job, including retries of an older

@@ -15,18 +15,18 @@
  */
 package io.mohs.demo.examples;
 
+import io.mohs.core.definition.RecurringJob;
+import io.mohs.core.resource.ExecutionWindow;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.Month;
 import java.time.ZoneOffset;
 import java.util.List;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import io.mohs.core.definition.RecurringJob;
-import io.mohs.core.resource.ExecutionWindow;
 
 /**
  * <b>Scenario 13 — firing times that are excluded outright.</b>

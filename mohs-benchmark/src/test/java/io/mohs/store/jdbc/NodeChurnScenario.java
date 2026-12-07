@@ -15,8 +15,12 @@
  */
 package io.mohs.store.jdbc;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.mohs.core.job.JobKey;
+import io.mohs.engine.EngineSettings;
+import io.mohs.engine.JobHandler;
+import org.junit.jupiter.api.Test;
 
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -24,12 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.sql.DataSource;
 
-import org.junit.jupiter.api.Test;
-import io.mohs.core.job.JobKey;
-import io.mohs.engine.EngineSettings;
-import io.mohs.engine.JobHandler;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An everyday deploy: a cluster with a backlog, one node leaving through {@code stop(grace)} — what

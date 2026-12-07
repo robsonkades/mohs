@@ -1,9 +1,5 @@
 package io.mohs.autoconfigure;
 
-import java.time.Duration;
-import java.util.concurrent.atomic.AtomicReference;
-import javax.sql.DataSource;
-
 import com.jayway.jsonpath.JsonPath;
 import io.mohs.core.Mohs;
 import io.mohs.core.definition.OnDemandJob;
@@ -17,6 +13,10 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import javax.sql.DataSource;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -67,6 +67,12 @@ class RespondingNodeIntegrationTest {
                     .andExpect(jsonPath("$.nodeId").value(firstNode.get()))
                     .andExpect(jsonPath("$.runners[?(@.name == 'io')].description").value(Matchers.contains(
                             "Local IO")));
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                    mvc.perform(get("/ops/cluster/capacity")).andExpect(status().isOk())
+                            .andExpect(jsonPath("$[0].nodeId").value(firstNode.get()))
+                            .andExpect(jsonPath("$[0].capacity.dispatchLimit").value(64))
+                            .andExpect(jsonPath("$[0].capacity.runners[?(@.name == 'io')].description")
+                                    .value(Matchers.contains("Local IO"))));
             String body = mvc.perform(post("/ops/jobs/node-probe/schedule").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"payload\":{}}")).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
             execution.set(JsonPath.read(body, "$.executionId"));

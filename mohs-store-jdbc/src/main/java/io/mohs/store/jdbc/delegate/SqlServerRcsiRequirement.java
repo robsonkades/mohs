@@ -15,11 +15,11 @@
  */
 package io.mohs.store.jdbc.delegate;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import javax.sql.DataSource;
 
 /**
  * The one database setting the SQL Server dialect refuses to run without:

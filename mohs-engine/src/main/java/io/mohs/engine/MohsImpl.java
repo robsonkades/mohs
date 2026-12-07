@@ -15,29 +15,12 @@
  */
 package io.mohs.engine;
 
-import java.time.Clock;
-import java.time.DateTimeException;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Consumer;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.core.task.AsyncTaskExecutor;
 import io.github.robsonkades.uuidv7.UUIDv7;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.util.ClassUtils;
 import io.mohs.core.ActivityHistory;
 import io.mohs.core.Batch;
 import io.mohs.core.BatchBuilder;
 import io.mohs.core.BatchSnapshot;
+import io.mohs.core.ClusterNodeCapacity;
 import io.mohs.core.ExecutionBrowseQuery;
 import io.mohs.core.ExecutionQuery;
 import io.mohs.core.ExecutionSlice;
@@ -51,14 +34,9 @@ import io.mohs.core.OverviewSnapshot;
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.RunnerSnapshot;
 import io.mohs.core.SubmissionOptions;
-import io.mohs.core.definition.JobOptions;
-import io.mohs.core.schedule.OnDemandSpec;
-import io.mohs.core.schedule.RecurringOptions;
-import io.mohs.core.schedule.RecurringSchedule;
 import io.mohs.core.ThroughputReading;
-import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.event.BatchCompleted;
+import io.mohs.core.definition.JobOptions;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.event.ExecutionListener;
 import io.mohs.core.execution.Execution;
@@ -67,9 +45,28 @@ import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.execution.Priority;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.job.JobRef;
-import io.mohs.core.resource.RateLimit;
-import io.mohs.core.schedule.IntervalSpec;
+import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.core.schedule.RecurringOptions;
+import io.mohs.core.schedule.RecurringSchedule;
 import io.mohs.core.schedule.Schedule;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.util.ClassUtils;
+
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * {@link Mohs} over the persistence ports ({@link WorkQueue}/{@link HistoryStore}/
@@ -585,6 +582,11 @@ public final class MohsImpl implements Mohs {
                 .toList();
     }
 
+    @Override
+    public List<ClusterNodeCapacity> clusterCapacity() {
+        return nodeStore.clusterCapacity();
+    }
+
     /**
      * The only facade read that does not touch the database: a runner is this process's thread pool (see {@link RunnerSnapshot}).
      */
@@ -611,24 +613,6 @@ public final class MohsImpl implements Mohs {
         try (var declared = rateLimitStore.findAll()) {
             return declared.sorted(Comparator.comparing(snapshot -> snapshot.rateLimit().name())).toList();
         }
-    }
-
-    /**
-     * Deliberately a two-step adjustment: {@link RateLimitStore#upsert} would create the limit if it
-     * did not exist, and creating a limit is not what a PATCH does — declaring is an act of boot.
-     *
-     * <p>The race between the find and the upsert is accepted: two operators adjusting the SAME limit
-     * at the same instant is "last write wins", which is what a PATCH promises.
-     */
-    @Override
-    public Optional<RateLimitSnapshot> adjustRateLimit(String name, int max, Duration window) {
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(window, "window");
-        if (rateLimitStore.find(name).isEmpty()) {
-            return Optional.empty();
-        }
-        rateLimitStore.upsert(new RateLimit(name, max, window));
-        return rateLimitStore.find(name);
     }
 
     /**

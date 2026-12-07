@@ -1,10 +1,10 @@
-import { Activity, Check, CircleAlert, Clock3, Terminal, X } from "lucide-react";
-import type { ReactNode } from "react";
-import type { ExecutionResponse } from "../types/api";
-import { durationLabel, executionAttempt } from "../lib/executionView";
-import { ExecutionStateBadge, EXECUTION_STATE_LABEL } from "./Badge";
-import { CopyButton } from "./CopyButton";
-import { TimeValue } from "./TimeValue";
+import {Activity, Check, CircleAlert, Clock3, Terminal, X} from "lucide-react";
+import type {ReactNode} from "react";
+import type {ExecutionResponse} from "../types/api";
+import {durationLabel, executionAttempt} from "../lib/executionView";
+import {EXECUTION_STATE_LABEL, ExecutionStateBadge} from "./Badge";
+import {CopyButton} from "./CopyButton";
+import {TimeValue} from "./TimeValue";
 
 function Milestone({ title, time, tone = "known", children }: {
   title: string; time?: string | null; tone?: "known" | "pending" | "failed"; children?: ReactNode;

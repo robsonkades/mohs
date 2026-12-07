@@ -1,4 +1,4 @@
-import { useIsFetching } from "@tanstack/react-query";
+import {useIsFetching} from "@tanstack/react-query";
 
 /**
  * Whether some query is fetching with nothing to show yet — the only kind of fetch worth a

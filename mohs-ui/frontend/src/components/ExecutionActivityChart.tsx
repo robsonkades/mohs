@@ -1,13 +1,8 @@
-import { useState } from "react";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
-import { ACTIVITY_SERIES, useExecutionActivity, type ActivitySample } from "../lib/executionActivity";
-import { rateFormatter } from "../lib/format";
+import {useState} from "react";
+import {Area, AreaChart, CartesianGrid, XAxis, YAxis} from "recharts";
+import {type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent,} from "@/components/ui/chart";
+import {ACTIVITY_SERIES, type ActivitySample, useExecutionActivity} from "../lib/executionActivity";
+import {rateFormatter} from "../lib/format";
 
 /**
  * The gauges keep the colors the badges use — a chart is a second encoding of the same domain, so

@@ -1,19 +1,19 @@
 import type {
-  AcceptedExecutionResponse,
-  CursorPage,
-  ExecutionFilters,
-  ExecutionResponse,
-  ExecutionSummaryResponse,
-  JobResponse,
-  NodeResponse,
-  OverviewResponse,
-  RateLimitResponse,
-  RunnerResponse,
-  RuntimePatchResponse,
-  ScheduleView,
+    AcceptedExecutionResponse,
+    CursorPage,
+    ExecutionFilters,
+    ExecutionResponse,
+    ExecutionSummaryResponse,
+    JobResponse,
+    NodeResponse,
+    OverviewResponse,
+    RateLimitResponse,
+    RunnerResponse,
+    RuntimePatchResponse,
+    ScheduleView,
 } from "../types/api";
-import { runtimeConfig } from "./runtimeConfig.ts";
-import { recordServerTime } from "./serverClock.ts";
+import {runtimeConfig} from "./runtimeConfig.ts";
+import {recordServerTime} from "./serverClock.ts";
 
 export const API_BASE = runtimeConfig.apiBase;
 
@@ -158,6 +158,18 @@ export interface NodeCapacity {
   asOf: string;
   runners: { name: string; mode: "CPU" | "IO"; max: number; active: number; queued: number; description?: string | null }[];
 }
+export interface ClusterNodeCapacity {
+  nodeId: string;
+  state: NodeCapacity["state"];
+  asOf: string;
+  live: boolean;
+  capacity: { inFlight: number; dispatchLimit: number; runners: NodeCapacity["runners"] } | null;
+}
+
+export function fetchClusterCapacity(signal?: AbortSignal) {
+  return request<ClusterNodeCapacity[]>("/cluster/capacity", undefined, signal);
+}
+
 export function fetchCapacity(signal?: AbortSignal) {
   return request<NodeCapacity>("/runners/capacity", undefined, signal);
 }
@@ -247,14 +259,6 @@ export function retryExecution(executionId: string) {
 
 export function fetchRateLimits(signal?: AbortSignal) {
   return request<RateLimitResponse[]>("/rate-limits", undefined, signal);
-}
-
-/** Cluster-wide throughput adjustment. Undeclared limit → 404: declaring one is a boot-time act. */
-export function patchRateLimit(name: string, body: { max: number; window: string }) {
-  return command<RuntimePatchResponse<RateLimitResponse>>(`/rate-limits/${encodeURIComponent(name)}`, {
-    method: "PATCH",
-    body,
-  });
 }
 
 // ---- Runners -----------------------------------------------------------------------------

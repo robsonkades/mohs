@@ -24,11 +24,11 @@
  */
 package io.mohs.cron;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.DateTimeException;
 import java.time.temporal.Temporal;
 import java.time.temporal.ValueRange;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * Efficient bitwise-operator extension of {@link CronField}.

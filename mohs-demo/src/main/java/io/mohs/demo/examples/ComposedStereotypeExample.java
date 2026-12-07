@@ -15,20 +15,20 @@
  */
 package io.mohs.demo.examples;
 
+import io.mohs.core.definition.MohsJob;
+import io.mohs.core.definition.OnDemandJob;
+import io.mohs.core.definition.RecurringJob;
+import io.mohs.core.schedule.Misfire;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.AliasFor;
+import org.springframework.stereotype.Component;
+
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.core.annotation.AliasFor;
-import org.springframework.stereotype.Component;
-import io.mohs.core.definition.MohsJob;
-import io.mohs.core.definition.OnDemandJob;
-import io.mohs.core.definition.RecurringJob;
-import io.mohs.core.schedule.Misfire;
 
 /**
  * <b>Scenario 5 — your own annotation over {@code @MohsJob}.</b>

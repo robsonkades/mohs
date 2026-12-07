@@ -15,12 +15,6 @@
  */
 package io.mohs.demo.examples;
 
-import java.time.Duration;
-import java.time.ZoneId;
-import java.util.List;
-import java.util.Optional;
-
-import org.springframework.stereotype.Component;
 import io.mohs.core.EngineState;
 import io.mohs.core.ExecutionQuery;
 import io.mohs.core.JobSnapshot;
@@ -34,6 +28,12 @@ import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
 import io.mohs.core.schedule.CronSpec;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * <b>Scenario 16 — running the thing in production.</b>

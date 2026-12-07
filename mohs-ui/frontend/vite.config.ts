@@ -1,9 +1,9 @@
 import path from "node:path";
-import { defineConfig } from "vite";
+import {defineConfig} from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { precompressAssets } from "./precompress-assets.ts";
-import { executionsPreload } from "./executions-preload.ts";
+import {precompressAssets} from "./precompress-assets.ts";
+import {executionsPreload} from "./executions-preload.ts";
 
 // Dashboard for Mohs' operational REST API (default mohs.api.base-path = "/api/mohs/v1").
 // The build output is copied onto mohs-ui's classpath by Maven (see mohs-ui/pom.xml), and Spring

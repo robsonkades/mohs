@@ -15,11 +15,11 @@
  */
 package io.mohs.core;
 
+import io.mohs.core.execution.ExecutionState;
+import org.junit.jupiter.api.Test;
+
 import java.time.Duration;
 import java.util.Map;
-
-import org.junit.jupiter.api.Test;
-import io.mohs.core.execution.ExecutionState;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

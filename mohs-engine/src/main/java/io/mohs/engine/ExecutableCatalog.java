@@ -1,6 +1,10 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.engine;
 
+import io.mohs.core.TechnicalKey;
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.job.JobKey;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -9,10 +13,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-
-import io.mohs.core.TechnicalKey;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.job.JobKey;
 
 /**
  * Immutable wire contracts of this process. Java class names and handler implementations stay local.

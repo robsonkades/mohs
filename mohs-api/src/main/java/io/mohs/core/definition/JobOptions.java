@@ -15,12 +15,12 @@
  */
 package io.mohs.core.definition;
 
-import java.time.Duration;
-import java.util.Objects;
-
 import io.mohs.core.TechnicalKey;
 import io.mohs.core.TimePrecision;
 import org.jspecify.annotations.Nullable;
+
+import java.time.Duration;
+import java.util.Objects;
 
 /**
  * Immutable execution policy. Use {@link #defaults()} and named copy methods.

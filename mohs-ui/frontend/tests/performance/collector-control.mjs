@@ -1,9 +1,9 @@
-import { chromium } from "@playwright/test";
-import { createServer } from "node:http";
-import { writeFile } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
+import {chromium} from "@playwright/test";
+import {createServer} from "node:http";
+import {writeFile} from "node:fs/promises";
+import {setTimeout as delay} from "node:timers/promises";
 import assert from "node:assert/strict";
-import { installObservers, performanceSummary } from "./metrics.mjs";
+import {installObservers, performanceSummary} from "./metrics.mjs";
 
 // A positive control on a separate synthetic document, never part of the application timings.
 const server = createServer((_request, response) => {

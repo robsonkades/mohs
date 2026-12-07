@@ -1,5 +1,5 @@
-import { UtilizationBar } from "./UtilizationBar";
-import type { NodeCapacity } from "../lib/api";
+import {UtilizationBar} from "./UtilizationBar";
+import type {NodeCapacity} from "../lib/api";
 
 export function RunnerDistribution({ runners, compact = false }: { runners: NodeCapacity["runners"]; compact?: boolean }) {
   if (!runners.length) return <p className="text-sm text-muted-foreground">Nenhum runner registrado.</p>;

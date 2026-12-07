@@ -1,4 +1,4 @@
-import type { JobResponse } from "../types/api";
+import type {JobResponse} from "../types/api";
 
 export function normalizeSearch(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();

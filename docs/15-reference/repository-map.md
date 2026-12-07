@@ -1,6 +1,6 @@
 # Repository map
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ```text
 mohs/
@@ -21,7 +21,7 @@ mohs/
 ├── mohs-benchmark/              load and chaos harnesses — NEVER published
 ├── mohs-bom/                    the bill of materials (deliberately parentless)
 │
-└── docs/                        current documentation and review reports
+└── docs/                        published guides, examples and dashboard assets
 ```
 
 ## Where the important things live
@@ -118,7 +118,7 @@ io/mohs/rest/
 ├── job/         JobsController · JobResponse · ScheduleView (sealed) + views · ScheduleJobRequest
 ├── execution/   ExecutionsController · ExecutionResponse · ExecutionSummaryResponse · AttemptResponse
 ├── batch/       BatchesController · BatchResponse · BatchState
-├── ratelimit/   RateLimitsController · RateLimitResponse · RateLimitPatchRequest
+├── ratelimit/   RateLimitsController · RateLimitResponse
 ├── runner/      RunnersController · RunnerResponse
 └── node/        NodesController · NodeResponse
 ```

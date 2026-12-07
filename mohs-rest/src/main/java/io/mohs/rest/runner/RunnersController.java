@@ -15,18 +15,18 @@
  */
 package io.mohs.rest.runner;
 
-import java.util.List;
-import java.util.Objects;
-import java.util.Map;
-
+import io.mohs.core.Mohs;
 import io.mohs.core.NodeCapacity;
+import io.mohs.rest.ApiPaths;
+import io.mohs.rest.ExplicitRestRegistration;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import io.mohs.core.Mohs;
-import io.mohs.rest.ExplicitRestRegistration;
-import io.mohs.rest.ApiPaths;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * {@code GET /runners} — the node-local view: mode, max, running. Read-only; a runner is

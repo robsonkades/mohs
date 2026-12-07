@@ -15,12 +15,14 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.ClusterNodeCapacity;
+import io.mohs.core.ClusterNodeCapacity.Reading;
+import io.mohs.core.EngineState;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-
-import io.mohs.core.EngineState;
 
 /**
  * Durable sessions. The store arbitrates renewal and irrevocable revocation with its own clock.
@@ -60,6 +62,43 @@ public interface NodeStore {
      * @return renewed session, or empty if it can no longer be renewed
      */
     Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl);
+
+    /**
+     * Registers a session with its first capacity sample when the store supports publication.
+     *
+     * @param nodeId owning session identity
+     * @param state lifecycle state
+     * @param ttl session lifetime
+     * @param catalog locally registered executables
+     * @param capacity dispatch and runner observations
+     * @return persisted session
+     */
+    default StoredNode register(String nodeId, EngineState state, Duration ttl, ExecutableCatalog catalog,
+            Reading capacity) {
+        return register(nodeId, state, ttl, catalog);
+    }
+
+    /**
+     * Publishes a capacity sample with a successful lease renewal.
+     *
+     * @param nodeId owning session identity
+     * @param state lifecycle state
+     * @param ttl session lifetime
+     * @param capacity dispatch and runner observations
+     * @return renewed session when its previous lease is still valid
+     */
+    default Optional<StoredNode> renew(String nodeId, EngineState state, Duration ttl, Reading capacity) {
+        return renew(nodeId, state, ttl);
+    }
+
+    /**
+     * Reads the latest published samples, ordered by session identity.
+     *
+     * @return retained sessions, including those without a live reading
+     */
+    default List<ClusterNodeCapacity> clusterCapacity() {
+        throw new UnsupportedOperationException("Cluster capacity is unavailable");
+    }
 
     /**
      * Reads database time if this session is live and its published state matches.

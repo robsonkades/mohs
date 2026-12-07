@@ -15,12 +15,12 @@
  */
 package io.mohs.demo.examples;
 
-import java.time.Duration;
-
+import io.mohs.core.definition.RecurringJob;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import io.mohs.core.definition.RecurringJob;
+
+import java.time.Duration;
 
 /**
  * <b>Scenario 2 — a job that fires on a stopwatch.</b> The two interval forms answer different

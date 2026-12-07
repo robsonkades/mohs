@@ -15,18 +15,18 @@
  */
 package io.mohs.rest.batch;
 
-import java.util.Optional;
-
+import io.mohs.core.BatchSnapshot;
+import io.mohs.core.Mohs;
+import io.mohs.rest.ApiPaths;
+import io.mohs.rest.error.RestExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.web.servlet.MockMvc;
-import io.mohs.core.BatchSnapshot;
-import io.mohs.core.Mohs;
-import io.mohs.rest.ApiPaths;
-import io.mohs.rest.error.RestExceptionHandler;
+
+import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;

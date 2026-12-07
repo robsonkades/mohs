@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import {test} from "node:test";
 
 Object.defineProperty(globalThis, "window", { value: { location: { origin: "https://example.test" } }, configurable: true });
 Object.defineProperty(globalThis, "document", { value: {

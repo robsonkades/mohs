@@ -15,16 +15,16 @@
  */
 package io.mohs.store.jdbc;
 
-import java.time.Instant;
-import java.util.List;
-
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.engine.HistoryStore;
+import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.engine.HistoryStore;
-import io.mohs.store.jdbc.delegate.MySqlJdbcDelegate;
+
+import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

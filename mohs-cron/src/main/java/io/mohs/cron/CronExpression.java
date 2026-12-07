@@ -21,13 +21,13 @@
  */
 package io.mohs.cron;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.Temporal;
 import java.util.Arrays;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * Representation of a

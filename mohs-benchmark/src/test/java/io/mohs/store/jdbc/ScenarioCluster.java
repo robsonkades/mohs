@@ -15,13 +15,38 @@
  */
 package io.mohs.store.jdbc;
 
+import io.github.robsonkades.uuidv7.UUIDv7;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.definition.JobOptions;
+import io.mohs.core.event.ExecutionListener;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.job.JobKey;
 import io.mohs.core.resource.ExecutionWindow;
+import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.schedule.IntervalSpec;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.OnDemandSpec;
+import io.mohs.engine.CompletionBatcher;
+import io.mohs.engine.Dispatcher;
+import io.mohs.engine.Engine;
+import io.mohs.engine.EngineMetrics;
+import io.mohs.engine.EngineSettings;
+import io.mohs.engine.ExecutionWindowRegistry;
+import io.mohs.engine.HandlerRegistry;
+import io.mohs.engine.JobHandler;
+import io.mohs.engine.MohsExecutors;
+import io.mohs.engine.MohsImpl;
+import io.mohs.engine.RunnerRegistry;
+import io.mohs.engine.Shards;
 import io.mohs.engine.SubmissionStore;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
+import io.mohs.test.InputFixtures;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,37 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
-import javax.sql.DataSource;
-
-import org.springframework.core.task.SimpleAsyncTaskExecutor;
-import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.json.JsonMapper;
-import io.github.robsonkades.uuidv7.UUIDv7;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
-import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.event.ExecutionListener;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.resource.MohsRunner;
-import io.mohs.engine.Dispatcher;
-import io.mohs.engine.Engine;
-import io.mohs.engine.EngineMetrics;
-import io.mohs.engine.EngineSettings;
-import io.mohs.engine.ExecutionWindowRegistry;
-import io.mohs.engine.HandlerRegistry;
-import io.mohs.engine.HistoryStore;
-import io.mohs.engine.JobHandler;
-import io.mohs.engine.CompletionBatcher;
-import io.mohs.engine.MohsExecutors;
-import io.mohs.engine.MohsImpl;
-import io.mohs.engine.RunnerRegistry;
-import io.mohs.engine.Shards;
-import io.mohs.engine.WorkQueue;
-import io.mohs.test.InputFixtures;
 
 /**
  * A cluster of N nodes inside ONE JVM, against a real database in a container — PostgreSQL by

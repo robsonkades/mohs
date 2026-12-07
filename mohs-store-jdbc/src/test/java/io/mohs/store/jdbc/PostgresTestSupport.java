@@ -15,13 +15,13 @@
  */
 package io.mohs.store.jdbc;
 
-import javax.sql.DataSource;
-
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import javax.sql.DataSource;
 
 /**
  * A Postgres container shared between the test classes that validate against a real database — a

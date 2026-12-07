@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { mockApi } from "./fixtures";
+import {expect, type Page, test} from "@playwright/test";
+import {mockApi} from "./fixtures";
 
 test("history switches windows, distinguishes unknown counts and restores the selection", async ({ page }) => {
   await mockApi(page);

@@ -15,9 +15,9 @@
  */
 package io.mohs.rest.job;
 
-import java.util.Objects;
-
 import com.fasterxml.jackson.annotation.JsonCreator;
+
+import java.util.Objects;
 
 /**
  * The wire form of {@link io.mohs.core.schedule.OnDemandSpec}.

@@ -15,9 +15,6 @@
  */
 package io.mohs.demo.examples;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import io.mohs.core.event.AttemptFailed;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.Cancelled;
@@ -30,6 +27,9 @@ import io.mohs.core.event.OnExecution;
 import io.mohs.core.event.RetryScheduled;
 import io.mohs.core.event.Started;
 import io.mohs.core.event.Succeeded;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 /**
  * <b>Scenario 14 — observing executions without interfering with them.</b>

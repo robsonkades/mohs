@@ -15,9 +15,9 @@
  */
 package io.mohs.rest;
 
-import java.net.URI;
-
 import jakarta.servlet.http.HttpServletRequest;
+
+import java.net.URI;
 
 /**
  * An execution's {@code Location}, derived from the REQUEST — never assembled by concatenating

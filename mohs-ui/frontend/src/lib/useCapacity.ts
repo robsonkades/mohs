@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchCapacity, type NodeCapacity } from "./api";
+import {useQuery} from "@tanstack/react-query";
+import {fetchCapacity, type NodeCapacity} from "./api";
 
 export function useCapacity() {
   return useQuery({ queryKey: ["capacity"], queryFn: ({ signal }) => fetchCapacity(signal) });

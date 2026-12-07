@@ -48,10 +48,7 @@ public record RateLimit(String name, int max, Duration window) {
     }
 
     /**
-     * The throughput rule isolated from the name, for callers that validate before having one
-     * ({@code PATCH /rate-limits/{name}} takes the name from the path, not the body). A single
-     * source: the wire and the record both enforce THIS, never two copies that diverge by the third
-     * edit.
+     * Validates the capacity and refill window of a declared bucket.
      *
      * <p>The ceiling on {@code max} relative to the window in nanoseconds is what stops
      * {@code window.dividedBy(max)} from truncating to zero: the bucket's refill interval must be

@@ -15,11 +15,26 @@
  */
 package io.mohs.store.jdbc;
 
-import java.sql.Types;
-import java.time.Instant;
+import io.mohs.core.GeneratedId;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.execution.ExecutionState;
+import io.mohs.core.job.JobKey;
+import io.mohs.engine.BatchCounters;
+import io.mohs.engine.LeaseStore;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -31,21 +46,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import javax.sql.DataSource;
-
-import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
-import io.mohs.core.GeneratedId;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.execution.ExecutionState;
-import io.mohs.core.job.JobKey;
-import io.mohs.engine.BatchCounters;
-import io.mohs.engine.LeaseStore;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * Fenced completion and recovery over LEASED mohs_work. Latest attempt, terminal execution,

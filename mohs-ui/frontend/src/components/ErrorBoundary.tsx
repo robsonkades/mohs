@@ -1,7 +1,7 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { IconAlertTriangle } from "./Icons";
-import { Panel } from "./Panel";
+import {Component, type ErrorInfo, type ReactNode} from "react";
+import {Button} from "@/components/ui/button";
+import {IconAlertTriangle} from "./Icons";
+import {Panel} from "./Panel";
 
 interface Props {
   /** Changing this discards the error — the router path, so navigating away recovers. */

@@ -1,4 +1,4 @@
-import { distribution } from "./metrics.mjs";
+import {distribution} from "./metrics.mjs";
 
 export const FACTORIAL_PROFILES = Object.fromEntries([
   ["U", 1, false], ["C", 4, false], ["N", 1, true], ["B", 4, true],

@@ -1,14 +1,14 @@
 package io.mohs.store.jdbc;
 
+import org.springframework.jdbc.datasource.AbstractDataSource;
+
+import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.datasource.AbstractDataSource;
 
 /**
  * Executes the real ready INSERT batch, then loses its response before the enclosing commit.

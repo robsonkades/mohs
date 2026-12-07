@@ -1,10 +1,23 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.store.jdbc;
 
+import com.sun.management.ThreadMXBean;
+import jdk.jfr.Category;
+import jdk.jfr.Event;
+import jdk.jfr.EventType;
+import jdk.jfr.FlightRecorder;
+import jdk.jfr.Name;
+import jdk.jfr.RecordingState;
+import jdk.jfr.StackTrace;
+import org.postgresql.PGConnection;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+import tools.jackson.databind.json.JsonMapper;
+
+import javax.sql.DataSource;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -22,19 +35,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.IntConsumer;
-import javax.sql.DataSource;
-
-import com.sun.management.ThreadMXBean;
-import jdk.jfr.Category;
-import jdk.jfr.Event;
-import jdk.jfr.EventType;
-import jdk.jfr.FlightRecorder;
-import jdk.jfr.Name;
-import jdk.jfr.RecordingState;
-import jdk.jfr.StackTrace;
-import org.postgresql.PGConnection;
-import org.springframework.jdbc.datasource.DelegatingDataSource;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Opt-in bounded laboratory tracing. No ResultSet proxy or per-row timing.

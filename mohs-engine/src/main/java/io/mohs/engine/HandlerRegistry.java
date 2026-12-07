@@ -15,6 +15,13 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.job.JobRef;
+import io.mohs.core.job.JobRequest;
+import org.jspecify.annotations.Nullable;
+import org.springframework.util.ClassUtils;
+
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,13 +29,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.job.JobRef;
-import io.mohs.core.job.JobRequest;
-import org.jspecify.annotations.Nullable;
-import org.springframework.util.ClassUtils;
 
 /**
  * Local executable catalog. Persisted contracts are decoded only with a locally declared type.

@@ -15,11 +15,10 @@
  */
 package io.mohs.rest;
 
+import io.mohs.rest.error.InvalidActorException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.regex.Pattern;
-
-import io.mohs.rest.error.InvalidActorException;
 
 /**
  * A declarative, unauthenticated {@link ActorResolver} — it reads the {@code X-Mohs-Actor} header

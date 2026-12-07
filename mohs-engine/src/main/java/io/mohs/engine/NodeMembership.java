@@ -8,14 +8,15 @@
  */
 package io.mohs.engine;
 
+import io.github.robsonkades.uuidv7.UUIDv7;
+import io.mohs.core.ClusterNodeCapacity.Reading;
+import io.mohs.core.EngineState;
+import org.jspecify.annotations.Nullable;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.function.Supplier;
-
-import org.jspecify.annotations.Nullable;
-import io.github.robsonkades.uuidv7.UUIDv7;
-import io.mohs.core.EngineState;
 
 /**
  * Owns this process's session; handlers retain the immutable identity of their own acquisition.
@@ -25,6 +26,7 @@ final class NodeMembership {
     private final Duration ttl;
     private final Duration renewalInterval;
     private final Supplier<ExecutableCatalog> catalog;
+    private final Supplier<Reading> capacity;
     private volatile String nodeId = UUIDv7.randomUUIDString();
     private @Nullable StoredNode confirmed;
     private @Nullable Instant observedAt;
@@ -32,7 +34,8 @@ final class NodeMembership {
     private boolean renewalScheduled;
     private boolean registrationUnconfirmed;
 
-    NodeMembership(NodeStore nodes, Duration ttl, Supplier<ExecutableCatalog> catalog) {
+    NodeMembership(NodeStore nodes, Duration ttl, Supplier<ExecutableCatalog> catalog, Supplier<Reading> capacity) {
+        this.capacity = Objects.requireNonNull(capacity, "capacity");
         this.nodes = Objects.requireNonNull(nodes, "nodes");
         this.ttl = Objects.requireNonNull(ttl, "ttl");
         this.renewalInterval = ttl.dividedBy(3);
@@ -67,7 +70,7 @@ final class NodeMembership {
             if (canObserve && state == confirmed.state() && observe(confirmed, started, remaining)) {
                 return;
             }
-            var renewed = nodes.renew(nodeId, state, ttl);
+            var renewed = nodes.renew(nodeId, state, ttl, capacity.get());
             if (renewed.isPresent()) {
                 confirm(renewed.orElseThrow(), started);
                 return;
@@ -78,16 +81,16 @@ final class NodeMembership {
         boolean retrying = registrationUnconfirmed;
         registrationUnconfirmed = true;
         try {
-            StoredNode session = nodes.register(nodeId, state, ttl, catalog.get());
+            StoredNode session = nodes.register(nodeId, state, ttl, catalog.get(), capacity.get());
             if (retrying) {
                 // An idempotent register may return a nearly expired grant from a lost response.
-                session = nodes.renew(nodeId, state, ttl).orElseThrow(NodeStore.SessionExpired::new);
+                session = nodes.renew(nodeId, state, ttl, capacity.get()).orElseThrow(NodeStore.SessionExpired::new);
             }
             confirm(session, started);
         } catch (NodeStore.SessionExpired _) {
             // The original register may have committed before its response was lost.
             nodeId = UUIDv7.randomUUIDString();
-            confirm(nodes.register(nodeId, state, ttl, catalog.get()), started);
+            confirm(nodes.register(nodeId, state, ttl, catalog.get(), capacity.get()), started);
         }
         registrationUnconfirmed = false;
     }

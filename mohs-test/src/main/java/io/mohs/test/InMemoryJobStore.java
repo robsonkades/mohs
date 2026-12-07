@@ -15,10 +15,21 @@
  */
 package io.mohs.test;
 
+import io.mohs.core.TimePrecision;
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.job.JobKey;
+import io.mohs.core.schedule.Schedule;
+import io.mohs.engine.CatalogStore;
+import io.mohs.engine.ExecutableCatalog;
+import io.mohs.engine.JobBinding;
+import io.mohs.engine.JobStore;
+import io.mohs.engine.NextFireCalculator;
+import io.mohs.engine.StoredJob;
+
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,17 +37,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
-
-import io.mohs.core.TimePrecision;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.Schedule;
-import io.mohs.engine.JobStore;
-import io.mohs.engine.CatalogStore;
-import io.mohs.engine.ExecutableCatalog;
-import io.mohs.engine.JobBinding;
-import io.mohs.engine.NextFireCalculator;
-import io.mohs.engine.StoredJob;
 
 /**
  * Deterministic definition and catalog fixture. Retains retired identities, pause decisions and schedule revisions.

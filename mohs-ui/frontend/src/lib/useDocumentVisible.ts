@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import {useSyncExternalStore} from "react";
 
 function subscribe(onChange: () => void): () => void {
   document.addEventListener("visibilitychange", onChange);

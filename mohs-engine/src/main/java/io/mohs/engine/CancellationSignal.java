@@ -15,10 +15,10 @@
  */
 package io.mohs.engine;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.Duration;
 import java.util.concurrent.locks.ReentrantLock;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * The cancellation signal of ONE dispatch incarnation: a cooperative flag, a reason, and delivery of

@@ -40,7 +40,7 @@ The executable self-reference is a declared foreign key. The execution, work, se
 | `mohs_work` | `execution_id` PK; exactly one per active execution | READY or LEASED; claim, requeue and retry update the same row; terminal completion deletes it | Active work only |
 | `mohs_execution` | `execution_id` PK | Immutable input snapshot and origin; latest completed attempt and terminal outcome | Configurable terminal-history retention |
 | `mohs_idempotency` | `(job_key, idempotency_key)` PK | Original acceptance receipt and fixed expiry; unique insertion arbitrates submissions | Independent expiry, or indefinite when configured |
-| `mohs_nodes` | UUIDv7 `node_id` PK per process session | State, last heartbeat, expiry and irreversible revocation | Until revoked, old and without outstanding grants |
+| `mohs_nodes` | UUIDv7 `node_id` PK per process session | State, last heartbeat, expiry, irreversible revocation and the optional dispatch/runner snapshot published with the lease | Until revoked, old and without outstanding grants |
 | `mohs_batches` | UUIDv7 `id` PK | Total members and terminal success/failure counters, updated in completion transactions | Until no member history remains and retention permits removal |
 | `mohs_rate_limits` | Technical `name` PK | Capacity, refill window, balance and fractional credit; conditional charging/configuration | Declared resource |
 

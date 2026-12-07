@@ -8,18 +8,17 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.EngineState;
+import io.mohs.engine.StoredNode;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.Objects;
 import java.util.Optional;
-
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.core.EngineState;
-import io.mohs.engine.StoredNode;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * Session arbitration inside the caller's short transaction; no handler runs while this lock is held.

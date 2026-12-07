@@ -1,6 +1,6 @@
 # Logging
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## The framework
 
@@ -28,7 +28,6 @@ The tables below describe useful messages rather than a count of logging call si
 | `io.mohs.store.jdbc.JdbcRateLimitStore` | Unknown limit names |
 | `io.mohs.rest.error.RestExceptionHandler` | Contention and unhandled exceptions |
 | `io.mohs.rest.job.JobsController` | Runtime reschedules (audit) |
-| `io.mohs.rest.ratelimit.RateLimitsController` | Runtime limit adjustments (audit) |
 | `io.mohs.rest.overview.OverviewStreamBroadcaster` | SSE tick failures, client drops |
 | `io.mohs.autoconfigure.*` | Boot-time warnings and definition diffs |
 
@@ -63,8 +62,7 @@ shutdown's duration and record definitional drift.
 
 | Message | Meaning |
 | --- | --- |
-| Session expiry or renewal refusal | The session can no longer acquire/settle work. Restart with a fresh session; investigate database waits, pool saturation and process pauses. |
-| `clock moved backwards between heartbeats — the new lease promise ({}) is EARLIER than the previous one ({})… Check NTP, or mohs.time.mode/sync-interval` | Without this line, *"why did the cluster re-execute 60 jobs at 04:12?"* has no log connecting symptom to cause |
+| Session expiry or renewal refusal | The old session loses authority over its grants. On renewal refusal the worker registers a fresh session ID. Correlate the last successful heartbeat with database waits, pool saturation and process pauses. |
 | `attempt {} of execution {} finished {} but the incarnation was no longer ours (reaper/requeue passed first) — result discarded` | The fence worked. Expected during recovery |
 | `requeued N lease(s) this node was holding with no in-flight incarnation — work lost between claim and dispatch` | The stray-lease reconcile fired |
 | `job '{}' missed occurrence(s) — next_fire_at was {} at tick time {}; misfire policy {} applied: N occurrence(s) materialized, next fire at {}` | A misfire |
@@ -90,7 +88,6 @@ shutdown's duration and record definitional drift.
 | `engine stopped in {}` | Closes that interval |
 | `job '{}' definition changed, code wins (on-conflict=override): <diff>` | The audit of a redeploy |
 | `job '{}' rescheduled at runtime by '{}' to {}` | **The audit trail of a `PATCH`.** It logs what *this* actor asked for (the body), not the post-write snapshot — an audit trail records intent, and two concurrent `PATCH`es never swap authorship |
-| `rate limit '{}' adjusted at runtime by '{}' to {}/{}` | Same |
 | `execution {} manually rearmed for retry — rejoins the claim path bypassing the retries budget` | |
 | `execution {} of job '{}' cancelled on attempt {} — cooperative cancellation honoured` | **INFO, not WARN, and with no stack trace**: an honoured cancellation is the system doing what the operator asked |
 | `execution {} has a standing cancel request — cooperative cancellation signalled to the handler` | |

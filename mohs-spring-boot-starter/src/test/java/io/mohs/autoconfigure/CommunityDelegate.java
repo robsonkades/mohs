@@ -15,13 +15,13 @@
  */
 package io.mohs.autoconfigure;
 
+import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.jspecify.annotations.Nullable;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-
-import org.jspecify.annotations.Nullable;
-import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * A delegate this repository does not ship — the fixture behind

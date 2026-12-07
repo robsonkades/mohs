@@ -1,6 +1,6 @@
 # Metrics
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository (`io.mohs.engine.EngineMetrics`)
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository (`io.mohs.engine.EngineMetrics`)
 
 Metrics are **always on**. A host with Micrometer in the context (Actuator, Prometheus) sees
 everything under `mohs.*`; with no registry, a local `SimpleMeterRegistry` keeps the engine
@@ -175,9 +175,9 @@ registry they **sum** both engines' samples into one series, under the same limi
 
 | Gap | Consequence |
 | --- | --- |
-| Lease-table size | Only available via `GET /overview`, not as a metric |
+| Outstanding grants | `GET /overview` reports a cluster-wide `RUNNING` count. Granted work lives in `mohs_work` with `work_state = 'LEASED'`. |
 | Rate-limit bucket balance | Only via `GET /rate-limits` |
-| Per-runner occupancy | Only via `GET /runners`. `mohs.node.inflight` is the node-wide total |
+| Per-runner occupancy | `GET /runners/capacity` samples local executors. `GET /cluster/capacity` reads their last published counts per node. Micrometer exposes dispatch occupancy per node. |
 | Trigger-firing counts | Not instrumented |
 | Group-commit flush size or latency | Not instrumented |
 | Event-publication drops | Logged at WARN, not counted |

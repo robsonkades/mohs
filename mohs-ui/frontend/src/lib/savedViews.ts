@@ -1,4 +1,4 @@
-import { validateExecutionsSearch, type ExecutionsSearch } from "./executionSearch.ts";
+import {type ExecutionsSearch, validateExecutionsSearch} from "./executionSearch.ts";
 
 export type ViewScope = "jobs" | "executions";
 export type ViewFilters = {

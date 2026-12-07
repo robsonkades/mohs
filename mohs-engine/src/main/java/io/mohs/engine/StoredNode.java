@@ -15,11 +15,11 @@
  */
 package io.mohs.engine;
 
-import java.time.Instant;
-import java.util.Objects;
-
 import io.mohs.core.EngineState;
 import io.mohs.core.GeneratedId;
+
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * A durable session snapshot; lifecycle state is independent of irrevocable revocation.

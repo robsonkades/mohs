@@ -1,9 +1,9 @@
 package io.mohs.store.jdbc;
 
+import org.junit.jupiter.api.Test;
+
 import java.sql.Types;
 import java.time.LocalDateTime;
-
-import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

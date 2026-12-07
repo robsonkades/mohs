@@ -15,6 +15,14 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.engine.SyncableClock;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,14 +30,6 @@ import java.time.ZoneId;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
-import javax.sql.DataSource;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import io.mohs.engine.SyncableClock;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * The "database" time source: the database is the cluster's time authority — {@link #instant()} never

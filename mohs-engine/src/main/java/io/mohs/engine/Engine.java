@@ -15,13 +15,30 @@
  */
 package io.mohs.engine;
 
+import io.github.robsonkades.uuidv7.UUIDv7;
+import io.mohs.core.ClusterNodeCapacity.Reading;
+import io.mohs.core.EngineState;
+import io.mohs.core.MohsLifecycle;
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.event.AttemptFailed;
+import io.mohs.core.event.Cancelled;
+import io.mohs.core.event.Failed;
+import io.mohs.core.event.RetryScheduled;
+import io.mohs.core.execution.Execution;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.execution.ExecutionState;
+import io.mohs.core.execution.Priority;
+import io.mohs.core.job.JobKey;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.task.AsyncTaskExecutor;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -41,25 +58,6 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-
-import io.github.robsonkades.uuidv7.UUIDv7;
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.core.task.AsyncTaskExecutor;
-import io.mohs.core.EngineState;
-import io.mohs.core.MohsLifecycle;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.event.AttemptFailed;
-import io.mohs.core.event.Cancelled;
-import io.mohs.core.event.Failed;
-import io.mohs.core.event.RetryScheduled;
-import io.mohs.core.execution.Execution;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.execution.ExecutionState;
-import io.mohs.core.execution.Priority;
-import io.mohs.core.job.JobKey;
-import io.mohs.core.schedule.IntervalSpec;
 
 /**
  * Coordinates session renewal, bounded recovery/firing/claim stages and local handler lifecycle.
@@ -331,7 +329,10 @@ public final class Engine implements MohsLifecycle {
         this.firingPlanner = new FiringPlanner(new NextFireCalculator(), settings.misfireThreshold());
         this.runnerRegistry = Objects.requireNonNull(runnerRegistry, "runnerRegistry");
         this.metrics = Objects.requireNonNull(metrics, "metrics");
-        this.membership = new NodeMembership(nodeStore, settings.nodeLeaseTtl(), dispatcher::catalog);
+        this.membership = new NodeMembership(
+                nodeStore, settings.nodeLeaseTtl(), dispatcher::catalog,
+                () -> new Reading(inFlight.size(), settings.dispatchConcurrency(), runnerRegistry.capacity())
+        );
         metrics.bindNodeGauges(inFlightAttempts::size, settings.dispatchConcurrency());
         metrics.bindQueueDepthGauge(queueDepth::get);
         this.idempotencyPrune = new Cadence(IDEMPOTENCY_PRUNE_INTERVAL);

@@ -15,9 +15,9 @@
  */
 package io.mohs.core;
 
-import java.time.Duration;
-
 import org.jspecify.annotations.Nullable;
+
+import java.time.Duration;
 
 /**
  * The engine's lifecycle on this node — not to be confused with pausing a job, which is

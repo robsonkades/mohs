@@ -1,15 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchNodes, fetchRunners } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { EmptyState, ErrorState, Spinner } from "../components/Feedback";
-import { Panel } from "../components/Panel";
-import { PageStack, StatGrid } from "../components/Layout";
-import { StatCard } from "../components/StatCard";
-import { Badge } from "@/components/ui/badge";
-import { UtilizationBar, utilizationTone } from "../components/UtilizationBar";
-import { IconServer } from "../components/Icons";
-import { DataFreshness } from "../components/DataFreshness";
-import type { RunnerResponse } from "../types/api";
+import {useQuery} from "@tanstack/react-query";
+import {fetchNodes, fetchRunners} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {EmptyState, ErrorState, Spinner} from "../components/Feedback";
+import {Panel} from "../components/Panel";
+import {PageStack, StatGrid} from "../components/Layout";
+import {StatCard} from "../components/StatCard";
+import {Badge} from "@/components/ui/badge";
+import {UtilizationBar, utilizationTone} from "../components/UtilizationBar";
+import {IconServer} from "../components/Icons";
+import {DataFreshness} from "../components/DataFreshness";
+import type {RunnerResponse} from "../types/api";
 
 /**
  * How busy a runner is right now, as a percentage of its declared ceiling. Clamped because

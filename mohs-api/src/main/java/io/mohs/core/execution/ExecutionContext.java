@@ -1,9 +1,9 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.core.execution;
 
-import java.time.Instant;
-
 import org.jspecify.annotations.Nullable;
+
+import java.time.Instant;
 
 /**
  * Bounded context shared by execution lists and details; no payload or error text.

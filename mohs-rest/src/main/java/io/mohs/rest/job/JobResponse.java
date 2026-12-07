@@ -15,15 +15,15 @@
  */
 package io.mohs.rest.job;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
 import io.mohs.core.JobSnapshot;
 import io.mohs.core.definition.DefinitionSource;
 import io.mohs.core.definition.JobDefinition;
 import io.mohs.core.schedule.Misfire;
+import org.jspecify.annotations.Nullable;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * The wire form of {@link JobDefinition} — {@code paused} and {@code nextFireAt} are operational

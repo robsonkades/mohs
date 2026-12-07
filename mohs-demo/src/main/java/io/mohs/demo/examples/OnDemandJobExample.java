@@ -15,14 +15,14 @@
  */
 package io.mohs.demo.examples;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import io.mohs.core.JobRequestScheduler;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.job.JobRef;
 import io.mohs.core.job.JobRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 /**
  * <b>Scenario 3 — a job with no schedule, invoked by the application.</b> This is the background

@@ -15,16 +15,16 @@
  */
 package io.mohs.demo.examples;
 
-import java.time.Duration;
-import java.util.Optional;
-
+import io.mohs.core.definition.OnDemandJob;
+import io.mohs.core.execution.JobContext;
+import io.mohs.core.execution.RetryPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import io.mohs.core.definition.OnDemandJob;
-import io.mohs.core.execution.JobContext;
-import io.mohs.core.execution.RetryPolicy;
+
+import java.time.Duration;
+import java.util.Optional;
 
 /**
  * <b>Scenario 9 — what happens when the work fails, and when it never ends.</b>

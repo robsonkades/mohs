@@ -15,16 +15,16 @@
  */
 package io.mohs.core.definition;
 
-import java.time.Duration;
-import java.util.Objects;
-
+import io.mohs.core.Mohs;
 import io.mohs.core.TechnicalKey;
 import io.mohs.core.TimePrecision;
 import io.mohs.core.job.JobKey;
-import io.mohs.core.Mohs;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.Schedule;
 import org.jspecify.annotations.Nullable;
+
+import java.time.Duration;
+import java.util.Objects;
 
 /**
  * A job, defined once: handler, schedule and policies. It is invoked in N ways (cron,

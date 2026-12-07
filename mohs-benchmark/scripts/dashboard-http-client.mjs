@@ -2,8 +2,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
-import { setTimeout as sleep } from 'node:timers/promises';
+import {monitorEventLoopDelay, performance} from 'node:perf_hooks';
+import {setTimeout as sleep} from 'node:timers/promises';
 
 function validate(family, data, expected) {
   assert.ok(data && typeof data === 'object', 'JSON object/array required');

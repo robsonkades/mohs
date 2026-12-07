@@ -15,9 +15,9 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
 
 /**
  * Runs the store contracts against the PostgreSQL schema, including its {@code TEXT} payload

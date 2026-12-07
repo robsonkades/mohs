@@ -1,6 +1,6 @@
 # Product overview
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## What Mohs is
 
@@ -50,7 +50,7 @@ Four commitments show up repeatedly in the source and are worth stating up front
 explain otherwise-surprising choices:
 
 1. **Operability is a feature.** Warning logs name the property to change and the consequence of not
-   changing it (`MohsEngineLifecycle#checkDeclaredPolicies`, `Engine#renewNodeLease`,
+   changing it (`MohsEngineLifecycle#checkDeclaredPolicies`,
    `MohsUiAutoConfiguration#warnIfDashboardHasNoApiToRead`). Metric label values are treated as
    contract (`EngineMetrics`).
 2. **Failure modes are designed first.** Nearly every class Javadoc names the failure it exists to
@@ -66,4 +66,4 @@ explain otherwise-surprising choices:
 - Database tiers, from `MohsAutoConfiguration#mohsJdbcDelegate`: PostgreSQL, MySQL 8.0+ and SQL
   Server are production dialects; **H2 is explicitly a test/dev tier** and logs a WARN at boot when
   selected.
-- The REST API and the dashboard are **off by default** and must be switched on deliberately.
+- Set `mohs.api.enabled=true` to enable operational REST endpoints. Add `mohs-ui` to a servlet host to serve the dashboard. Its pages need the REST API to display operational data.

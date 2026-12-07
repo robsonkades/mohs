@@ -1,5 +1,5 @@
-import { durationSeconds } from "./format.ts";
-import type { ScheduleType, ScheduleView } from "../types/api.ts";
+import {durationSeconds} from "./format.ts";
+import type {ScheduleType, ScheduleView} from "../types/api.ts";
 
 export interface ScheduleFields {
   type: ScheduleType;

@@ -1,6 +1,6 @@
 # Startup and shutdown
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 ## Startup
 
@@ -85,7 +85,7 @@ sequenceDiagram
     Engine->>Engine: state := STOPPED, wake, join the loop (up to node-lease-ttl/4)
     Engine->>Engine: awaitInFlight AGAIN — now the loop is gone
     Engine->>Batcher: drainCompletions(remaining budget, floor 1s)
-    Engine->>Engine: write the final STOPPED heartbeat (expires_at zeroed)
+    Engine->>Engine: revoke the session and set expiry to database time
     Engine->>Engine: log INFO "engine stopped in {}"
     Spring->>Web: graceful shutdown (now with no active async request)
     Spring->>Batcher: close() — the bean destroy; drained already, but sweeps stragglers
@@ -98,8 +98,8 @@ sequenceDiagram
 | SSE streams close **first** | An open stream can live for five minutes, longer than the default 30-second shutdown phase. Closing streams releases their async requests before the container starts waiting for them. |
 | The engine stops **before** beans are destroyed | So the batcher's `close()` drains what the last handlers submitted |
 | `awaitInFlight` runs **twice** | The first wait observes `inFlight` with the loop still running, and a tick that has already claimed a batch registers its futures **after** the `runAsync` — finding the set empty there proves the work has not been registered yet, not that it finished. With the loop joined, empty means empty |
-| The batcher drains **before** the final heartbeat | **Mandatory: durability before announcing death.** The final heartbeat zeroes `expires_at`, and from then on every peer considers this node dead — a result still in the queue would be reclaimed as an orphan |
-| The final heartbeat writes `STOPPED` | Without it, a clean stop and a crash would be indistinguishable in the database |
+| The batcher drains **before** session revocation | Completing a result requires valid ownership. After revocation, peers can recover outstanding grants. |
+| The final session update writes `STOPPED` | A clean stop sets `revoked = true` and records the database time in `expires_at`. A crash leaves the last recorded heartbeat in place. |
 
 ### The grace budget
 
@@ -130,10 +130,7 @@ they diverge during the completion window.
 
 Recorded in `Engine#stop`'s Javadoc, and they decide the behaviour under the defaults:
 
-1. **Nobody renews the node's lease during it.** `renewNodeLease` runs only on the tick, which has
-   stopped. Protection ends at most `node-lease-ttl` after the last tick — less in practice. **With a
-   15 s TTL and a 30 s grace, more than half the wait is uncovered**, and a peer may reclaim work
-   still running here.
+1. **The loop has stopped renewing the lease.** Its validity ends at the database expiry recorded by the last renewal. If the remaining wait outlasts that lease, a peer may recover work still running here.
 2. **The signalling ladder is suspended.** With no tick there is no timeout signalling, no cancel
    poll and no watchdog. A job with a `timeout` shorter than the grace stops being interrupted at its
    own deadline; during this window only the grace decides.
@@ -141,13 +138,9 @@ Recorded in `Engine#stop`'s Javadoc, and they decide the behaviour under the def
 **Practical consequence**: keep `grace-period` close to `node-lease-ttl` if you want reclaim-free
 shutdowns, or accept that a long grace trades shutdown patience for a duplicate-execution window.
 
-### A deliberately accepted race
+### Session state after shutdown
 
-A tick that read the state before `state.set(STOPPED)` may commit its heartbeat **after** the final
-one. The row then stays `RUNNING`/`DRAINING` with a fresh promise, and this node's orphans wait an
-extra TTL for the reaper — **the same cost as a crash**. Closing it would require the stop to wait
-for the current tick, coupling shutdown latency to a window that staleness plus the purge already
-cover.
+The JDBC store locks the session row when renewing or stopping it. A successful stop marks the session `STOPPED`, revokes it and sets its expiry to the database time. A later renewal cannot revive that identity. If the process exits before recording the stop, peers can recover outstanding grants after the last confirmed lease expires.
 
 ## Kubernetes-style deployment guidance
 

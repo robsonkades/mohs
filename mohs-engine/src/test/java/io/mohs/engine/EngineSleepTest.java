@@ -15,13 +15,11 @@
  */
 package io.mohs.engine;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
-
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import io.mohs.core.definition.JobDefinition;
+
+import java.time.Duration;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

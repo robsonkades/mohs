@@ -63,7 +63,7 @@ para texto, superfície, borda e estado; não introduza nomes de variáveis sem 
   seguem pt-BR; estados conhecidos nunca são inventados para campos ausentes.
 - Todo campo precisa de rótulo. Erros de validação ficam associados ao campo; JSON
   inválido devolve o foco ao payload. Formulários em envio expõem `aria-busy` e bloqueiam
-  edição concorrente. Edição de limite foca o primeiro campo e retorna à ação ao terminar.
+  edição concorrente. Limites de throughput exibem a configuração e o saldo em modo de consulta.
 - Mudanças remotas preservam o rascunho e exigem recarregar os valores antes de aplicar.
   Avisos de duração limitada ao runtime permanecem visíveis; toast não os substitui.
 

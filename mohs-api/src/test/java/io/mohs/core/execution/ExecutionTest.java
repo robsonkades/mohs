@@ -15,12 +15,11 @@
  */
 package io.mohs.core.execution;
 
+import io.mohs.core.job.JobKey;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Optional;
-
-import io.mohs.core.job.JobKey;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

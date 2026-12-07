@@ -90,10 +90,7 @@ Every error crosses the wire as RFC 7807 `application/problem+json`. See
 
 ### Errors that teach
 
-Every domain exception's `detail` names the fix. Two examples:
-
-> `Rate limit 'smtp' not found — declare it with mohs.rate-limits.smtp.max/.window (or a @Bean
-> RateLimit) and restart; PATCH only adjusts what boot declared`
+For an unknown job, the response can suggest registered keys.
 
 > `Job 'send-invoce' not found` — plus a `nearbyJobKeys` property computed with Levenshtein
 > distance ≤ 2 over the registered jobs.
@@ -107,9 +104,7 @@ not 500:
 > "unexpected error" would leave them unsure whether it applied — retrying on top of an already
 > saturated row. Transient by definition: the same request repeated later tends to succeed.
 
-The rate-limit adjustment writes the settings and then reads the snapshot returned to the caller.
-A timeout during that read can produce 503 after a successful commit. The error body tells the
-caller to check the resource before retrying. See the [operator procedure](../13-operations/runbook.md#contention-alerts-503-on-a-patch).
+After a timeout on a write, read the affected resource before retrying.
 
 Both types are caught because Spring's translator sends statement timeout and deadlock to **sibling**
 branches of the hierarchy — a measured detail, not a guess.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executionsPreload } from "../executions-preload.ts";
+import {executionsPreload} from "../executions-preload.ts";
 
 test("execution hints use the emitted filenames and omit shell, dynamic and unrelated chunks", () => {
   function chunk(name: string, id: string, imports: string[]) {

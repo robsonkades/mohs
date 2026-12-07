@@ -1,5 +1,5 @@
-import { XIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {XIcon} from "lucide-react";
+import {Button} from "@/components/ui/button";
 
 export interface ActiveFilter {
   id: string;

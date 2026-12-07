@@ -1,14 +1,44 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Dialog } from "radix-ui";
+import {lazy, type ReactNode, Suspense, useEffect, useRef, useState} from "react";
+import {Dialog} from "radix-ui";
 import {
-  Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2,
-  ChevronRight, CircleAlert, Clock3, Cpu, FlaskConical, Layers3,
-  LayoutDashboard, ListChecks, Menu, Pause, Play, Plus, RotateCcw, Search,
-  Server, SlidersHorizontal, Terminal, X,
+    Activity,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUpRight,
+    Check,
+    CheckCircle2,
+    ChevronRight,
+    CircleAlert,
+    Clock3,
+    Cpu,
+    FlaskConical,
+    Layers3,
+    LayoutDashboard,
+    ListChecks,
+    Menu,
+    Pause,
+    Play,
+    Plus,
+    RotateCcw,
+    Search,
+    Server,
+    SlidersHorizontal,
+    Terminal,
+    X,
 } from "lucide-react";
 import {
-  activityData, filterExecutions, filterJobs, initialExecutions, initialJobs, runnerData,
-  type ActivityWindow, type Execution, type ExecutionState, type Job, type View,
+    activityData,
+    type ActivityWindow,
+    type Execution,
+    type ExecutionState,
+    filterExecutions,
+    filterJobs,
+    initialExecutions,
+    initialJobs,
+    type Job,
+    runnerData,
+    type View,
 } from "./data";
 
 const ActivityPlot = lazy(() => import("./ActivityPlot").then((module) => ({ default: module.ActivityPlot })));

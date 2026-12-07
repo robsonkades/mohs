@@ -15,13 +15,13 @@
  */
 package io.mohs.demo.examples;
 
-import java.util.Map;
-
+import io.mohs.core.definition.RecurringJob;
+import io.mohs.core.schedule.Misfire;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import io.mohs.core.definition.RecurringJob;
-import io.mohs.core.schedule.Misfire;
+
+import java.util.Map;
 
 /**
  * <b>Scenario 1 — a job that fires on a calendar.</b> The first thing most applications need: run

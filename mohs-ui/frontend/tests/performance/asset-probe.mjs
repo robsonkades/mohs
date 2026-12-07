@@ -1,9 +1,9 @@
-import { request, Agent } from "node:http";
-import { readFile, writeFile } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
-import { gunzipSync } from "node:zlib";
-import { execFileSync } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
+import {Agent, request} from "node:http";
+import {readFile, writeFile} from "node:fs/promises";
+import {createHash, randomUUID} from "node:crypto";
+import {gunzipSync} from "node:zlib";
+import {execFileSync} from "node:child_process";
+import {setTimeout as delay} from "node:timers/promises";
 import path from "node:path";
 
 const hash = (body) => createHash("sha256").update(body).digest("hex");

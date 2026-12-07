@@ -15,13 +15,13 @@
  */
 package io.mohs.engine;
 
-import java.time.Duration;
-import java.util.Objects;
-import java.util.concurrent.ThreadPoolExecutor;
-
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.ThreadPoolExecutor;
 
 /**
  * Mohs's central executor and scheduler factory — no engine class creates an

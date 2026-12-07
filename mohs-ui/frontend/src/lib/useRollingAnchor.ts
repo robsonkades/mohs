@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useDocumentVisible } from "./useDocumentVisible";
+import {useEffect, useState} from "react";
+import {useDocumentVisible} from "./useDocumentVisible";
 
 const minute = () => Math.floor(Date.now() / 60_000) * 60_000;
 

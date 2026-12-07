@@ -1,12 +1,9 @@
 package io.mohs.store.jdbc;
 
-import java.nio.file.Files;
-import java.time.Instant;
-import java.util.stream.IntStream;
-import javax.sql.DataSource;
-
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,10 +11,16 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import io.mohs.store.jdbc.delegate.H2JdbcDelegate;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
-import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.*;
+import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.time.Instant;
+import java.util.stream.IntStream;
+
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.BLOCKS;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.OUTPUT;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.SAMPLES;
+import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.measure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ActivityHistoryPerformanceScenario {

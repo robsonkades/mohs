@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { acknowledgeScheduleDraft, createScheduleDraft, hasScheduleConflict, prepareScheduleSubmission } from "../src/lib/scheduleDraft.ts";
-import type { ScheduleView } from "../src/types/api.ts";
+import {test} from "node:test";
+import {
+    acknowledgeScheduleDraft,
+    createScheduleDraft,
+    hasScheduleConflict,
+    prepareScheduleSubmission
+} from "../src/lib/scheduleDraft.ts";
+import type {ScheduleView} from "../src/types/api.ts";
 
 const cron: ScheduleView = { type: "CRON", expression: "0 */5 * * * *", zone: "UTC" };
 const interval: ScheduleView = { type: "INTERVAL", interval: "PT1M", afterFinish: false };

@@ -1,13 +1,13 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { browseExecutions } from "../lib/api";
-import { useDebouncedValue } from "../lib/useDebouncedValue";
-import { ExecutionsTable } from "./ExecutionsTable";
-import { DataFreshness } from "./DataFreshness";
-import { EmptyState, ErrorState, Spinner } from "./Feedback";
-import { Input } from "./ui/input";
-import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import {useState} from "react";
+import {useQuery} from "@tanstack/react-query";
+import {Link, useNavigate} from "@tanstack/react-router";
+import {browseExecutions} from "../lib/api";
+import {useDebouncedValue} from "../lib/useDebouncedValue";
+import {ExecutionsTable} from "./ExecutionsTable";
+import {DataFreshness} from "./DataFreshness";
+import {EmptyState, ErrorState, Spinner} from "./Feedback";
+import {Input} from "./ui/input";
+import {ToggleGroup, ToggleGroupItem} from "./ui/toggle-group";
 
 const statuses = { all: "Todas", FAILED: "Falhas", RUNNING: "Em execução" } as const;
 export function RecentExecutions() {

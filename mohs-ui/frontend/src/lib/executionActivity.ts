@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
-import { LIVE_STATES, type ExecutionState } from "../types/api";
+import {useSyncExternalStore} from "react";
+import {type ExecutionState, LIVE_STATES} from "../types/api";
 
 /**
  * One reading, as the server saw it at `asOf`: the three live gauges plus the RATE.

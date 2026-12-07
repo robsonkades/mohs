@@ -1,8 +1,8 @@
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { performance } from 'node:perf_hooks';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { startBoundaryClient, offsetBand } from './http-boundary-client.mjs';
+import {performance} from 'node:perf_hooks';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {offsetBand, startBoundaryClient} from './http-boundary-client.mjs';
 
 assert.equal(typeof global.gc, 'function', 'Run this dedicated control with --expose-gc');
 const offset = 7_000_000_000n;

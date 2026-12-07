@@ -15,17 +15,17 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.definition.JobDefinition;
+import io.mohs.core.execution.RetryPolicy;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.execution.RetryPolicy;
 
 /**
  * The single place that answers "is there another attempt, and when" — the built-in

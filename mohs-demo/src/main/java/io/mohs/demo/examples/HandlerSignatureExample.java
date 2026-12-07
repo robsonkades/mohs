@@ -15,15 +15,15 @@
  */
 package io.mohs.demo.examples;
 
-import java.util.Map;
-
+import io.mohs.core.definition.OnDemandJob;
+import io.mohs.core.definition.RecurringJob;
+import io.mohs.core.execution.JobContext;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import io.mohs.core.definition.OnDemandJob;
-import io.mohs.core.definition.RecurringJob;
-import io.mohs.core.execution.JobContext;
+
+import java.util.Map;
 
 /**
  * <b>Scenario 4 — what a handler method may look like, and what the engine hands it.</b>

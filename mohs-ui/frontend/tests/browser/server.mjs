@@ -1,6 +1,6 @@
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { resolve, extname, sep } from "node:path";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {extname, resolve, sep} from "node:path";
 
 // Test-only host for the two production bundles. No proxy or connection to a real backend.
 const root = resolve(import.meta.dirname, "../..");

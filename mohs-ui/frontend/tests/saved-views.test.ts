@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { decodeSavedViews, MAX_SAVED_VIEWS, newSavedViewId, sameViewFilters, viewFilters } from "../src/lib/savedViews.ts";
+import {test} from "node:test";
+import {
+    decodeSavedViews,
+    MAX_SAVED_VIEWS,
+    newSavedViewId,
+    sameViewFilters,
+    viewFilters
+} from "../src/lib/savedViews.ts";
 
 test("saving a view also creates a valid ID without the secure-context randomUUID API", () => {
   const id = newSavedViewId({ getRandomValues(bytes) { bytes.fill(10); return bytes; } });

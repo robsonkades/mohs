@@ -15,13 +15,13 @@
  */
 package io.mohs.autoconfigure;
 
-import java.util.Objects;
-
+import io.mohs.core.EngineState;
+import io.mohs.core.MohsLifecycle;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.health.contributor.Status;
-import io.mohs.core.EngineState;
-import io.mohs.core.MohsLifecycle;
+
+import java.util.Objects;
 
 /**
  * Reports this node's engine state under the {@code mohs} key of {@code /actuator/health}.

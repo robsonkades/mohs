@@ -1,6 +1,6 @@
-import type { ExecutionSummaryResponse } from "../types/api.ts";
+import type {ExecutionSummaryResponse} from "../types/api.ts";
 
-import { elapsedMilliseconds } from "./instant.ts";
+import {elapsedMilliseconds} from "./instant.ts";
 
 export function attemptDuration(start: string | null | undefined, finish: string | null | undefined): number | null {
   if (!start || !finish) return null;

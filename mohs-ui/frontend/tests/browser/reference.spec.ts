@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { test, expect } from "@playwright/test";
-import { prototypePage, viewports } from "./fixtures";
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {resolve} from "node:path";
+import {expect, test} from "@playwright/test";
+import {prototypePage, viewports} from "./fixtures";
 
 const frontendRoot = resolve(import.meta.dirname, "../..");
 test.beforeAll(async () => {

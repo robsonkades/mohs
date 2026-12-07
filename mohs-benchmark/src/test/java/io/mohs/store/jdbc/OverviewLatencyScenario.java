@@ -15,21 +15,20 @@
  */
 package io.mohs.store.jdbc;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.mohs.core.execution.ExecutionState;
+import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
+import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import javax.sql.DataSource;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import tools.jackson.databind.json.JsonMapper;
-import io.mohs.core.execution.ExecutionState;
-import io.mohs.store.jdbc.delegate.PostgresJdbcDelegate;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The cost of {@code GET /overview} once the database is no longer small. The endpoint is the

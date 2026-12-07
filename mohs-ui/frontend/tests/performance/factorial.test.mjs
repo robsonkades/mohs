@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FACTORIAL_PROFILES, FACTORIAL_BLOCKS, factorialOrder, pairedContrasts } from "./factorial.mjs";
+import {FACTORIAL_BLOCKS, FACTORIAL_PROFILES, factorialOrder, pairedContrasts} from "./factorial.mjs";
 
 test("four cells isolate CPU/network while sharing mobile layout and budgets", () => {
   for (const profile of Object.values(FACTORIAL_PROFILES)) {

@@ -15,10 +15,10 @@
  */
 package io.mohs.engine;
 
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
 import io.mohs.core.job.JobKey;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Objects;
 
 /**
  * A direct executable binding; a self-binding has no automatic input.

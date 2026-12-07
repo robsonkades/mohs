@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { scaleLinear } from "d3-scale";
-import { area, curveMonotoneX, line } from "d3-shape";
-import type { ActivityHistory } from "../lib/api";
+import {useEffect, useId, useMemo, useRef, useState} from "react";
+import {scaleLinear} from "d3-scale";
+import {area, curveMonotoneX, line} from "d3-shape";
+import type {ActivityHistory} from "../lib/api";
 
 const localTime = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const numberFormat = new Intl.NumberFormat("pt-BR");

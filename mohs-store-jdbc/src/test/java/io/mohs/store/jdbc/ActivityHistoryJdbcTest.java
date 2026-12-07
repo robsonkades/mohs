@@ -1,12 +1,12 @@
 package io.mohs.store.jdbc;
 
-import java.time.Instant;
-
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.core.io.ClassPathResource;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -15,11 +15,11 @@
  */
 package io.mohs.rest.error;
 
+import io.mohs.core.job.JobKey;
+
 import java.io.Serial;
 import java.util.List;
 import java.util.Objects;
-
-import io.mohs.core.job.JobKey;
 
 /**
  * A nonexistent job on a route that expects a valid {@code jobKey}.

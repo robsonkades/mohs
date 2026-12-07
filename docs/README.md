@@ -1,6 +1,6 @@
 # Mohs Documentation
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`io.github.robsonkades:mohs-parent` 0.0.1-SNAPSHOT)
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository (`io.github.robsonkades:mohs-parent` 0.0.1-SNAPSHOT)
 
 Mohs is an **embedded job scheduling library for Java 25 / Spring Boot 4**. It is not a server you
 deploy: it is a set of jars an application declares, backed by the application's own relational
@@ -18,7 +18,7 @@ Start with the [getting started guide](01-overview/getting-started.md) to run a 
 | --- | --- |
 | New to the project | [Getting started](01-overview/getting-started.md) → [Product overview](01-overview/product-overview.md) → [Architecture overview](02-architecture/architecture-overview.md) → [Local development](14-development/local-development.md) |
 | Integrating Mohs into an app | [Capabilities](01-overview/capabilities.md) → [Create and schedule jobs](05-api/programmatic-jobs.md) → [Java API](05-api/java-api.md) → [Configuration reference](07-configuration/configuration-reference.md) |
-| Operating it in production | [Startup & shutdown](13-operations/startup-and-shutdown.md) → [Runbook](13-operations/runbook.md) → [Troubleshooting](13-operations/troubleshooting.md) → [Security](08-security/security-overview.md) |
+| Operating it in production | [Dashboard](13-operations/dashboard.md) → [Startup & shutdown](13-operations/startup-and-shutdown.md) → [Runbook](13-operations/runbook.md) → [Troubleshooting](13-operations/troubleshooting.md) → [Security](08-security/security-overview.md) |
 | Reviewing the design | [Module architecture](02-architecture/module-architecture.md) → [Boundaries and fitness functions](02-architecture/boundaries-and-fitness-functions.md) |
 | Tuning performance | [Performance guide](10-performance/README.md) → [Tuning](10-performance/tuning.md) → [Benchmarks](10-performance/benchmarks.md) |
 

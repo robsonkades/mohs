@@ -1,10 +1,10 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.core.execution;
 
+import io.mohs.core.TimePrecision;
+
 import java.time.Instant;
 import java.util.Objects;
-
-import io.mohs.core.TimePrecision;
 
 /**
  * A completed attempt's result without its potentially large diagnostic text or legacy start time.

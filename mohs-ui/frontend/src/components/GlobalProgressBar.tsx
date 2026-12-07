@@ -1,5 +1,5 @@
-import { useRouterState } from "@tanstack/react-router";
-import { useIsLoadingFresh } from "@/lib/useIsLoadingFresh";
+import {useRouterState} from "@tanstack/react-router";
+import {useIsLoadingFresh} from "@/lib/useIsLoadingFresh";
 
 /** Slim animated bar at the very top of the viewport — visible during route transitions and
  * while a request that has nothing cached yet is in flight, so navigation and first loads give

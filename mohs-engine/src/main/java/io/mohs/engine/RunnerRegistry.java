@@ -15,6 +15,16 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.NodeCapacity;
+import io.mohs.core.RunnerSnapshot;
+import io.mohs.core.resource.MohsRunner;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,16 +33,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
-
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.core.task.AsyncTaskExecutor;
-import org.springframework.core.task.SimpleAsyncTaskExecutor;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import io.mohs.core.NodeCapacity;
-import io.mohs.core.RunnerSnapshot;
-import io.mohs.core.resource.MohsRunner;
 
 /**
  * Converts a {@link MohsRunner} (a pure spec, with no {@code Executor} at all — see its class
@@ -54,6 +54,7 @@ public final class RunnerRegistry implements AutoCloseable {
     public static final String DEFAULT_RUNNER = "io";
 
     private final Map<String, LiveRunner> executors;
+    private final Map<String, String> descriptions;
 
     /**
      * A live executor paired with the shutdown action born alongside it in {@link #build} —
@@ -77,7 +78,16 @@ public final class RunnerRegistry implements AutoCloseable {
      * @param runners the declared runner configurations
      */
     public RunnerRegistry(List<MohsRunner> runners) {
-        this(runners, RunnerRegistry::build);
+        this(runners, Map.of());
+    }
+
+    /**
+     * Publishes the descriptions configured by this process with each local runner sample.
+     * @param runners runner configurations
+     * @param descriptions optional descriptions keyed by runner name
+     */
+    public RunnerRegistry(List<MohsRunner> runners, Map<String, String> descriptions) {
+        this(runners, RunnerRegistry::build, descriptions);
     }
 
     /**
@@ -87,6 +97,12 @@ public final class RunnerRegistry implements AutoCloseable {
      * guarantee for the rest is the try/catch around the construction loop.
      */
     RunnerRegistry(List<MohsRunner> runners, Function<MohsRunner, LiveRunner> factory) {
+        this(runners, factory, Map.of());
+    }
+
+    private RunnerRegistry(List<MohsRunner> runners, Function<MohsRunner, LiveRunner> factory,
+            Map<String, String> descriptions) {
+        this.descriptions = Map.copyOf(descriptions);
         Objects.requireNonNull(runners, "runners");
         Map<String, MohsRunner> specs = new LinkedHashMap<>();
         for (MohsRunner runner : runners) {
@@ -244,7 +260,8 @@ public final class RunnerRegistry implements AutoCloseable {
                     spec.mode(),
                     maxOf(spec),
                     executor.active.get(),
-                    queued
+                    queued,
+                    descriptions.get(spec.name())
             );
         }).sorted(Comparator.comparing(NodeCapacity.Runner::name)).toList();
     }

@@ -15,10 +15,10 @@
  */
 package io.mohs.rest.error;
 
+import io.mohs.core.execution.ExecutionId;
+
 import java.io.Serial;
 import java.util.Objects;
-
-import io.mohs.core.execution.ExecutionId;
 
 /**
  * A nonexistent execution on a route that expects a valid {@code executionId}/{@code id}.

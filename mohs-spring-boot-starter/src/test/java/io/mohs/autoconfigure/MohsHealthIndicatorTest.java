@@ -15,11 +15,11 @@
  */
 package io.mohs.autoconfigure;
 
+import io.mohs.core.EngineState;
+import io.mohs.core.MohsLifecycle;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.health.contributor.Status;
-import io.mohs.core.EngineState;
-import io.mohs.core.MohsLifecycle;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;

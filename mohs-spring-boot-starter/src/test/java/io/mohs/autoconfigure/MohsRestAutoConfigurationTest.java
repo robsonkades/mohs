@@ -15,15 +15,15 @@
  */
 package io.mohs.autoconfigure;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import javax.sql.DataSource;
-
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.mohs.rest.ActorResolver;
+import io.mohs.rest.error.RestExceptionHandler;
+import io.mohs.rest.execution.ExecutionsController;
+import io.mohs.rest.job.JobsController;
+import io.mohs.rest.overview.OverviewController;
+import io.mohs.rest.runner.RunnersController;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,12 +42,12 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.DispatcherServlet;
-import io.mohs.rest.ActorResolver;
-import io.mohs.rest.error.RestExceptionHandler;
-import io.mohs.rest.execution.ExecutionsController;
-import io.mohs.rest.job.JobsController;
-import io.mohs.rest.overview.OverviewController;
-import io.mohs.rest.runner.RunnersController;
+
+import javax.sql.DataSource;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

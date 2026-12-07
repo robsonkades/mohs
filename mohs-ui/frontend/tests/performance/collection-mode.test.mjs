@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import {mkdtemp, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { collectionMode, readProtocol } from "./collection-mode.mjs";
+import {collectionMode, readProtocol} from "./collection-mode.mjs";
 
 test("each campaign selects its instruments, protocol and sample size", () => {
   const cases = [

@@ -1,6 +1,6 @@
 # API overview
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 Mohs exposes two APIs, and they have different audiences and different guarantees.
 
@@ -23,7 +23,7 @@ exposing the API:
 
 > `mohs.api.enabled=true: the operational API is served at /api/mohs/v1 with NO authentication. It
 > can trigger any registered job with a caller-supplied payload, cancel and retry executions, pause,
-> resume and reschedule jobs, and change rate limits. Restrict it to an internal network, or put a
+> resume and reschedule jobs. Restrict it to an internal network, or put a
 > gateway/mTLS in front of /api/mohs/v1 and /mohs-ui before exposing this instance.`
 
 Two further conditions must hold for the controllers to exist:
@@ -55,9 +55,10 @@ Each maps 1:1 to a subpackage of `io.mohs.rest`, which is a navigability rule ra
 | Overview | `/overview` | `GET`, `GET /activity`, `GET /stream` (SSE) |
 | Jobs | `/jobs` | `GET`, `GET /{k}`, `POST /{k}/schedule`, `POST /{k}/pause`, `POST /{k}/resume`, `PATCH /{k}/schedule`, `GET /{k}/executions` |
 | Executions | `/executions` | `GET`, `GET /browse`, `GET /{id}`, `POST /{id}/cancel`, `POST /{id}/retry` |
-| Rate limits | `/rate-limits` | `GET`, `PATCH /{name}` |
+| Rate limits | `/rate-limits` | `GET` |
 | Runners | `/runners` | `GET`, `GET /capacity` |
 | Nodes | `/nodes` | `GET` |
+| Cluster capacity | `/cluster` | `GET /capacity` for the latest published dispatch and runner readings per session |
 | Batches | `/batches` | `GET /{id}` |
 
 ## Cross-cutting conventions

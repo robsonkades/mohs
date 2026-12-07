@@ -15,18 +15,6 @@
  */
 package io.mohs.store.jdbc;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import java.time.Clock;
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-import javax.sql.DataSource;
-
-import org.junit.jupiter.api.Test;
 import io.mohs.core.Batch;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.ExecutionListener;
@@ -34,6 +22,18 @@ import io.mohs.core.event.Failed;
 import io.mohs.core.event.Succeeded;
 import io.mohs.core.job.JobRef;
 import io.mohs.engine.EngineSettings;
+import org.junit.jupiter.api.Test;
+
+import javax.sql.DataSource;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A large batch created through the public facade and drained by a three-node cluster.

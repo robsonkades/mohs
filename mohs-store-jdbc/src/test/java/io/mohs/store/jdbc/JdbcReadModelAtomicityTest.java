@@ -1,5 +1,13 @@
 package io.mohs.store.jdbc;
 
+import io.mohs.core.execution.ExecutionState;
+import io.mohs.engine.LeaseStore;
+import io.mohs.test.TestIds;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.jdbc.datasource.AbstractDataSource;
+
+import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
@@ -9,14 +17,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import javax.sql.DataSource;
-
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.jdbc.datasource.AbstractDataSource;
-import io.mohs.core.execution.ExecutionState;
-import io.mohs.engine.LeaseStore;
-import io.mohs.test.TestIds;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

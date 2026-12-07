@@ -1,6 +1,6 @@
 # 14. Development
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 | Document | What it covers |
 | --- | --- |
@@ -9,6 +9,8 @@ Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 | [frontend-prototype-parity-plan-2026-11.md](frontend-prototype-parity-plan-2026-11.md) | Plano em português para paridade com o protótipo Concept 01: tuning JVM, quatro bancos, regressão visual, performance web, pacote real, migração/recuperação, falhas e correlação |
 | [Padrão de componentes](frontend-component-standard-2026-11.md) | Estrutura compartilhada, idioma da interface, acessibilidade e critérios de revisão |
 | [Frontend polish](frontend-polish-2026-11.md) | Visual refinements and verification criteria for the dashboard |
+| [Direção visual](frontend-light-design-2026-11.md) | Histórico da adoção do tema claro e da tipografia do painel |
+| [Melhorias de uso](frontend-operational-ux-2026-11.md) | Decisões de navegação, feedback e filtros da interface |
 | [Testes de navegador](../../mohs-ui/frontend/tests/browser/) | Cenários de navegação, Jobs, Execuções e regressão visual |
 
 ## Run the demo

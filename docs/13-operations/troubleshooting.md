@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 Symptom-first. For a known task, use the [runbook](runbook.md).
 
@@ -44,16 +44,12 @@ flowchart TB
     E -->|yes| E1["Triggers are not firing — check mohs.tick.failed<br/>and 'firing job ... failed' in the log"]
     E -->|no| F{"Does this node own any shard?"}
     F -->|"WARN 'owns no shard of 64'"| F1["More than 64 RUNNING nodes"]
-    F -->|yes| G["Check mohs.claim.requeued{reason}:<br/>window-closed · rate-limit · concurrency-cap"]
+    F -->|yes| G["Check mohs.claim.requeued{reason}:<br/>window-closed · rate-limit · stray-lease"]
 ```
 
 ### A disarmed fixed-delay chain
 
-`next_fire_at IS NULL` on an `INTERVAL` job with `afterFinish=true` is **normal while an occurrence
-is in flight**. It is a problem only if it stays `NULL` with nothing running. The cures are: the
-completion transaction, the reaper, a cancel of a queued occurrence, and the upsert's heal at boot.
-
-**A restart is the reliable cure** — the upsert rearms a disarmed recurring trigger.
+For a fixed-delay job, `next_fire_at` stays `NULL` while the current scheduled occurrence is queued, running or waiting for a retry. Check the job's executions and ownership before intervening. The terminal transition rearms the current schedule revision in the same transaction. If the active definition stays disarmed after that occurrence finishes, inspect its revision and completion errors. See [fixed-delay rearming](../03-functional/scheduling-and-triggers.md#fixed-delay-rearming).
 
 ## Jobs run late
 
@@ -73,9 +69,8 @@ Duplicate effects are possible after uncertain completion. The question is wheth
 | Cause | Evidence | Fix |
 | --- | --- | --- |
 | A node died mid-execution | `mohs.lease.reclaimed{reason="retry"}` | Expected. Make handlers idempotent |
-| A node stalled longer than its lease | `grep "node lease expired"` | Raise `node-lease-ttl`, or find the stall (GC, a blocked tick, a saturated database) |
-| The clock jumped backwards | `grep "clock moved backwards"` — the line names NTP and `mohs.time.mode` | Fix NTP, or use `mohs.time.mode=database` |
-| The shutdown grace exceeds the lease TTL | With a 15 s TTL and a 30 s grace, more than half the drain is uncovered by any heartbeat | Bring the grace closer to the TTL, or accept the window |
+| A node stalled longer than its lease | Check the last heartbeat and `live` in `GET /cluster/capacity` | Raise `node-lease-ttl`, or find the stall (GC, a blocked tick, a saturated database) |
+| The shutdown grace exceeds the lease TTL | The post-loop wait can extend past the last confirmed lease | Bring the grace closer to the TTL, or accept the window |
 | The watchdog released a healthy job | `grep "exceeded mohs.engine.watchdog-timeout"` | Raise the bound above the slowest job |
 | A crash inside the group-commit window | Results waiting for the next flush | Expected. The nominal interval is 5 ms, but scheduling and database latency can extend it. `completion-flush-on-every-result=true` removes batching at a throughput cost |
 
@@ -99,11 +94,10 @@ attempt.
 | --- | --- | --- |
 | 400 | Invalid actor header, or a protocol error | Fix the request. The `detail` names the rule |
 | 404 on a job | Unknown key. The response includes `nearbyJobKeys` when suggestions exist | Check the spelling against the suggestion |
-| 404 on a rate limit | It was never declared. **A `PATCH` never creates one** | The `detail` names the property to set |
 | 409 on a retry | The job is retired or the execution is outside `FAILED`, scheduled, or a batch member | The `detail` says which. A batch member is refused permanently |
 | 422 | Domain validation | The `detail` is a controlled Mohs validation message; payload conversion failures remain generic |
 | 501 | A v1 contract operation with no implementation | Nothing to do |
-| **503** | A database operation timed out or encountered contention. A write may have committed. | For a rate-limit patch, [read back the current settings](runbook.md#contention-alerts-503-on-a-patch) before retrying. |
+| **503** | A database operation timed out or encountered contention. A write may have committed. | Read the affected resource before retrying the operation. |
 | 500 | Unexpected | The real cause is in the server log, never in the body |
 
 ## Database problems
@@ -123,7 +117,6 @@ attempt.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `clock skew ... exceeds threshold` | `database` mode, and the app-to-database offset exceeded the threshold | Fix NTP on the application host |
-| `clock moved backwards between heartbeats` | A wall-clock regression | The line explains the consequence: peers may declare this node dead and reclaim running work |
 | A daily job did not run on the DST spring-forward day | **Deliberate**: a time that does not exist does not fire, and the next occurrence is the following day | An explicit divergence from Quartz. Move the schedule off the gap hour |
 | A daily job ran once, not twice, on the DST fall-back day | **Deliberate**: the repetition is suppressed. A loss is worse than a delay, and duplicating a daily close is the worst outcome | Working as intended |
 | Cron times look wrong | The zone is mandatory in `CronSpec` and never the JVM default | Check the declared `zone` |

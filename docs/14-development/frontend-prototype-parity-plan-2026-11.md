@@ -2,6 +2,8 @@
 
 Os relatórios históricos citados neste plano são evidências locais. Os critérios, cenários e comandos abaixo orientam a reprodução em um clone do projeto.
 
+A tela **Capacidade** evoluiu após este plano. Ela mostra as leituras de todos os nós. O cartão **Slots dos runners** da **Visão geral** continua mostrando o nó que respondeu. Consulte o [guia do painel](../13-operations/dashboard.md#pages) para o comportamento atual.
+
 Implementação iniciada em 16/11/2026. As quatro telas operam no JAR distribuível. Em 04/12/2026, o gráfico da Visão geral ficou a menos de 1 px da referência em 320 e 390 px. O LCP ficou entre 2.208 e 2.452 ms nas 18 aberturas frias dessas larguras. O aceite integral segue aberto pela paridade visual e pela atribuição dos alertas relativos de latência do backend. A referência de 15/11/2026 está congelada por hashes e capturas.
 
 O incremento de referência e estrutura compartilhada iniciou E0/E2: testes de navegador, capturas do protótipo, geometria do shell, português compartilhado, inspetores e feedback. E0/E2 permanecem parciais; contratos, telas e critérios completos de performance/integração continuam pendentes conforme a matriz. As verificações e limitações estão registradas no relatório, sem alterar a definição de pronto abaixo.
@@ -83,7 +85,7 @@ Todos os itens começam pendentes de validação contra a referência; alguns j�
 | P28 | Banner de Capacidade | Identidade real do nó, contexto e estado; os dados do banner e dos runners pertencem ao mesmo nó respondente. |
 | P29 | Resumo de Capacidade | Slots ocupados, utilização e quantidade de runners, com denominadores corretos e estados de indisponibilidade. |
 | P30 | Distribuição de trabalho | Linhas, descrições e barras dos runners na proporção da referência; representar saturação/fila corretamente. |
-| P31 | Limites de throughput | Coluna lateral com nome, máximo, janela e descrição; escopo do cluster explícito; ajustes reais acessíveis pelo detalhe. |
+| P31 | Limites de throughput | Coluna lateral com nome, máximo, janela e descrição; escopo do cluster explícito; saldo e utilização acessíveis pelo detalhe. |
 | P32 | Mobile e teclado | Menu lateral modal, header compacto, métricas em duas colunas, empilhamento, colunas responsivas, inspetor em tela cheia e retorno de foco. |
 | P33 | Rodapé e demonstração | Reproduzir o rodapé; manter integralmente avisos e Restaurar demonstração na rota demonstrativa, isolados das operações reais. |
 
@@ -200,7 +202,7 @@ Aplicar as verificações às alterações pertinentes durante a implementação
 ### G-FLUXOS — Falhas durante operações reais
 
 1. Simular perda da resposta depois de o backend aceitar “Executar job”. Reenviar a mesma intenção para o mesmo job com a mesma chave/payload, enquanto o recibo de idempotência estiver válido, e verificar o mesmo ID retornado e uma única execução criada para aquela intenção. Testar também a expiração do recibo, sem apresentar deduplicação como garantia ilimitada. A UI distingue aceitação de conclusão e recupera o estado confirmado pelo servidor. Não deduzir dessa verificação uma garantia geral de execução única do handler em falhas do cluster.
-2. Testar clique repetido, timeout, cancelamento da espera, reconexão SSE e mudança remota durante execução, pausa/retomada, retry, reagendamento e ajuste de limites. Conferir o estado persistido e o apresentado; não exibir sucesso sem confirmação nem reenviar mutações automaticamente após reconexão. O retry manual de execução rearma a mesma execução e não utiliza `Idempotency-Key`: após resposta incerta, reconciliar o estado antes de decidir por novo envio, conforme o [contrato de idempotência](../03-functional/idempotency.md).
+2. Testar clique repetido, timeout, cancelamento da espera, reconexão SSE e mudança remota durante execução, pausa/retomada, retry e reagendamento. Conferir o estado persistido e o apresentado; não exibir sucesso sem confirmação nem reenviar mutações automaticamente após reconexão. O retry manual de execução rearma a mesma execução e não utiliza `Idempotency-Key`: após resposta incerta, reconciliar o estado antes de decidir por novo envio, conforme o [contrato de idempotência](../03-functional/idempotency.md).
 3. Testar sessão expirada, autenticação e permissões de leitura/operação fornecidas pela aplicação hospedeira, inclusive acesso direto à API e token CSRF ausente/inválido. Uma operação negada não modifica estado. O plano não introduz um sistema próprio de usuários/papéis.
 4. Automatizar a interrupção no ponto de falha relevante, com backend real, dados de teste e evidência de requisições/estado. Reutilizar [RunJobDialog](../../mohs-ui/frontend/src/components/RunJobDialog.tsx) e a proteção de idempotência existente ao migrar o fluxo visual.
 
@@ -308,7 +310,7 @@ Implementar através de `mohs-api` → `mohs-engine`/store → `mohs-rest`, resp
 1. Criar banner do nó com identidade, contexto e disponibilidade reais.
 2. Reproduzir os três indicadores de Slots ocupados, Utilização e Runners. Usar leituras do mesmo nó e instante; distinguir fila CPU de tarefas executando antes de chamar o resultado de slots ocupados.
 3. Montar Distribuição de trabalho à esquerda e Limites de throughput à direita, com proporções, divisórias, descrições e barras da referência.
-4. Reaproveitar os dados reais de limites do cluster. Manter ajuste de máximo/janela, erro, conflito remoto e aviso de duração da alteração no inspetor de política.
+4. Reaproveitar os dados reais de limites do cluster. Exibir máximo, janela, saldo e utilização no inspetor de política.
 5. Disponibilizar saúde dos demais nós e informações detalhadas de filas/saturação em contexto avançado, preservando o significado local versus cluster.
 
 **Aceite:** tela corresponde ao protótipo; ausência de runners, capacidade zero, excesso de fila e nó indisponível não produzem percentuais inválidos nem aparência de saúde falsa; URLs anteriores continuam úteis.

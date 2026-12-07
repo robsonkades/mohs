@@ -15,15 +15,15 @@
  */
 package io.mohs.core;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.function.Consumer;
-
 import io.mohs.core.event.Enqueued;
 import io.mohs.core.job.JobRequest;
 import io.mohs.core.schedule.RecurringOptions;
 import io.mohs.core.schedule.RecurringSchedule;
 import io.mohs.core.schedule.Schedule;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.function.Consumer;
 
 /**
  * Submits typed requests to the executable registered for their exact class. The Spring starter

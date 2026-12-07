@@ -15,14 +15,14 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.engine.EngineSettings;
+import org.junit.jupiter.api.Test;
+
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.sql.DataSource;
-
-import org.junit.jupiter.api.Test;
-import io.mohs.engine.EngineSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

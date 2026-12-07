@@ -1,12 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
-import { fetchJobExecutions } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { ExecutionStateBadge } from "./Badge";
-import { DataFreshness } from "./DataFreshness";
-import { ErrorState, Spinner } from "./Feedback";
-import { TimeValue } from "./TimeValue";
+import {useQuery} from "@tanstack/react-query";
+import {Link} from "@tanstack/react-router";
+import {ChevronRight} from "lucide-react";
+import {fetchJobExecutions} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {ExecutionStateBadge} from "./Badge";
+import {DataFreshness} from "./DataFreshness";
+import {ErrorState, Spinner} from "./Feedback";
+import {TimeValue} from "./TimeValue";
 
 export function RecentJobExecutions({ jobKey }: { jobKey: string }) {
   const query = useQuery({ queryKey: [...queryKeys.jobExecutions(jobKey), "recent", 5],

@@ -15,22 +15,22 @@
  */
 package io.mohs.rest.overview;
 
-import java.time.Duration;
-import java.util.Objects;
-
+import io.mohs.core.Mohs;
+import io.mohs.rest.ApiPaths;
+import io.mohs.rest.CursorPage;
+import io.mohs.rest.ExplicitRestRegistration;
+import io.mohs.rest.error.PayloadValidationException;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.boot.convert.DurationStyle;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import io.mohs.core.Mohs;
-import io.mohs.rest.ExplicitRestRegistration;
-import io.mohs.rest.ApiPaths;
-import io.mohs.rest.CursorPage;
-import io.mohs.rest.error.PayloadValidationException;
+
+import java.time.Duration;
+import java.util.Objects;
 
 /**
  * {@code GET /overview} — the dashboard's polling anchor:

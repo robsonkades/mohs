@@ -15,12 +15,12 @@
  */
 package io.mohs.core.definition;
 
+import io.mohs.core.job.JobRef;
+import io.mohs.core.job.JobRequest;
+
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
-
-import io.mohs.core.job.JobRef;
-import io.mohs.core.job.JobRequest;
 
 /**
  * Declares reusable executable code. Expose this value as a Spring singleton bean:

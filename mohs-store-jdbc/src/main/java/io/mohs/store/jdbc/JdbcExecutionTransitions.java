@@ -8,28 +8,26 @@
  */
 package io.mohs.store.jdbc;
 
-import java.time.Duration;
+import io.mohs.core.TimePrecision;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.job.JobKey;
+import io.mohs.engine.BatchCounters;
+import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.Optional;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.LinkedHashSet;
 import java.util.TreeMap;
-
-import io.mohs.core.TimePrecision;
-import io.mohs.engine.BatchCounters;
-import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.core.execution.Execution;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.job.JobKey;
-import io.mohs.store.jdbc.delegate.JdbcDelegate;
 
 /**
  * Shared rules for multi-table transitions; callers own the transaction and acquire jobs first.

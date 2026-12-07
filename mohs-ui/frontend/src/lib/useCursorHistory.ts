@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { advanceCursor, type CursorHistory } from "./cursorHistory";
+import {useState} from "react";
+import {advanceCursor, type CursorHistory} from "./cursorHistory";
 
 /**
  * Client-side "Previous"/"Next" over a keyset-cursor API (CursorPage carries no total count and

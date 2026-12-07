@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import {test} from "node:test";
 import {
-  preferenceKey,
-  readPreference,
-  readSidebarOpen,
-  sanitizeColumnVisibility,
-  resolveColumnVisibility,
-  writePreference,
-  type PreferenceStorage,
+    preferenceKey,
+    type PreferenceStorage,
+    readPreference,
+    readSidebarOpen,
+    resolveColumnVisibility,
+    sanitizeColumnVisibility,
+    writePreference,
 } from "../src/lib/uiPreferences.ts";
 
 test("column migration preserves implicit legacy visibility, new defaults and explicit restoration", () => {

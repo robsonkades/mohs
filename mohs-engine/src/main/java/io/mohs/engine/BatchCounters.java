@@ -15,9 +15,9 @@
  */
 package io.mohs.engine;
 
-import java.util.Objects;
-
 import io.mohs.core.GeneratedId;
+
+import java.util.Objects;
 
 /**
  * A batch's aggregate counters — {@link #pending()} is derived, never persisted. An engine-internal

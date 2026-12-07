@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { refreshExecutions, refreshSupplemental, seedJobs } from "../src/lib/liveQueries.ts";
-import type { JobResponse } from "../src/types/api.ts";
+import {test} from "node:test";
+import {QueryClient, QueryObserver} from "@tanstack/react-query";
+import {refreshExecutions, refreshSupplemental, seedJobs} from "../src/lib/liveQueries.ts";
+import type {JobResponse} from "../src/types/api.ts";
 
 test("pausing history leaves details and attention live; supplemental polling covers nonstreamed resources", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });

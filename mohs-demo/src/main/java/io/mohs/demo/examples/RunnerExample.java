@@ -15,14 +15,14 @@
  */
 package io.mohs.demo.examples;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import io.mohs.core.definition.OnDemandJob;
 import io.mohs.core.definition.RecurringJob;
 import io.mohs.core.resource.MohsRunner;
 import io.mohs.core.resource.RunnerMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /**
  * <b>Scenario 11 — where a job's work actually runs.</b>

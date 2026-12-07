@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gunzipSync } from "node:zlib";
-import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import {gunzipSync} from "node:zlib";
+import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
 import path from "node:path";
-import { precompressAssets } from "../precompress-assets.ts";
+import {precompressAssets} from "../precompress-assets.ts";
 
 test("build compresses final written JS/CSS bytes after bundler rewrites, deterministically", async () => {
   const js = 'export const label = "Execuções — Olá";\n' + "// immutable content\n".repeat(100);

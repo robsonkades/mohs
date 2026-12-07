@@ -33,9 +33,9 @@ POST   /executions/{id}/cancel          202, cooperative
 POST   /executions/{id}/retry           202, standalone manual failed execution
 
 GET    /rate-limits
-PATCH  /rate-limits/{name}              emergency; 404 if never declared
 
 GET    /runners                         NODE-LOCAL
+GET    /cluster/capacity                dispatch and runner capacity across node sessions
 GET    /runners/capacity                responding node and executor capacity
 GET    /nodes
 

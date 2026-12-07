@@ -1,17 +1,17 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.rest;
 
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-
 import io.mohs.core.ActivityHistory;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.rest.execution.ExecutionSliceResponse;
 import io.mohs.rest.execution.ExecutionSummaryResponse;
 import io.mohs.rest.overview.ActivityHistoryResponse;
 import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

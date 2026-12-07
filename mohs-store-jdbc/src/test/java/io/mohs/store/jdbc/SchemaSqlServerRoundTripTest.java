@@ -15,9 +15,9 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import io.mohs.store.jdbc.delegate.SqlServerJdbcDelegate;
 
 /**
  * Proves that the schema (all of it, not only what {@code JdbcWorkQueue} touches) and each store's DML

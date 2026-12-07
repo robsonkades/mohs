@@ -15,12 +15,12 @@
  */
 package io.mohs.store.jdbc;
 
-import java.sql.SQLException;
-
 import com.microsoft.sqlserver.jdbc.SQLServerDataSource;
+import io.mohs.store.jdbc.delegate.SqlServerRcsiRequirement;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import io.mohs.store.jdbc.delegate.SqlServerRcsiRequirement;
+
+import java.sql.SQLException;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

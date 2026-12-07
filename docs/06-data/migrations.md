@@ -45,3 +45,11 @@ delete the singleton row and rerun the matching expansion to establish a new
 coverage boundary. For complete 24-hour windows, configure all workers to keep
 at least 24 hours of execution history (or retain the default unlimited history)
 and allow a day to elapse from installation or the last coverage reset.
+
+### Cluster capacity
+
+Before starting upgraded workers, add the nullable `mohs_nodes.capacity_snapshot` column
+using the matching [database script](../../mohs-store-jdbc/src/main/resources/schema-changes/cluster-capacity).
+Apply the MySQL script once. Existing workers can keep serving traffic during a rolling upgrade.
+Their readings remain unavailable until upgraded workers register. The heartbeat writes the snapshot
+in the same transaction as its session lease. Older binaries can run again with the column in place.

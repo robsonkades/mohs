@@ -15,15 +15,15 @@
  */
 package io.mohs.autoconfigure;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-
+import io.mohs.core.Mohs;
+import io.mohs.rest.overview.OverviewStreamBroadcaster;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.SmartLifecycle;
-import io.mohs.core.Mohs;
-import io.mohs.rest.overview.OverviewStreamBroadcaster;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

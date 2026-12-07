@@ -15,14 +15,6 @@
  */
 package io.mohs.autoconfigure;
 
-import java.lang.reflect.Method;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-
-import org.junit.jupiter.api.Test;
 import io.mohs.core.event.AttemptFailed;
 import io.mohs.core.event.BatchCompleted;
 import io.mohs.core.event.Cancelled;
@@ -36,6 +28,14 @@ import io.mohs.core.event.Started;
 import io.mohs.core.event.Succeeded;
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.job.JobKey;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Method;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

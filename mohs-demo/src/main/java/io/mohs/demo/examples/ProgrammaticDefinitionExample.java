@@ -15,15 +15,6 @@
  */
 package io.mohs.demo.examples;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.stereotype.Component;
 import io.mohs.core.Mohs;
 import io.mohs.core.SubmissionOptions;
 import io.mohs.core.definition.JobOptions;
@@ -36,6 +27,15 @@ import io.mohs.core.schedule.CronSpec;
 import io.mohs.core.schedule.Misfire;
 import io.mohs.core.schedule.RecurringOptions;
 import io.mohs.core.schedule.RecurringSchedule;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 
 /**
  * One executable registration, any number of tenants and submissions.

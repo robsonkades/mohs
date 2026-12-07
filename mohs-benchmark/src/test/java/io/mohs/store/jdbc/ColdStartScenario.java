@@ -15,17 +15,17 @@
  */
 package io.mohs.store.jdbc;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.mohs.engine.EngineSettings;
+import org.junit.jupiter.api.Test;
 
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.sql.DataSource;
 
-import org.junit.jupiter.api.Test;
-import io.mohs.engine.EngineSettings;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Cluster start-up with a backlog already waiting — the first minute of every deploy, and the most

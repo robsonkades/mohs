@@ -1,8 +1,8 @@
-import { useSyncExternalStore } from "react";
-import { relativeTime } from "../lib/format";
-import { cn } from "../lib/utils";
-import { relativeTimeClock } from "../lib/relativeTimeClock";
-import { UI_LOCALE } from "../lib/locale";
+import {useSyncExternalStore} from "react";
+import {relativeTime} from "../lib/format";
+import {cn} from "../lib/utils";
+import {relativeTimeClock} from "../lib/relativeTimeClock";
+import {UI_LOCALE} from "../lib/locale";
 
 export const LOCAL_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const subscribeToNothing = () => () => {};

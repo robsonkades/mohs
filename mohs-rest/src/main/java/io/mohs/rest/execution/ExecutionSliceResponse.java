@@ -1,15 +1,15 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.rest.execution;
 
+import io.mohs.core.ExecutionSlice;
+import io.mohs.core.execution.ExecutionState;
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import io.mohs.core.ExecutionSlice;
-import io.mohs.core.execution.ExecutionState;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Bounded summaries and exact counts of the searched cohort, without failure diagnostics.

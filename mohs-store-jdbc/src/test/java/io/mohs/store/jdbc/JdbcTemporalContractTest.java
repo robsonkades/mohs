@@ -1,17 +1,14 @@
 package io.mohs.store.jdbc;
 
+import io.mohs.core.execution.ExecutionId;
 import io.mohs.engine.SubmissionStore;
+import io.mohs.test.InputFixtures;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
-
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.engine.HistoryStore;
-import io.mohs.engine.WorkQueue;
-import io.mohs.test.InputFixtures;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

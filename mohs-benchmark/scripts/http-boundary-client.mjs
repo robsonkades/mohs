@@ -1,7 +1,7 @@
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { performance, PerformanceObserver } from 'node:perf_hooks';
-import { setTimeout as sleep } from 'node:timers/promises';
+import {performance, PerformanceObserver} from 'node:perf_hooks';
+import {setTimeout as sleep} from 'node:timers/promises';
 
 const anchor = () => {
   const performanceBeforeMs = performance.now();

@@ -1,11 +1,11 @@
-import { useMemo, type ReactNode } from "react";
-import { createColumnHelper } from "@tanstack/react-table";
-import type { ExecutionSummaryResponse } from "../types/api";
-import type { AppFeatures } from "../lib/table";
-import { durationLabel, executionAttempt } from "../lib/executionView";
-import { DataTable } from "./DataTable";
-import { ExecutionStateBadge } from "./Badge";
-import { TimeValue } from "./TimeValue";
+import {type ReactNode, useMemo} from "react";
+import {createColumnHelper} from "@tanstack/react-table";
+import type {ExecutionSummaryResponse} from "../types/api";
+import type {AppFeatures} from "../lib/table";
+import {durationLabel, executionAttempt} from "../lib/executionView";
+import {DataTable} from "./DataTable";
+import {ExecutionStateBadge} from "./Badge";
+import {TimeValue} from "./TimeValue";
 
 const column = createColumnHelper<AppFeatures, ExecutionSummaryResponse>();
 const DEFAULT_COLUMNS = { jobKey: false, scheduledAt: false, firedAt: false, actor: false };

@@ -1,7 +1,7 @@
-import { gzipSync } from "node:zlib";
-import { readFile, writeFile } from "node:fs/promises";
+import {gzipSync} from "node:zlib";
+import {readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
-import type { Plugin } from "vite";
+import type {Plugin} from "vite";
 
 // Add representations of the final hashed files without changing their identity bytes or names.
 export function precompressAssets(): Plugin {

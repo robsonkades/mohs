@@ -1,7 +1,7 @@
-import type { Tone } from "../components/Badge";
-import type { NodeResponse } from "../types/api";
-import { runtimeConfig } from "./runtimeConfig.ts";
-import { serverNow } from "./serverClock.ts";
+import type {Tone} from "../components/Badge";
+import type {NodeResponse} from "../types/api";
+import {runtimeConfig} from "./runtimeConfig.ts";
+import {serverNow} from "./serverClock.ts";
 
 export interface NodeFreshness { tone: Tone; label: string }
 

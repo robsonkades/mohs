@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
-import { randomUUID, createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import {execFileSync, spawn} from "node:child_process";
+import {once} from "node:events";
+import {createHash, randomUUID} from "node:crypto";
+import {mkdir, readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import {setTimeout as sleep} from "node:timers/promises";
 
 const [dialect, revision, directory, h2Jar, candidateJar] = process.argv.slice(2);
 assert.ok(["h2","postgresql","mysql","sqlserver"].includes(dialect));

@@ -1,11 +1,11 @@
 package io.mohs.engine;
 
-import java.util.Objects;
-
 import io.mohs.core.job.JobRef;
 import org.springframework.util.ClassUtils;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Objects;
 
 /**
  * Owns Mohs' JSON format for typed submission, dispatch and HTTP input conversion.

@@ -15,11 +15,6 @@
  */
 package io.mohs.autoconfigure;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Objects;
-import java.util.function.Consumer;
-
 import io.mohs.core.Batch;
 import io.mohs.core.BatchBuilder;
 import io.mohs.core.JobRequestScheduler;
@@ -32,6 +27,11 @@ import io.mohs.core.schedule.RecurringOptions;
 import io.mohs.core.schedule.RecurringSchedule;
 import io.mohs.core.schedule.Schedule;
 import io.mohs.engine.HandlerRegistry;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 record RegisteredJobRequestScheduler(Mohs mohs, HandlerRegistry handlers) implements JobRequestScheduler {
     @Override

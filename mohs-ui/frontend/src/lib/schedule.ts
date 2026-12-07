@@ -1,5 +1,5 @@
-import { formatDuration } from "./format";
-import type { ScheduleView } from "../types/api";
+import {formatDuration} from "./format";
+import type {ScheduleView} from "../types/api";
 
 /**
  * Short label for a schedule, for tables and badges. The union is sealed in Java (`ScheduleView`

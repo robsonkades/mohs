@@ -15,14 +15,15 @@
  */
 package io.mohs.rest.error;
 
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.core.job.JobKey;
+import io.mohs.rest.RequestIdentifiers;
+import io.mohs.rest.job.ScheduleJobRequest;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
@@ -30,10 +31,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.ServletWebRequest;
 import tools.jackson.databind.exc.ValueInstantiationException;
 import tools.jackson.databind.json.JsonMapper;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.core.job.JobKey;
-import io.mohs.rest.RequestIdentifiers;
-import io.mohs.rest.ratelimit.RateLimitPatchRequest;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -78,8 +78,6 @@ class RestExceptionHandlerTest {
     @Test
     void missingResourcesDoNotReflectUnboundedRequestIdentifiers() {
         String supplied = "private-request-value".repeat(1_000);
-        assertThat(handler.handleRateLimitNotFound(new RateLimitNotFoundException(supplied)).getDetail())
-                .doesNotContain(supplied).hasSizeLessThan(300);
         assertThat(handler.handleBatchNotFound(new BatchNotFoundException(supplied)).getDetail())
                 .doesNotContain(supplied).hasSizeLessThan(300);
         Assertions.assertThatThrownBy(() -> RequestIdentifiers.executionId(supplied))
@@ -111,7 +109,7 @@ class RestExceptionHandlerTest {
         ProblemDetail problem = unreadableProblem(validationAtDepth(64));
 
         assertThat(problem.getStatus()).isEqualTo(422);
-        assertThat(problem.getDetail()).isEqualTo("max must be at least 1");
+        assertThat(problem.getDetail()).isEqualTo("at and delay are mutually exclusive");
     }
 
     @Test
@@ -144,8 +142,8 @@ class RestExceptionHandlerTest {
     private static HttpMessageNotReadableException validationAtDepth(int depth) {
         Throwable cause = ValueInstantiationException.from(
                 null, "internal constructor diagnostics",
-                JsonMapper.builder().build().getTypeFactory().constructType(RateLimitPatchRequest.class),
-                new IllegalArgumentException("max must be at least 1")
+                JsonMapper.builder().build().getTypeFactory().constructType(ScheduleJobRequest.class),
+                new IllegalArgumentException("at and delay are mutually exclusive")
         );
         for (int i = 2; i < depth; i++) {
             cause = new IllegalStateException("wrapper", cause);

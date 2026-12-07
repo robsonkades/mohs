@@ -15,14 +15,13 @@
  */
 package io.mohs.store.jdbc;
 
+import io.mohs.core.TimePrecision;
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-
-import org.jspecify.annotations.Nullable;
-
-import io.mohs.core.TimePrecision;
 
 /**
  * Operational instants cross JDBC 4.2 as UTC LocalDateTime values at microsecond precision.

@@ -1,9 +1,17 @@
 package io.mohs.store.jdbc;
 
-import java.time.Clock;
+import io.mohs.core.execution.ExecutionId;
+import io.mohs.engine.SubmissionStore;
+import io.mohs.engine.WorkQueue;
+import io.mohs.test.InputFixtures;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -11,22 +19,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
-import io.mohs.core.execution.ExecutionId;
-import io.mohs.engine.HistoryStore;
-import io.mohs.engine.SubmissionStore;
-import io.mohs.engine.WorkQueue;
-import io.mohs.test.InputFixtures;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
 
 class JdbcSubmissionProtocolTest {
     private static final Instant NOW = Instant.parse("2026-09-09T12:00:00Z");

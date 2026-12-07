@@ -15,15 +15,15 @@
  */
 package io.mohs.store.jdbc;
 
-import java.util.List;
-import javax.sql.DataSource;
-
 import com.mysql.cj.jdbc.MysqlDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.mysql.MySQLContainer;
+
+import javax.sql.DataSource;
+import java.util.List;
 
 /**
  * A shared MySQL container — the same design as {@link PostgresTestSupport}: a singleton container, with

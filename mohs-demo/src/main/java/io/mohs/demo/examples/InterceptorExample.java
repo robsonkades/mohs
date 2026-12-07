@@ -15,14 +15,14 @@
  */
 package io.mohs.demo.examples;
 
+import io.mohs.core.event.ExecutionInterceptor;
+import io.mohs.core.event.ExecutionListener;
+import io.mohs.core.execution.JobContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import io.mohs.core.event.ExecutionInterceptor;
-import io.mohs.core.event.ExecutionListener;
-import io.mohs.core.execution.JobContext;
 
 /**
  * <b>Scenario 15 — wrapping the handler on its own thread.</b>

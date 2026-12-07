@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type {ReactNode} from "react";
 
 /** Filters, their active selections and list controls share one visual scope. */
 export function FilterBar({ children, label = "Filtros", action, footer }: {

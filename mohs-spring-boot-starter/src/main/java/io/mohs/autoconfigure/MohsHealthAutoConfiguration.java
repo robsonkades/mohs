@@ -15,6 +15,7 @@
  */
 package io.mohs.autoconfigure;
 
+import io.mohs.core.Mohs;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -22,7 +23,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Bean;
-import io.mohs.core.Mohs;
 
 /**
  * Contributes {@link MohsHealthIndicator} to {@code /actuator/health} when the host application

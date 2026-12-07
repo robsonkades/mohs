@@ -15,13 +15,13 @@
  */
 package io.mohs.store.jdbc;
 
-import javax.sql.DataSource;
-
 import com.microsoft.sqlserver.jdbc.SQLServerDataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.mssqlserver.MSSQLServerContainer;
+
+import javax.sql.DataSource;
 
 /**
  * A shared SQL Server container — the same design as {@link PostgresTestSupport}: a singleton container,

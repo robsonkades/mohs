@@ -1,4 +1,4 @@
-import { UI_LOCALE } from "./locale.ts";
+import {UI_LOCALE} from "./locale.ts";
 
 const relativeFormatter = new Intl.RelativeTimeFormat(UI_LOCALE, { numeric: "auto" });
 const dateTimeFormatter = new Intl.DateTimeFormat(UI_LOCALE, {

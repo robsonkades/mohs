@@ -15,9 +15,9 @@
  */
 package io.mohs.core;
 
-import java.util.Objects;
-
 import io.mohs.core.resource.RunnerMode;
+
+import java.util.Objects;
 
 /**
  * A runner on this node: its declared configuration plus how much work it is carrying right now.

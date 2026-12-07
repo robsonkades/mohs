@@ -1,4 +1,4 @@
-import { useCountUp } from "@/lib/useCountUp";
+import {useCountUp} from "@/lib/useCountUp";
 
 export interface BreakdownRow {
   label: string;

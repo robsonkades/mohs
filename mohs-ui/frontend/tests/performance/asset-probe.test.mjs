@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { heapUsedBytes, quantiles } from "./asset-probe.mjs";
+import {heapUsedBytes, quantiles} from "./asset-probe.mjs";
 
 test("request quantiles use nearest rank on the complete sample, including its tail", () => {
   const sample = Array.from({ length: 100 }, (_, index) => 100 - index);

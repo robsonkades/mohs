@@ -15,10 +15,10 @@
  */
 package io.mohs.rest.job;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import java.time.Duration;
 import java.util.Objects;
-
-import com.fasterxml.jackson.annotation.JsonCreator;
 
 /**
  * The wire form of {@link io.mohs.core.schedule.IntervalSpec}.

@@ -1,16 +1,14 @@
 package io.mohs.store.jdbc;
 
-import io.mohs.engine.SubmissionStore;
-
-import java.time.Instant;
-import java.util.List;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import io.mohs.engine.SubmissionStore.NewExecution;
 import io.mohs.engine.WorkQueue.ReadyEntry;
 import io.mohs.store.jdbc.delegate.JdbcDelegate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import javax.sql.DataSource;
+import java.time.Instant;
+import java.util.List;
 
 /**
  * Raw fixtures for claim/recovery tests, including deliberately incomplete or corrupt work.

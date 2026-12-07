@@ -15,17 +15,18 @@
  */
 package io.mohs.autoconfigure;
 
-import java.time.Duration;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
-
+import io.mohs.core.resource.RunnerMode;
+import io.mohs.rest.ApiPaths;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
-import io.mohs.core.resource.RunnerMode;
-import io.mohs.rest.ApiPaths;
+
+import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
 
 /**
  * The {@code mohs.*} properties — only what {@link MohsAutoConfiguration}, {@link MohsJobScanner}
@@ -64,6 +65,26 @@ public record MohsProperties(
     public MohsProperties {
         runners = Collections.unmodifiableMap(new LinkedHashMap<>(runners));
         rateLimits = Collections.unmodifiableMap(new LinkedHashMap<>(rateLimits));
+    }
+
+    Map<String, String> runnerDescriptions() {
+        return descriptions(runners, Runner::description);
+    }
+
+    Map<String, String> rateLimitDescriptions() {
+        return descriptions(rateLimits, RateLimitSpec::description);
+    }
+
+    private static <T> Map<String, String> descriptions(Map<String, T> declarations,
+            Function<T, @Nullable String> description) {
+        Map<String, String> result = new LinkedHashMap<>();
+        declarations.forEach((name, declaration) -> {
+            String text = description.apply(declaration);
+            if (text != null && !text.isBlank()) {
+                result.put(name, text.strip());
+            }
+        });
+        return result;
     }
 
     /**

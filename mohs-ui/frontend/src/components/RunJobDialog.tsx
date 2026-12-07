@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Play } from "lucide-react";
-import { ApiError, fetchJobs, scheduleJob } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { newSubmissionKey, parseJobPayload } from "../lib/manualSubmission";
-import type { AcceptedExecutionResponse } from "../types/api";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
-import { Button } from "./ui/button";
-import { Label } from "./ui/label";
-import { Textarea } from "./ui/textarea";
-import { ErrorState, Spinner } from "./Feedback";
+import {useEffect, useRef, useState} from "react";
+import {useMutation, useQuery} from "@tanstack/react-query";
+import {Play} from "lucide-react";
+import {ApiError, fetchJobs, scheduleJob} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {newSubmissionKey, parseJobPayload} from "../lib/manualSubmission";
+import type {AcceptedExecutionResponse} from "../types/api";
+import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "./ui/dialog";
+import {Button} from "./ui/button";
+import {Label} from "./ui/label";
+import {Textarea} from "./ui/textarea";
+import {ErrorState, Spinner} from "./Feedback";
 
 /** Mounted for one intent. Once submitted, retries preserve both the payload and deduplication key. */
 export function RunJobDialog({ initialJobKey, onClose, onAccepted }: {

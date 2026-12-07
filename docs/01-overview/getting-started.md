@@ -1,6 +1,6 @@
 # Getting started
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 This guide runs the demo first, then shows the minimum integration in a Spring Boot application.
 Mohs requires Java 25, a `DataSource` and a schema installed before the application starts.
@@ -16,7 +16,7 @@ Mohs requires Java 25, a `DataSource` and a schema installed before the applicat
 Open `http://127.0.0.1:8080/mohs-ui/`. The demo uses embedded H2, registers example jobs and
 starts recording execution history. Open **Jobs** to inspect a definition or **Execuções** to see
 a recorded attempt. The [dashboard guide](../13-operations/dashboard.md) shows both screens.
-For production, choose PostgreSQL, MySQL 8 or SQL Server.
+For production, choose PostgreSQL, MySQL 8 or SQL Server. To see two nodes in the dashboard, follow [Run two demo nodes on SQL Server](../14-development/local-development.md#run-two-demo-nodes-on-sql-server).
 
 ## Add Mohs to an application
 

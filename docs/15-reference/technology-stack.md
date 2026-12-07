@@ -1,6 +1,6 @@
 # Technology stack
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository (`pom.xml`, `package.json`)
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository (`pom.xml`, `package.json`)
 
 Versions are taken from the build files. Where a version is managed by the Spring Boot BOM rather than
 pinned explicitly, that is stated instead of guessing a number.
@@ -14,8 +14,7 @@ pinned explicitly, that is stated instead of guessing a number.
 | TypeScript | ~7.0.2 | The dashboard | `mohs-ui/frontend` |
 | Node.js | v22.23.5, pinned | Building the dashboard | `frontend-maven-plugin` |
 
-Java 25 features actually used: records, sealed interfaces, pattern matching in `switch`, record
-deconstruction patterns, unnamed variables (`_`), text blocks, virtual threads.
+Java 25 features actually used: records, sealed interfaces, pattern matching in `switch`, unnamed variables (`_`), text blocks, virtual threads.
 
 **Preview features are deliberately not used.** A class file compiled with `--enable-preview` locks
 the host application to that exact JDK — unacceptable for an embedded library. That is why

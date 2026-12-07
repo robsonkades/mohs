@@ -11,7 +11,7 @@ Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
 
 **The Mohs REST API has no authentication and no authorization.** If `/api/mohs/v1/**` is reachable
 from an untrusted network, anyone can invoke any job with any payload, pause jobs cluster-wide,
-cancel and retry executions, change schedules, and change rate limits. The host application's
+cancel and retry executions, and change schedules. The host application's
 `SecurityFilterChain` — or a gateway in front of it — is the only protection, and Mohs is designed
 so that protection is possible: the API and the dashboard are served on the **host's own server**,
 inside the host's filter chain, deliberately and as the only mode.

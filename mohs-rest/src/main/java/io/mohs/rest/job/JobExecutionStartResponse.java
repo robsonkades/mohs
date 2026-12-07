@@ -1,8 +1,8 @@
 package io.mohs.rest.job;
 
-import java.time.Instant;
-
 import io.mohs.core.JobExecutionStart;
+
+import java.time.Instant;
 
 /**
  * Latest recorded admission for a job; history retention may have removed its execution detail.

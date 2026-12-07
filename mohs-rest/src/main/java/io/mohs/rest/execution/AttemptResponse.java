@@ -15,12 +15,12 @@
  */
 package io.mohs.rest.execution;
 
-import java.time.Instant;
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
 import io.mohs.core.execution.Attempt;
 import io.mohs.core.execution.ExecutionState;
+import org.jspecify.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * The wire form of {@link Attempt}.

@@ -15,18 +15,18 @@
  */
 package io.mohs.store.jdbc;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.mohs.core.resource.RateLimit;
+import io.mohs.engine.EngineSettings;
+import org.junit.jupiter.api.Test;
 
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import javax.sql.DataSource;
 
-import org.junit.jupiter.api.Test;
-import io.mohs.core.resource.RateLimit;
-import io.mohs.engine.EngineSettings;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A rate limit set to a fraction of demand, a three-node cluster, and an UNLIMITED job competing

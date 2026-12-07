@@ -1,12 +1,6 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.store.jdbc;
 
-import java.sql.Types;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Comparator;
-import java.util.List;
-
 import io.mohs.core.execution.ExecutionId;
 import io.mohs.core.execution.ExecutionState;
 import io.mohs.core.job.JobKey;
@@ -14,6 +8,12 @@ import io.mohs.engine.LeaseStore;
 import io.mohs.rest.execution.ExecutionResponse;
 import io.mohs.rest.execution.ExecutionSummaryResponse;
 import org.junit.jupiter.api.Test;
+
+import java.sql.Types;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 
 import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.BLOCKS;
 import static io.mohs.store.jdbc.ProgrammaticApiPerformanceScenario.SAMPLES;

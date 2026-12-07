@@ -15,14 +15,12 @@
  */
 package io.mohs.store.jdbc.delegate;
 
+import io.mohs.store.jdbc.JdbcTimestamps;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-
-import org.jspecify.annotations.Nullable;
-import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
  * H2's SQL. The rationale for each statement is on {@link JdbcDelegate}; what is here is the text.

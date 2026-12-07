@@ -15,13 +15,13 @@
  */
 package io.mohs.engine;
 
-import java.time.Instant;
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
+import io.mohs.core.JobExecutionStart;
 import io.mohs.core.TimePrecision;
 import io.mohs.core.definition.JobDefinition;
-import io.mohs.core.JobExecutionStart;
+import org.jspecify.annotations.Nullable;
+
+import java.time.Instant;
+import java.util.Objects;
 
 /**
  * A retained active definition and its authoritative trigger state. Null nextFireAt means disarmed.

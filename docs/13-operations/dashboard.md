@@ -1,10 +1,8 @@
 # Dashboard
 
-Status: Active · Last Reviewed: 2026-12-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
-Open the dashboard at `/mohs-ui/` on the host application's HTTP server. It reads and
-mutates the operational REST API at `/api/mohs/v1`; `mohs.api.enabled=true` and the `mohs-ui`
-dependency are both required.
+With the `mohs-ui` dependency in a servlet host, open `/mohs-ui/` on the application's HTTP server. Set `mohs.api.enabled=true` to let the dashboard read data and submit operational actions. The default API prefix is `/api/mohs/v1`.
 
 ## Pages
 
@@ -13,7 +11,9 @@ dependency are both required.
 | Visão geral | Select 1h, 6h or 24h of recorded activity. Follow attention items to paused jobs or failed executions. |
 | Jobs | Search definitions, filter by active or paused state and open a job's configuration. |
 | Execuções | Filter execution history and open an attempt to inspect its runner, outcome and timeline. |
-| Capacidade | Inspect runner occupancy on the responding node and cluster-wide throughput limits. Open **Diagnóstico** for runner details. |
+| Capacidade | Compare dispatch occupancy across nodes. Select **Ver runners** on a node to inspect its executors or open a throughput policy to read its balance. |
+
+In **Capacidade**, dispatch occupancy is the sum of in-flight executions divided by the sum of dispatch limits for live `RUNNING` nodes with a published reading. **Total parcial** means a node last seen as `RUNNING` has an expired session or a missing reading. Each node reports at lease renewal. The **Slots dos runners** card in **Visão geral** uses a request-time sample from the responding node.
 
 **Visão geral** marks the history as partially covered when the database has records for only
 part of the selected window. Expand **Contagens por intervalo** for the exact counts and
@@ -61,8 +61,9 @@ Mutating actions show a confirmation dialog with their consequence:
   misfire policy.
 - Cancelling running work is cooperative; the handler must observe cancellation.
 - Manual retry rearms a standalone `MANUAL` execution in `FAILED` state for an active job. Scheduled occurrences and batch members are ineligible.
-- Runtime schedule and rate-limit changes are cluster-wide but may be replaced at the next boot by
-  the configured definition conflict policy. Read the notice returned by the action.
+- Rescheduling applies cluster-wide. With the default `override` policy, the next startup restores the declared schedule.
+
+**Limites de throughput** displays the shared maximum, refill window and available tokens. To change a policy, update its `RateLimit` bean or application properties and deploy the same declaration across the cluster. See [rate limits and execution windows](../03-functional/rate-limits-and-windows.md#changing-a-declaration).
 
 The UI enables actions only for compatible states, while the server remains the authority and can
 reject a race with a 409 or 503.

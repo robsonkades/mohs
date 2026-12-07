@@ -1,9 +1,9 @@
 package io.mohs.rest.overview;
 
+import io.mohs.core.ActivityHistory;
+
 import java.time.Instant;
 import java.util.List;
-
-import io.mohs.core.ActivityHistory;
 
 /**
  * Cluster-wide counts at the same reference instant as the series.

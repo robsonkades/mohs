@@ -1,5 +1,5 @@
-import { TONE_COLOR_VAR, type Tone } from "./Badge";
-import { cn } from "@/lib/utils";
+import {type Tone, TONE_COLOR_VAR} from "./Badge";
+import {cn} from "@/lib/utils";
 
 /**
  * Where "busy" turns into "worth looking at". One scale for every occupancy on the dashboard —

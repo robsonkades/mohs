@@ -15,17 +15,17 @@
  */
 package io.mohs.store.jdbc;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import io.mohs.engine.EngineSettings;
+import io.mohs.engine.JobHandler;
+import org.junit.jupiter.api.Test;
 
+import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.sql.DataSource;
 
-import org.junit.jupiter.api.Test;
-import io.mohs.engine.EngineSettings;
-import io.mohs.engine.JobHandler;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * What a SIGTERM costs with the node FULL — the operational question {@link NodeChurnScenario} does

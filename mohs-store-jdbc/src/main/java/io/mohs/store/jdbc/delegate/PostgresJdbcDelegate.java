@@ -15,6 +15,10 @@
  */
 package io.mohs.store.jdbc.delegate;
 
+import io.mohs.store.jdbc.JdbcTimestamps;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -22,11 +26,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
-
-import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import io.mohs.store.jdbc.JdbcTimestamps;
 
 /**
  * PostgreSQL's SQL. The rationale for each statement is on {@link JdbcDelegate}; what is here is the

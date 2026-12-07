@@ -1,22 +1,22 @@
 # 9. Observability
 
-Status: Active · Last Reviewed: 2026-09-05 · Source of Truth: Repository
+Status: Active · Last Reviewed: 2026-12-06 · Source of Truth: Repository
 
 | Document | What it covers |
 | --- | --- |
 | [metrics.md](metrics.md) | Every `mohs.*` meter, the cardinality rule, how to read the operational picture, alerting starting points, and what is not measured |
 | [logging.md](logging.md) | Level distribution, the loggers, every message that matters, conventions, correlation, sensitive-data hazards |
-| [health-and-diagnostics.md](health-and-diagnostics.md) | The absent `HealthIndicator` and how to write one, probe guidance, thread dumps, JFR, database-side inspection queries |
+| [health-and-diagnostics.md](health-and-diagnostics.md) | The built-in `mohs` health indicator and its lifecycle states, probe guidance, thread dumps, JFR, database-side inspection queries |
 
 ## The five signals to watch
 
 | Signal | Why it is the one to watch |
 | --- | --- |
-| `mohs.lease.reclaimed{reason}` | **Any non-zero value means a node died or stopped.** The label already carries the triage |
+| `mohs.lease.reclaimed{reason}` | An increase records recovery of outstanding work from a revoked session. Check the reason and the affected node's last heartbeat. |
 | `mohs.tick.failed{step}` | Distinguishes "idle because the queue is empty" from "idle because every tick dies" |
 | `mohs.dispatch.latency{job}` p99 | The SLO visible to the user: scheduled → started |
-| `mohs.node.inflight / mohs.node.capacity` | Saturation. Combine with `mohs.claim.batch.size` to tell claim-bound from dispatch-bound |
-| `sum(rate(mohs_attempt_total)) / sum(rate(mohs_execution_total))` | Attempts per execution — the health ratio |
+| `mohs.node.inflight / mohs.node.capacity` | Per-node dispatch saturation. Combine with `mohs.claim.batch.size` to tell claim-bound from dispatch-bound |
+| `sum(rate(mohs_attempt_total[5m])) / sum(rate(mohs_execution_total[5m]))` | Attempts per execution — the health ratio |
 
 ## Known observability gaps
 

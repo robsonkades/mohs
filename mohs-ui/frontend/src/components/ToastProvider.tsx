@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Toast } from "radix-ui";
-import { CheckCircle2, X } from "lucide-react";
-import { messages } from "../lib/locale";
+import {createContext, type ReactNode, useCallback, useContext, useId, useRef, useState} from "react";
+import {createPortal} from "react-dom";
+import {Toast} from "radix-ui";
+import {CheckCircle2, X} from "lucide-react";
+import {messages} from "../lib/locale";
 
 const ToastContext = createContext<((message: string) => void) | null>(null);
 const ToastHostContext = createContext<((id: string, node: HTMLDivElement | null) => void) | null>(null);

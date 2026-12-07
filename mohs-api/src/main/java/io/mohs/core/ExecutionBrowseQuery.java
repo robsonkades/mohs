@@ -1,14 +1,14 @@
 /* Copyright 2026 The Mohs Authors. Licensed under the Apache License, Version 2.0. */
 package io.mohs.core;
 
+import io.mohs.core.execution.ExecutionState;
+import io.mohs.core.job.JobKey;
+import org.jspecify.annotations.Nullable;
+
 import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
-
-import io.mohs.core.execution.ExecutionState;
-import io.mohs.core.job.JobKey;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Global history exploration. Time bounds are [from, to); cursors belong to the entire filter/order.

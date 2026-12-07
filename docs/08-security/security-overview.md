@@ -62,7 +62,6 @@ If `/api/mohs/v1/**` is reachable, the caller can:
 | `POST /executions/{id}/cancel` | Cancel work in flight |
 | `POST /executions/{id}/retry` | Re-run failed work, bypassing the retry budget |
 | `PATCH /jobs/{k}/schedule` | Change when a job runs, cluster-wide |
-| `PATCH /rate-limits/{n}` | Change throughput against an external resource, cluster-wide |
 | `GET /executions/{id}` | Read execution metadata, actors, latest-attempt error messages |
 | `GET /jobs` | Enumerate every job, its handler class name and its schedule |
 | `GET /nodes` | Enumerate the cluster |
@@ -72,7 +71,7 @@ The boot WARN states this in the operator's own words:
 
 > `mohs.api.enabled=true: the operational API is served at /api/mohs/v1 with NO authentication. It
 > can trigger any registered job with a caller-supplied payload, cancel and retry executions, pause,
-> resume and reschedule jobs, and change rate limits. Restrict it to an internal network, or put a
+> resume and reschedule jobs. Restrict it to an internal network, or put a
 > gateway/mTLS in front of /api/mohs/v1 and /mohs-ui before exposing this instance.`
 
 `GET /jobs` exposes registered job and executable keys, descriptions and owners. Payload conversion

@@ -1,13 +1,13 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { SearchIcon, XIcon } from "lucide-react";
-import { fetchJobs } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { matchesJob } from "../lib/jobSearch";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import {useMemo, useState} from "react";
+import {useQuery} from "@tanstack/react-query";
+import {SearchIcon, XIcon} from "lucide-react";
+import {fetchJobs} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {matchesJob} from "../lib/jobSearch";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList} from "@/components/ui/command";
+import {Badge} from "@/components/ui/badge";
+import {Button} from "@/components/ui/button";
 
 const MAX_RESULTS = 8;
 

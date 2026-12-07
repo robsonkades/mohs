@@ -15,12 +15,11 @@
  */
 package io.mohs.engine;
 
-import java.time.Duration;
-import java.util.Objects;
-
+import io.mohs.core.TimePrecision;
 import org.jspecify.annotations.Nullable;
 
-import io.mohs.core.TimePrecision;
+import java.time.Duration;
+import java.util.Objects;
 
 /**
  * Runtime loop configuration. Session expiry uses nodeLeaseTtl and the database clock.

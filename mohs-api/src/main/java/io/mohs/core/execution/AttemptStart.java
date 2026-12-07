@@ -1,8 +1,8 @@
 package io.mohs.core.execution;
 
-import java.time.Instant;
-
 import io.mohs.core.TimePrecision;
+
+import java.time.Instant;
 
 /**
  * Durable admission to the interceptor chain, after runner queueing and payload decoding.

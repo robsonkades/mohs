@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { relativeTime } from "../src/lib/format.ts";
-import { createRelativeTimeClock } from "../src/lib/relativeTimeClock.ts";
+import {test} from "node:test";
+import {relativeTime} from "../src/lib/format.ts";
+import {createRelativeTimeClock} from "../src/lib/relativeTimeClock.ts";
 
 function clockHarness(initiallyVisible = true) {
   let now = Date.UTC(2026, 10, 15, 12);

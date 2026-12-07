@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chromium } from "@playwright/test";
-import { readRouteFrame } from "./route-readiness.mjs";
+import {chromium} from "@playwright/test";
+import {readRouteFrame} from "./route-readiness.mjs";
 
 test("Jobs requires a captured click and three consecutive frames with its heading and row", async () => {
   const browser = await chromium.launch();

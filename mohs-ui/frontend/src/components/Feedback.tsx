@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { Loader2Icon } from "lucide-react";
-import { IconAlertTriangle, IconInbox } from "./Icons";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import type {ReactNode} from "react";
+import {Loader2Icon} from "lucide-react";
+import {IconAlertTriangle, IconInbox} from "./Icons";
+import {Button} from "@/components/ui/button";
+import {cn} from "@/lib/utils";
 
 /**
  * One reserved height for all three async states.

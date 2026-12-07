@@ -15,11 +15,11 @@
  */
 package io.mohs.rest;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * A result page using keyset pagination (PoEAA/DDIA) — an absent {@code nextCursor} marks the last

@@ -1,7 +1,7 @@
-import type { AttemptResponse } from "../types/api";
-import { ExecutionStateBadge, EXECUTION_STATE_TONE, TONE_COLOR_VAR } from "./Badge";
-import { CopyButton } from "./CopyButton";
-import { absoluteTime } from "../lib/format";
+import type {AttemptResponse} from "../types/api";
+import {EXECUTION_STATE_TONE, ExecutionStateBadge, TONE_COLOR_VAR} from "./Badge";
+import {CopyButton} from "./CopyButton";
+import {absoluteTime} from "../lib/format";
 
 function elapsed(attempt: AttemptResponse): string | null {
   if (!attempt.finishedAt) return null;

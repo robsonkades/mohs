@@ -15,10 +15,10 @@
  */
 package io.mohs.autoconfigure;
 
-import java.util.Objects;
-
-import org.springframework.context.SmartLifecycle;
 import io.mohs.rest.overview.OverviewStreamBroadcaster;
+import org.springframework.context.SmartLifecycle;
+
+import java.util.Objects;
 
 /**
  * Fits closing the SSE stream ({@code GET /overview/stream}) into Spring's shutdown order, one

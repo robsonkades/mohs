@@ -15,20 +15,20 @@
  */
 package io.mohs.store.jdbc;
 
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+
+import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
-import javax.sql.DataSource;
-
-import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /**
  * Opt-in laboratory instrumentation. Counts JDBC execute calls, not server wire round trips.

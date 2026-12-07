@@ -32,7 +32,7 @@ export const messages = {
     jobs: { label: "Jobs", subtitle: "Agendamentos e próximas ações." },
     executions: { label: "Execuções", subtitle: "Acompanhe cada execução, do início ao resultado." },
     rateLimits: { label: "Limites de throughput", subtitle: "Consumo e limites compartilhados pelo cluster." },
-    capacity: { label: "Capacidade", subtitle: "Ocupação e limites do nó que executa seus jobs." },
+    capacity: { label: "Capacidade", subtitle: "Ocupação e limites de despacho das instâncias do cluster." },
     runners: { label: "Runners", subtitle: "Capacidade de execução do nó que respondeu à consulta." },
   },
   executionState: {

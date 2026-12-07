@@ -15,6 +15,9 @@
  */
 package io.mohs.engine;
 
+import io.mohs.core.EngineState;
+import org.junit.jupiter.api.Test;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,13 +25,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.junit.jupiter.api.Test;
-import io.mohs.core.EngineState;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -100,7 +99,7 @@ class EngineStartupDelayTest {
                     now.plusSeconds(15),
                     false
             );
-        }).when(nodes).register(anyString(), any(), any(), any());
+        }).when(nodes).register(anyString(), any(), any(), any(), any());
         long began = System.nanoTime();
         engine.start();
         try {

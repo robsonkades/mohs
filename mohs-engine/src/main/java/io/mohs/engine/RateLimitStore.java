@@ -15,11 +15,11 @@
  */
 package io.mohs.engine;
 
-import java.util.Optional;
-import java.util.stream.Stream;
-
 import io.mohs.core.RateLimitSnapshot;
 import io.mohs.core.resource.RateLimit;
+
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Shared token buckets. Their own authoritative clock decides refill; callers cannot advance it.

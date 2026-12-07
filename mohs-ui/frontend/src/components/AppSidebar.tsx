@@ -1,25 +1,25 @@
-import type { ComponentProps } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Layers3, LayoutDashboard } from "lucide-react";
+import type {ComponentProps} from "react";
+import {Link, useRouterState} from "@tanstack/react-router";
+import {useQuery} from "@tanstack/react-query";
+import {Layers3, LayoutDashboard} from "lucide-react";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
-  SidebarFooter,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarTrigger,
-  useSidebar,
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarHeader,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarTrigger,
+    useSidebar,
 } from "@/components/ui/sidebar";
-import { IconActivity, IconListChecks, IconServer } from "@/components/Icons";
-import { fetchJobs } from "../lib/api";
-import { queryKeys } from "../lib/queryKeys";
-import { messages, UI_LOCALE } from "../lib/locale";
+import {IconActivity, IconListChecks, IconServer} from "@/components/Icons";
+import {fetchJobs} from "../lib/api";
+import {queryKeys} from "../lib/queryKeys";
+import {messages, UI_LOCALE} from "../lib/locale";
 
 export const NAV_ITEMS = [
   { to: "/", ...messages.navigation.overview, icon: LayoutDashboard },

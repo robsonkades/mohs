@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
-import { IconArrowRight } from "./Icons";
-import { cn } from "@/lib/utils";
-import { useCountUp } from "@/lib/useCountUp";
+import type {ReactNode} from "react";
+import {Link} from "@tanstack/react-router";
+import {IconArrowRight} from "./Icons";
+import {cn} from "@/lib/utils";
+import {useCountUp} from "@/lib/useCountUp";
 
 export function StatCard({
   label,
